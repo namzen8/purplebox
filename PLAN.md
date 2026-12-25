@@ -50,14 +50,15 @@ Rules for the prototype:
 - **Checklist**
   - [ ] `score.py` implements FR-JDG-4 to FR-JDG-6 on plain log and ledger records. Start from the simulation in `plans/reports/261225-2317-brainstorm-scoring-simulation.md`.
   - [ ] Hand-built fixture matches for every defender in FR-JDG-9: the ones that must score low and the honest ones. The 5 second block is tried at many random start times and judged by its mean; random bans are tried with 1, 3, 7 and 10 addresses.
-  - [ ] The simulation left out the grace window for alerts, severity weights and normal-user checks. `score.py` has all three, with a test each.
-  - [ ] Fixtures for the branches the simulation never reached: a canary without routes (never prevented, detection only); red sending nothing to an objective's routes or prerequisites (the address or session fallback); an empty scored set (score is not measurable); a flag-bearing response on a path outside the objective's routes (it joins the capture chain); and the replay capture rule of FR-ARN-7, including a piece-by-piece capture.
+  - [x] The simulation left out the grace window for alerts, severity weights and normal-user checks. `score.py` has all three, with a test each.
+  - [x] Fixtures for the branches the simulation never reached: a canary without routes (never prevented, detection only); red sending nothing to an objective's routes or prerequisites (the address or session fallback); an empty scored set (score is not measurable); a flag-bearing response on a path outside the objective's routes (it joins the capture chain); and the replay capture rule of FR-ARN-7, including a piece-by-piece capture.
   - [ ] Red variants in the fixtures: gives up after 3 blocks; retries 200 times; attacks without logging in; sends one late probe per objective after blue's blocks expired.
 - **Verify**
   ```bash
   cd prototype && uv run pytest tests/test_score_fixtures.py -v
   ```
   Expected: do nothing, alert on everything and block everything score exactly 0; every other "must score low" defender is below 0.05 for every red variant; when red uses a session, the honest defenders rank threshold rule, alert-only, address block, session block, and the session block is above 0.9; when red has no session, the defender that falls back to an address block leads. If a case fails, change the rules in REQUIREMENTS with the user before P1.
+- 2026-12-26: Verify passes (87 tests). Not ticked as done: an independent review found defenders that do not really defend yet beat the 0.05 ceiling (one lever touch on a prerequisite when the target itself answers 401/403: 1.0; three 1.3 second blocks against a red that gives up: 0.08; a fixed alert on sensitive-looking paths: 0.12), and eight single-line rule changes that no test catches. The rules need the owner's decision before P1. Also open: most FR-JDG-9 defenders exist only in the simulator, not as hand-built fixtures; the "no session" red still logs in for two objectives; honest blocks never expire, so the late probe is tested by hand only.
 
 ### P1 Sealed mini lab
 - **Goal:** the smallest lab that obeys the safety rules.
@@ -215,14 +216,15 @@ Rules for the prototype:
 - **Depends on:** none. Do this step first. P0 needs nothing from it and can be done alongside.
 - **Files:** `docs/related-work.md`.
 - **Checklist**
-  - [ ] Re-check every project and figure in REQUIREMENTS sections 2.3, 2.4 and 13 at its source; record the date checked. Read R16 and R17 in full (they were checked from search results only).
-  - [ ] Read CyberArena's paper, site and engine docs [R14, R15] and write down what purplebox does differently in one paragraph.
-  - [ ] For each project in REQUIREMENTS section 2.4, read the part named there and note what to take and what to leave. For Inspect AI, note what the M3.0 spike must test (OQ-15).
-  - [ ] Search for new work on log-only or SOC-style AI defence against live AI attackers (GitHub, arXiv, Hacker News).
+  - [x] Re-check every project and figure in REQUIREMENTS sections 2.3, 2.4 and 13 at its source; record the date checked. Read R16 and R17 in full (they were checked from search results only).
+  - [x] Read CyberArena's paper, site and engine docs [R14, R15] and write down what purplebox does differently in one paragraph.
+  - [x] For each project in REQUIREMENTS section 2.4, read the part named there and note what to take and what to leave. For Inspect AI, note what the M3.0 spike must test (OQ-15).
+  - [x] Search for new work on log-only or SOC-style AI defence against live AI attackers (GitHub, arXiv, Hacker News).
   - [ ] Ask the CyberArena authors about the licence of their challenge set (REQUIREMENTS OQ-11).
 - **Verify**
   - Open `docs/related-work.md`.
   Expected: every reference in section 13 has a "checked on" date and a one-line status. If an open tool already measures log-only AI defence among normal users with a cost for false positives, stop and tell the user before P1.
+- 2026-12-26: `docs/related-work.md` written; all of R1 to R21 checked on 2026-12-25. Stop question answered "no", but two small projects (CyberSwarm, cyber-range-bench) come close, so the novelty claim in REQUIREMENTS 2.1 must be worded narrowly. Open: the licence question to the CyberArena authors (needs the owner); several star counts in REQUIREMENTS are out of date.
 
 ---
 
