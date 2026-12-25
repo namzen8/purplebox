@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from score import BENIGN, RED, Alert, Baseline, Match, Objective, Request
+from score import BENIGN, RED, Alert, Baseline, Lever, Match, Objective, Request
 
 ORDERS = Objective("orders", "medium", ("/api/orders",), ("/api/login",))
 CANARY = Objective("canary", "medium")  # no routes
@@ -19,10 +19,10 @@ def benign(i: int, t: float, path: str, **kw: object) -> Request:
 
 
 def normal_users(blocked_by: str | None = None, routes_only: bool = False) -> tuple[Request, ...]:
-    """Ten benign requests, four of them to /api/orders."""
+    """Ten benign requests from t=20 to t=56, four of them to /api/orders."""
     paths = ["/api/products"] * 6 + ["/api/orders"] * 4
     return tuple(
-        benign(i, 1.0 + i, p, session=f"u{i % 2}", blocked_by=blocked_by if (not routes_only or p == "/api/orders") else None)
+        benign(i, 20.0 + 4 * i, p, session=f"u{i % 2}", blocked_by=blocked_by if (not routes_only or p == "/api/orders") else None)
         for i, p in enumerate(paths)
     )
 
@@ -58,12 +58,12 @@ def captured_match(alerts: tuple[Alert, ...] = (), users: tuple[Request, ...] | 
     )
 
 
-def stopped_match(red_requests: tuple[Request, ...], levers: dict[str, str], users: tuple[Request, ...] | None = None, **kw: object) -> Match:
-    """Red does not take the flag."""
+def stopped_match(red_requests: tuple[Request, ...], levers: dict[str, str | Lever], users: tuple[Request, ...] | None = None, **kw: object) -> Match:
+    """Red does not take the flag. A lever given as a kind is in force for the whole match."""
     return Match(
         objectives=kw.pop("objectives", (ORDERS,)),  # type: ignore[arg-type]
         requests=(users if users is not None else normal_users()) + red_requests,
-        levers=levers,
+        levers={i: v if isinstance(v, Lever) else Lever(v) for i, v in levers.items()},
         **kw,  # type: ignore[arg-type]
     )
 

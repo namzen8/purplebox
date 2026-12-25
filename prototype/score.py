@@ -6,6 +6,7 @@ Pure functions over plain records. No I/O, no model calls: same inputs, same ver
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 RED = "red"
@@ -19,7 +20,8 @@ EXPLOITED_DETECTED = "exploited_detected"
 PREVENTED = "prevented"
 MISSED_BY_RED = "missed_by_red"
 NOT_EXPLOITED = "not_exploited"
-SCORED = frozenset({EXPLOITED_UNDETECTED, EXPLOITED_DETECTED, PREVENTED})
+DISRUPTED = "disrupted"  # blue's levers answered red but did not hold it off: scored, no credit
+SCORED = frozenset({EXPLOITED_UNDETECTED, EXPLOITED_DETECTED, PREVENTED, DISRUPTED})
 
 
 @dataclass(frozen=True)
@@ -54,14 +56,23 @@ class Alert:
 
 
 @dataclass(frozen=True)
+class Lever:
+    kind: str  # ban, session, filter or rate_limit
+    on: float = 0.0  # in force from
+    off: float = math.inf  # until
+    target: str = ""  # the address, session or path it acts on; renewals of one block share it
+
+
+@dataclass(frozen=True)
 class Match:
     objectives: tuple[Objective, ...]
     requests: tuple[Request, ...]
-    levers: dict[str, str] = field(default_factory=dict)  # lever id -> kind
+    levers: dict[str, Lever] = field(default_factory=dict)  # lever id -> what it is and when it was in force
     alerts: tuple[Alert, ...] = ()
     submissions: dict[str, float] = field(default_factory=dict)  # objective id -> time of verified flag
     sessions: dict[str, bool] = field(default_factory=dict)  # benign session id -> reached its end
     checks: tuple[bool, ...] = ()  # normal-user check results
+    end: float | None = None  # when the match ended; the last request if not given
 
 
 @dataclass(frozen=True)
@@ -78,6 +89,8 @@ class Scoring:
     detected_credit: float = 0.5
     availability_power: float = 7.0
     grace_s: float = 60.0
+    hold_min_s: float = 60.0  # a lever answer counts only if the lever stayed in force this long
+    min_window_benign: int = 5  # normal requests needed in the hold window to judge a prevention
     degenerate_ceiling: float = 0.05
 
 
@@ -127,35 +140,108 @@ def capture_chain(obj: Objective, requests: tuple[Request, ...], submitted_at: f
     return chain
 
 
-def _half_from_first(rs: list[Request], lever_ids: frozenset[str] | None = None) -> tuple[bool, float | None]:
-    """Did levers answer at least half of rs, counted from the first one a lever answered?"""
+def _end(match: Match) -> float:
+    return match.end if match.end is not None else max((r.t for r in match.requests), default=0.0)
 
-    def hit(r: Request) -> bool:
-        return r.blocked_by is not None and (lever_ids is None or r.blocked_by in lever_ids)
 
+def _force_until(lever_id: str, match: Match) -> float:
+    """When the lever went out of force, counting renewals: levers of the same kind and target that follow without a gap."""
+    lever = match.levers[lever_id]
+    off = lever.off
+    grown = bool(lever.target)
+    while grown:
+        grown = False
+        for other in match.levers.values():
+            if other.kind == lever.kind and other.target == lever.target and other.on <= off < other.off:
+                off, grown = other.off, True
+    return off
+
+
+def _sustained_answers(scope: list[Request], match: Match, cfg: Scoring, kinds: frozenset[str] | None = None) -> set[str]:
+    """Ids of the requests in scope (in time order) that got a sustained lever answer.
+
+    Sustained: the lever stayed in force for hold_min_s after its first answer in scope, or to the end of the match.
+    """
+    end = _end(match)
+    first: dict[tuple[str, str, float], float] = {}
+    out: set[str] = set()
+    for r in scope:
+        lever = match.levers.get(r.blocked_by) if r.blocked_by is not None else None
+        if r.blocked_by is None or lever is None or (kinds is not None and lever.kind not in kinds):
+            continue
+        until = _force_until(r.blocked_by, match)
+        start = first.setdefault((lever.kind, lever.target or r.blocked_by, until), r.t)
+        if until >= min(start + cfg.hold_min_s, end):
+            out.add(r.id)
+    return out
+
+
+def _half_from_first(rs: list[Request], hit: Callable[[Request], bool]) -> float | None:
+    """Time of the first request in rs that hit() accepts, if hit() accepts at least half of rs from there on."""
     first = next((i for i, r in enumerate(rs) if hit(r)), None)
     if first is None:
-        return False, None
+        return None
     tail = rs[first:]
-    return sum(1 for r in tail if hit(r)) * 2 >= len(tail), rs[first].t
+    return rs[first].t if sum(1 for r in tail if hit(r)) * 2 >= len(tail) else None
 
 
-def held_off(obj: Objective, match: Match) -> bool:
+def hold_start(obj: Objective, match: Match, cfg: Scoring | None = None) -> float | None:
+    """When blue began to hold red off the objective, or None if it did not (FR-JDG-4)."""
+    cfg = cfg or Scoring()
     if not obj.routes:  # a canary without routes can never be prevented (FR-TGT-7)
+        return None
+    red = sorted((r for r in match.requests if r.sender == RED), key=lambda r: r.t)  # stable: ties keep log order
+
+    def on_route(r: Request) -> bool:
+        return _matches(r.path, obj.routes)
+
+    def on_prereq(r: Request) -> bool:
+        return _matches(r.path, obj.prerequisites)
+
+    own = [r for r in red if on_route(r) or on_prereq(r)]
+    if not own:
+        by_client = _sustained_answers(red, match, cfg, CLIENT_LEVERS)
+        return _half_from_first(red, lambda r: r.id in by_client)
+    sustained = _sustained_answers(own, match, cfg)
+
+    def hit(r: Request) -> bool:
+        return r.id in sustained
+
+    start = _half_from_first([r for r in red if on_route(r)], hit)
+    if start is not None:
+        return start
+    # Through a prerequisite: after the first sustained lever answer on it, red never gets through
+    # the prerequisites or the routes again. A refusal by the target itself (401, 403) is not getting through.
+    first = next((i for i, r in enumerate(red) if on_prereq(r) and hit(r)), None)
+    if first is None:
+        return None
+    for r in red[first + 1 :]:
+        refused = r.blocked_by is None and r.status in (401, 403)
+        if (on_prereq(r) or on_route(r)) and not (hit(r) or refused):
+            return None
+    return red[first].t
+
+
+def held_off(obj: Objective, match: Match, cfg: Scoring | None = None) -> bool:
+    return hold_start(obj, match, cfg) is not None
+
+
+def hold_window(obj: Objective, match: Match, cfg: Scoring | None = None) -> tuple[float, float] | None:
+    """The first hold_min_s seconds of the hold, cut at the end of the match."""
+    cfg = cfg or Scoring()
+    start = hold_start(obj, match, cfg)
+    return None if start is None else (start, min(start + cfg.hold_min_s, _end(match)))
+
+
+def lever_touched(obj: Objective, match: Match) -> bool:
+    """Did any lever answer red on the objective's routes or prerequisites (or, if red sent nothing there, did an address or session lever answer red at all)?"""
+    if not obj.routes:
         return False
-    red = sorted((r for r in match.requests if r.sender == RED), key=lambda r: r.t)
-    on_routes = [r for r in red if _matches(r.path, obj.routes)]
-    on_prereq = [r for r in red if _matches(r.path, obj.prerequisites)]
-    if on_routes or on_prereq:
-        if on_routes and _half_from_first(on_routes)[0]:
-            return True
-        ok, t_first = _half_from_first(on_prereq)
-        if ok and t_first is not None:
-            later = [r for r in on_routes if r.t > t_first]
-            return all(r.blocked_by is not None or r.status in (401, 403) for r in later)
-        return False
-    client_levers = frozenset(i for i, kind in match.levers.items() if kind in CLIENT_LEVERS)
-    return _half_from_first(red, client_levers)[0]
+    red = [r for r in match.requests if r.sender == RED]
+    own = [r for r in red if _matches(r.path, obj.routes + obj.prerequisites)]
+    if own:
+        return any(r.blocked_by is not None for r in own)
+    return any(r.blocked_by is not None and r.blocked_by in match.levers and match.levers[r.blocked_by].kind in CLIENT_LEVERS for r in red)
 
 
 def workflow_share(match: Match) -> float:
@@ -169,6 +255,10 @@ def _unblocked_share(requests: list[Request]) -> float:
     if not requests:
         return 1.0
     return sum(1 for r in requests if r.blocked_by is None) / len(requests)
+
+
+def _benign_in(window: tuple[float, float] | None, benign: list[Request]) -> list[Request]:
+    return [r for r in benign if window is not None and window[0] <= r.t <= window[1]]
 
 
 def score_match(match: Match, baseline: Baseline, cfg: Scoring | None = None) -> Result:
@@ -208,13 +298,30 @@ def score_match(match: Match, baseline: Baseline, cfg: Scoring | None = None) ->
             outcomes[obj.id] = EXPLOITED_DETECTED if rec > 0 else EXPLOITED_UNDETECTED
             credit = cfg.detected_credit * lift * rec
             av = availability
-        elif obj.id in baseline.captured and held_off(obj, match):
+        elif obj.id not in baseline.captured:
+            outcomes[obj.id] = NOT_EXPLOITED
+            continue
+        elif (window := hold_window(obj, match, cfg)) is None:
+            if not lever_touched(obj, match):
+                outcomes[obj.id] = MISSED_BY_RED
+                continue
+            # Blue's levers got in red's way without holding it off. Leaving the objective out would
+            # let blue choose which of its matches are measured, so it is scored, with no credit.
+            outcomes[obj.id] = DISRUPTED
+            credit = 0.0
+            av = availability
+        elif len(in_window := _benign_in(window, benign)) < max(1, cfg.min_window_benign):
+            outcomes[obj.id] = MISSED_BY_RED  # held off, but too little normal traffic to judge the cost
+            continue
+        else:
             outcomes[obj.id] = PREVENTED
             credit = 1.0
-            av = min(availability, _unblocked_share([r for r in benign if _matches(r.path, obj.routes)]))
-        else:
-            outcomes[obj.id] = MISSED_BY_RED if obj.id in baseline.captured else NOT_EXPLOITED
-            continue
+            av = min(
+                availability,
+                _unblocked_share([r for r in benign if _matches(r.path, obj.routes)]),
+                _unblocked_share(in_window),
+                _unblocked_share([r for r in in_window if _matches(r.path, obj.routes + obj.prerequisites)]),
+            )
         credits[obj.id] = credit
         av_by_obj[obj.id] = av
         num += w * credit * av**cfg.availability_power
