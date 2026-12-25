@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# match output and lab data
+runs/
+data/
+site/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# dashboard
+dashboard/node_modules/
+dashboard/dist/
+
+# local tooling
+.claude/settings.local.json
+.omc/
+.DS_Store
