@@ -19,7 +19,7 @@
 
 ---
 
-AI agents can now find and exploit web vulnerabilities on their own. Can other AI agents notice and stop them? Nobody measures both sides at once.
+AI agents can now find and exploit web vulnerabilities on their own. Can other AI agents notice and stop them? Live AI-against-AI benchmarks now exist, but none measures a defender that sees only logs, works among normal users and pays for blocking them.
 
 **purplebox** is an arena for that, built for **web APIs and backends**:
 

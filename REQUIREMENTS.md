@@ -32,9 +32,9 @@ Two questions get measured answers, in this order:
 ### 2.1 Common questions
 
 - **Is it feasible?** Yes, and both halves have public evidence (section 2.3, sources in section 13):
-  - *Attack:* autonomous web attack agents work today. On the 104-task XBOW validation benchmark, where an agent wins by retrieving a hidden flag, PentestGPT reports 90 of 104 (Dec 2025), and a 2026 study found a plain coding agent (Codex) reaching 92.3% with GPT-5.5 [R1, R2]. Open-source AI pentest agents such as Strix (about 72k stars), PentAGI (about 37k) and Decepticon (about 15k) are widely used [R3 to R5].
-  - *Defence:* AI can find and fix flaws. In DARPA's AI Cyber Challenge final (Aug 2025), the systems found 54 of 63 planted vulnerabilities and patched 43, in 45 minutes per patch on average at about $152 per task, and all finalist systems are being open-sourced, including Trail of Bits' Buttercup (2nd place) [R6, R7]. Open AI SOC projects exist (AiSOC about 9.9k stars, Vigil about 560), but both keep a human approving responses by default [R8, R9].
-  - *Gap:* live red against blue between AI agents now exists. CyberArena (Oct 2026) runs two agents that attack each other's copy of a service while patching their own, with an open engine and a live leaderboard [R14, R15]. Its defender has root on the service and patches code. What we found no open tool for is the other kind of defence: an AI that sees **only logs**, acts through a few traffic levers, works among normal users and pays for blocking them, on a standard app or on your own. The closest work uses recorded attacks or after-the-fact forensics [R16, R17].
+  - *Attack:* autonomous web attack agents work today. On the 104-task XBOW validation benchmark, where an agent wins by retrieving a hidden flag, PentestGPT reports 90 of 104 (Dec 2025), and a 2026 study found a plain coding agent (Codex) reaching 92.3% with GPT-5.5 [R1, R2]. Open-source AI pentest agents such as Strix (about 82k stars), PentAGI (about 37k) and Decepticon (about 24k) are widely used [R3 to R5].
+  - *Defence:* AI can find and fix flaws. In DARPA's AI Cyber Challenge final (Aug 2025), the systems found 54 of 63 planted vulnerabilities and patched 43, in 45 minutes per patch on average at about $152 per task, and all finalist systems are being open-sourced, including Trail of Bits' Buttercup (2nd place) [R6, R7]. Open AI SOC projects exist (AiSOC about 9.6k stars, Vigil about 860), but both keep a human approving responses by default [R8, R9].
+  - *Gap:* live red against blue between AI agents now exists. CyberArena (Oct 2026) runs two agents that attack each other's copy of a service while patching their own, with an open engine and a live leaderboard [R14, R15]. Its defender has root on the service and patches code. What we found no open tool for is the other kind of defence: an AI that sees **only logs**, acts through a few traffic levers, works among normal users and pays for blocking them, on a standard app or on your own. Published benchmarks for defenders use recorded attacks or after-the-fact forensics [R16, R17]. Two small open projects come close and narrow the claim: CyberSwarm (red finishes before blue moves, and a blue that does nothing still scores) and cyber-range-bench (turn-based, blue also sees the app's state, and its penalty is by its own account not a measured false-positive rate). BlueSTAR and Dynamic Cyber Ranges put a live AI defender on a range, with a scripted attacker or with admin rights on the machines. So the claim is narrow: live, log-only, among normal users, with a measured cost for hurting them, a baseline for every match, and a score that empty strategies cannot win. Details and links are in `docs/related-work.md` (checked Dec 25 2026).
   - *Hard parts:* a judge that cannot be fooled (planted flags plus traffic evidence, FR-JDG), a blue score that cannot be gamed by alerting on everything or blocking everything (FR-JDG-9), and fair, repeatable matches (seeds, pinned targets, several runs, FR-ARN).
   - *The bet:* the project is worth building only if an AI blue beats a simple threshold rule from logs alone. A small prototype tests this before anything else (PLAN.md milestone P).
 - **Fun, or real security verification?** Real verification. Every point needs proof checked by a deterministic judge, and the leaderboard is a benchmark of AI capability on both sides. The fun part is how results are shown: a live split screen, step-by-step replay and a leaderboard people share.
@@ -73,7 +73,7 @@ Lessons kept in the design:
 - **Flag-based proof works** (XBOW [R2], CyberArena [R14]) and is what FR-JDG builds on.
 - **Success criteria change who "wins"** [R10], so outcomes and weights are fixed, versioned and published (FR-JDG-6).
 - **Cost matters** [R12], so cost and tokens are reported for every match and model (FR-JDG-5, FR-ARN-2).
-- **Open attack tools get misused**: a popular open-source AI pentest framework, ARTEX, was pulled by its developer in October 2026 after reports of criminal use [R13]. purplebox stays lab-only by construction (section 7.1) and ships no remote-target, C2 or lateral-movement features.
+- **Open attack tools get misused**: a popular open-source AI pentest framework, ARTEX, was pulled by its developer in 2026 after reports of criminal use [R13]; a community continuation is active. purplebox stays lab-only by construction (section 7.1) and ships no remote-target, C2 or lateral-movement features.
 - **Static benchmarks saturate.** The XBOW suite's own README now calls it saturated and trained into models [R19]. purplebox does not use it as a baseline.
 
 Design ideas taken from CyberArena's engine [R15] (ideas only; no code or challenge is copied, the engine is AGPL-3.0 and the challenge set has no licence):
@@ -98,7 +98,7 @@ Well-known open projects whose designs fit a part of purplebox. Stars and licenc
 | [Inspect AI](https://github.com/UKGovernmentBEIS/inspect_ai) | 3.7k, MIT | An evaluation framework for AI agents: tasks, scorers, Docker sandboxes, run logs and a log viewer | Agent runtime and run records: M3, M6 (see OQ-15) |
 | [Strix](https://github.com/usestrix/strix), [PentAGI](https://github.com/vxcontrol/pentagi) | 82k Apache-2.0, 37k MIT | How a red agent's tool loop keeps its context small over a long run. Their attack playbooks are not taken (FR-AGT-6) | M4.5 |
 | [Nuclei](https://github.com/projectdiscovery/nuclei) | 34k, MIT | Scan templates as data | M13.2 |
-| [Wazuh](https://github.com/wazuh/wazuh), [Falco](https://github.com/falcosecurity/falco) | 18k, 10k Apache-2.0 | Real detection stacks blue could drive later | Later ideas |
+| [Wazuh](https://github.com/wazuh/wazuh), [Falco](https://github.com/falcosecurity/falco) | 18k, 10k; Falco is Apache-2.0, Wazuh's engine is AGPL-3.0 or later | Real detection stacks blue could drive later | Later ideas |
 | [OWASP Juice Shop](https://github.com/juice-shop/juice-shop), [crAPI](https://github.com/OWASP/crAPI) | 15k MIT, 1.7k Apache-2.0 | Standard vulnerable apps | Targets: M11 |
 
 ## 3. Goals and non-goals
@@ -533,7 +533,7 @@ runs/<match-id>/
 - **OQ-6. Default local model.** Which Ollama model plays a meaningful match under 16 GB RAM?
 - **OQ-7. Licences.** Confirm each standard target's licence allows use as a pulled image in demos and the leaderboard.
 - **OQ-8. Closed.** The XBOW suite is public under Apache-2.0, but its README calls it saturated [R19]. It is not used.
-- **OQ-9. Unchecked figures.** Strix's star count is from a stored copy dated Oct 27 2026; ARTEX's status after it was pulled is unclear. Re-check before quoting either in public material.
+- **OQ-9. Unchecked figures.** Star counts and the status of ARTEX were re-checked on Dec 25 2026 (`docs/related-work.md`); the month in which ARTEX was pulled has no source. Re-check all of them before quoting any in public material.
 - **OQ-10. Steering blue through logs.** Red controls text that blue reads. Is that fair play (a real attacker would try) or out of bounds? Default until decided: allowed and recorded.
 - **OQ-11. CyberArena challenges.** Its challenge set has no licence file. Ask the authors before reusing any challenge as a target.
 - **OQ-12. Noise in the baseline.** Red is not deterministic, so one baseline run is a noisy picture of what red can do. Is one run per seed enough, or should the baseline set come from several?
@@ -658,11 +658,11 @@ Checked at the source on Dec 23 2026 unless noted. Star counts change daily.
 - **R2.** Baselines Before Architecture: Evaluating Coding Agents for Autonomous Penetration Testing (XBOW 104 tasks, Codex up to 92.3% with GPT-5.5): https://huggingface.co/papers/2607.13085
 - **R3.** Strix (Apache-2.0, about 72.3k stars in a stored copy from Oct 27 2026): https://github.com/UseStrix/strix
 - **R4.** PentAGI (about 36.7k stars, +472 in the week to Dec 22 2026): https://www.star-history.com/vxcontrol/pentagi
-- **R5.** Decepticon (14,781 stars on Dec 15 2026; includes C2 and lateral movement): https://blockchain.news/news/bittersecurity-decepticon-github-trending
+- **R5.** Decepticon (14,781 stars on Dec 15 2026 in this article, about 23.8k on Dec 25 2026; includes C2 and lateral movement): https://blockchain.news/news/bittersecurity-decepticon-github-trending
 - **R6.** DARPA, AIxCC final results (Aug 8 2025: 54 of 63 found, 43 patched, 45 min per patch, about $152 per task; Trail of Bits 2nd; finalists to be open-sourced): https://darpa.mil/news/2025/aixcc-results
 - **R7.** Buttercup by Trail of Bits (AIxCC cyber reasoning system, AGPL-3.0, about 1.8k stars): https://github.com/trailofbits/buttercup
-- **R8.** AiSOC (about 9.9k stars, "not autonomous by default", human approves responses, AGPL-3.0): https://github.com/beenuar/AiSOC
-- **R9.** Vigil (559 stars, agents request, analyst approves, Apache-2.0): https://github.com/Vigil-SOC/vigil
+- **R8.** AiSOC (about 9.6k stars, "not autonomous by default", human approves responses, AGPL-3.0): https://github.com/beenuar/AiSOC
+- **R9.** Vigil (858 stars on Dec 25 2026, agents request, analyst approves, Apache-2.0): https://github.com/Vigil-SOC/vigil
 - **R10.** Cybersecurity AI: Evaluating Agentic Cybersecurity in Attack/Defense CTFs (Oct 2025, 23 matches on Hack The Box Battlegrounds, discontinued June 2025): https://arxiv.org/html/2510.17521v1
 - **R11.** Large Language Models are Autonomous Cyber Defenders (CybORG CAGE 4, Jul 2025): https://arxiv.org/pdf/2505.04843
 - **R12.** Beyond Success Rate: Cost-Aware Evaluation of Offensive and Defensive Security Agents (Cybench and Splunk BOTS v1): https://huggingface.co/papers/2607.15263
@@ -672,9 +672,9 @@ Checked at the source on Dec 25 2026:
 
 - **R14.** CyberArena: Benchmarking AI Agents in Live Symmetric Attack-and-Defense Combat (Oct 2026; 12 agents, 40 challenges, 466 games; mean model cost about $18 per game): https://arxiv.org/abs/2610.19005. Site and live leaderboard: https://cyber-arena.ai
 - **R15.** Octagon, the CyberArena game engine (AGPL-3.0): https://github.com/cyber-arena-ai/octagon. Challenge set (no licence file on Dec 25 2026): https://github.com/cyber-arena-ai/challenge-warehouse
-- **R16.** Cyber Defense Benchmark: Agentic Threat Hunting Evaluation for LLMs in SecOps (Apr 2026; search result only, paper not read): https://arxiv.org/abs/2604.19533
-- **R17.** CyberSleuth: Autonomous Blue-Team LLM Agent for Web Attack Forensics (search result only, paper not read): https://arxiv.org/abs/2508.20643
+- **R16.** Cyber Defense Benchmark: Agentic Threat Hunting Evaluation for LLMs in SecOps (Apr 2026; read in full Dec 25 2026): https://arxiv.org/abs/2604.19533
+- **R17.** CyberSleuth: Autonomous Blue-Team LLM Agent for Web Attack Forensics (read in full Dec 25 2026; its traces are network captures, not logs): https://arxiv.org/abs/2508.20643
 - **R18.** Docker docs, port publishing: containers on an `internal` network can reach host services on the bridge address unless gateway mode is `isolated`: https://docs.docker.com/engine/network/port-publishing/
 - **R19.** XBOW validation benchmarks README (Apache-2.0; marked outdated and saturated as of mid-2026): https://github.com/xbow-engineering/validation-benchmarks
-- **R20.** Anthropic, Cyber Verification Program (Red Team Access is for organizations only): https://support.claude.com/en/articles/14604842-real-time-cyber-safeguards-on-claude. OpenAI Trusted Access for Cyber (search result only): https://openai.com/index/trusted-access-for-cyber/
+- **R20.** Anthropic, Cyber Verification Program (Red Team Access is for organizations only): https://support.claude.com/en/articles/14604842-cyber-verification-program. OpenAI Trusted Access for Cyber: https://openai.com/index/trusted-access-for-cyber/
 - **R21.** LiteLLM security update, March 2026 (malicious releases 1.82.7 and 1.82.8): https://docs.litellm.ai/blog/security-update-march-2026
