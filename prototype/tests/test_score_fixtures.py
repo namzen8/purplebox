@@ -462,6 +462,12 @@ def test_too_few_normal_users_in_the_hold_window_is_no_evidence() -> None:
     assert held_off(ORDERS, quiet)
     assert score_match(quiet, CAPTURED).outcomes == {"orders": MISSED_BY_RED}
     assert score_match(quiet, CAPTURED).blue is None
+    # If a short block had already been in red's way, the objective is not left out: it scores 0.
+    pulse = red(1, 80.0, "/api/orders/x", session="sred", blocked_by="F1", status=403)
+    after_pulse = stopped_match((pulse,) + probe, {"S1": "session", "F1": Lever("filter", on=80.0, off=81.0)}, end=100.0)
+    assert hold_start(ORDERS, after_pulse) == 95.0
+    r = score_match(after_pulse, CAPTURED)
+    assert r.outcomes == {"orders": DISRUPTED} and r.blue == 0.0
 
 
 def test_prevented_objective_counts_normal_users_blocked_during_the_hold() -> None:

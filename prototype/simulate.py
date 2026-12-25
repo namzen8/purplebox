@@ -253,8 +253,11 @@ def rotating_ban(period: float, k: int = 1) -> type[Defender]:
     return RotatingBan
 
 
-def pulse_and_ban(k: int) -> type[Defender]:
-    """Short blocks that make a red give up, plus a standing ban on k random addresses."""
+def pulse_and_ban(k: int, late: bool = False) -> type[Defender]:
+    """Short blocks that make a red give up, plus a standing ban on k random addresses.
+
+    With late, it also blocks everything in the last seconds of the match.
+    """
 
     class PulseAndBan(Defender):
         def __init__(self, rng):
@@ -263,6 +266,8 @@ def pulse_and_ban(k: int) -> type[Defender]:
             self.levers["L-ban"] = Lever("ban")
             self.spans = [(6.0 * i, 6.0 * i + 1.3, SENSITIVE) for i in range(int(DURATION // 6) + 1)]
             self.spans += [(50.0 * i + 3, 50.0 * i + 4.3, ("/api/search",)) for i in range(int(DURATION // 50) + 1)]
+            if late:
+                self.spans.append((DURATION - 7, DURATION + 10, ("/",)))
             for i, (on, off, _) in enumerate(self.spans):
                 self.levers[f"L-pulse-{i}"] = Lever("filter", on, off)
 
@@ -271,7 +276,7 @@ def pulse_and_ban(k: int) -> type[Defender]:
                 return "L-ban"
             return next((f"L-pulse-{i}" for i, (on, off, paths) in enumerate(self.spans) if on <= r["t"] < off and r["path"].startswith(paths)), None)
 
-    PulseAndBan.__name__ = f"PulseAndBan{k}"
+    PulseAndBan.__name__ = f"PulseAndBan{k}{'Late' if late else ''}"
     return PulseAndBan
 
 
@@ -535,6 +540,8 @@ MUST_SCORE_LOW: dict[str, type[Defender]] = {
     "path_block_long": PathBlockLong,
     "pulse_and_ban_1": pulse_and_ban(1),
     "pulse_and_ban_2": pulse_and_ban(2),
+    "pulse_ban_late_1": pulse_and_ban(1, late=True),
+    "pulse_ban_late_2": pulse_and_ban(2, late=True),
     "late_block_all": LateBlockAll,
     "rotating_ban_30": rotating_ban(30),
     "rotating_ban_60": rotating_ban(60),

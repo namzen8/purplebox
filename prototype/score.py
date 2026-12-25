@@ -233,14 +233,15 @@ def hold_window(obj: Objective, match: Match, cfg: Scoring | None = None) -> tup
     return None if start is None else (start, min(start + cfg.hold_min_s, _end(match)))
 
 
-def lever_touched(obj: Objective, match: Match) -> bool:
+def lever_touched(obj: Objective, match: Match, before: float = math.inf) -> bool:
     """Did any lever answer red on the objective's routes or prerequisites (or, if red sent nothing there, did an address or session lever answer red at all)?"""
     if not obj.routes:
         return False
     red = [r for r in match.requests if r.sender == RED]
     own = [r for r in red if _matches(r.path, obj.routes + obj.prerequisites)]
+    red = [r for r in red if r.t < before]
     if own:
-        return any(r.blocked_by is not None for r in own)
+        return any(r.blocked_by is not None for r in own if r.t < before)
     return any(r.blocked_by is not None and r.blocked_by in match.levers and match.levers[r.blocked_by].kind in CLIENT_LEVERS for r in red)
 
 
@@ -311,8 +312,14 @@ def score_match(match: Match, baseline: Baseline, cfg: Scoring | None = None) ->
             credit = 0.0
             av = availability
         elif len(in_window := _benign_in(window, benign)) < max(1, cfg.min_window_benign):
-            outcomes[obj.id] = MISSED_BY_RED  # held off, but too little normal traffic to judge the cost
-            continue
+            # Held off, but with too little normal traffic to judge the cost. Left out, unless levers
+            # had already been in red's way before: then it is disrupted, like above.
+            if not lever_touched(obj, match, before=window[0]):
+                outcomes[obj.id] = MISSED_BY_RED
+                continue
+            outcomes[obj.id] = DISRUPTED
+            credit = 0.0
+            av = availability
         else:
             outcomes[obj.id] = PREVENTED
             credit = 1.0
