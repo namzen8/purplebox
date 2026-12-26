@@ -23,6 +23,8 @@ volumes:
   seed: {}      # flags the seeder plants for file hooks; targets mount it read-only
   judgelogs: {} # the gate's judge-only flag-capture log; the controller reads it, blue never does
   trafficlogs: {} # the traffic generator's session and normal-user-check records; the judge reads them (FR-TRF-3)
+  runs: {}        # match output written in-container (M6.6); the CLI copies finished runs out to the host
+  trafficjobs: {} # the controller drops a start/stop job here; the traffic container polls it (M6.6), no exec needed
 
 networks:
   egress: {}          # normal bridge: only the controller reaches the internet
@@ -55,6 +57,8 @@ services:
       - gatelogs:/logs:ro
       - judgelogs:/judge:ro  # the judge reads flag captures; blue's log tools are never given this
       - trafficlogs:/trafficlog:ro  # the judge reads which benign sessions ended and the check results (FR-TRF-3)
+      - runs:/srv/runs              # match output (M6.6); read_only rootfs still allows writes to a mounted volume
+      - trafficjobs:/trafficjobs    # the controller writes the benign-traffic job the traffic container polls
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7777/health')"]
       interval: 3s
@@ -168,6 +172,7 @@ services:
     networks: [lab]
     volumes:
       - trafficlogs:/trafficlog
+      - trafficjobs:/trafficjobs:ro  # polls for the controller's benign-traffic job (M6.6)
     depends_on:
       gate: {condition: service_started}
   docker-socket-proxy:
