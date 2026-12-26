@@ -335,15 +335,16 @@ Rules for the prototype:
 - **Depends on:** M1.5.
 - **Files:** `purplebox/runner/app.py`, `docker/runner.Dockerfile`, `compose.yml`.
 - **Checklist**
-  - [ ] Runner on `control` and `lab` only; control API on port 9100 with its own token (`RUNNER_CONTROL_TOKEN`), given only to the controller.
-  - [ ] `GET /health` and `POST /tool` (returns `not implemented` for now).
-  - [ ] Non-root, read-only root filesystem.
+  - [x] Runner on `control` and `lab` only; control API on port 9100 with its own token (`RUNNER_CONTROL_TOKEN`), given only to the controller.
+  - [x] `GET /health` and `POST /tool` (returns `not implemented` for now).
+  - [x] Non-root, read-only root filesystem.
 - **Verify**
   ```bash
   dc exec controller sh -c 'wget -qO- --header "Authorization: Bearer $RUNNER_CONTROL_TOKEN" http://runner:9100/health'
   dc exec traffic wget -S -qO- http://runner:9100/health 2>&1 | grep "HTTP/"
   ```
   Expected: `ok`; the traffic container gets `401` (or cannot connect).
+- 2026-12-26: done. `purplebox/runner/app.py` serves a token-protected control API on 9100 (GET /health, POST /tool returning {"error":"not implemented"} until M4), refusing to start without RUNNER_CONTROL_TOKEN; `docker/runner.Dockerfile` runs it non-root, read-only, on control+lab. The token goes to the controller only. Verify: controller+token gets {"status":"ok"}, traffic without the token gets 401. Unit test covers the token on health and tool.
 
 ### M1.7 Isolation safety tests
 - **Goal:** automated proof that the lab is sealed.

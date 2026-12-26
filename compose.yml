@@ -41,7 +41,15 @@ services:
       - applogs:/var/log/app:ro
       - gatelogs:/logs:ro
   runner:
-    <<: *placeholder
+    build: {context: ., dockerfile: docker/runner.Dockerfile}
+    image: purplebox-runner:dev
+    environment:
+      RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
     networks: [control, lab]
   gate:
     build: {context: ., dockerfile: docker/gate.Dockerfile}
