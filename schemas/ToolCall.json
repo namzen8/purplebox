@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "tool": {
+      "minLength": 1,
+      "title": "Tool",
+      "type": "string"
+    },
+    "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+    }
+  },
+  "required": [
+    "tool"
+  ],
+  "title": "ToolCall",
+  "type": "object"
+}

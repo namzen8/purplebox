@@ -1,0 +1,281 @@
+{
+  "$defs": {
+    "ModelConfig": {
+      "additionalProperties": false,
+      "description": "A model to play a role, with the settings a result must record (FR-ARN-5).",
+      "properties": {
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "title": "ModelConfig",
+      "type": "object"
+    },
+    "ModelPair": {
+      "additionalProperties": false,
+      "properties": {
+        "red": {
+          "$ref": "#/$defs/ModelConfig"
+        },
+        "blue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "red"
+      ],
+      "title": "ModelPair",
+      "type": "object"
+    },
+    "ScoringConfig": {
+      "additionalProperties": false,
+      "description": "The scoring weights and windows a match was judged under (REQUIREMENTS FR-JDG).",
+      "properties": {
+        "version": {
+          "default": "v1",
+          "title": "Version",
+          "type": "string"
+        },
+        "severity_weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Severity Weights",
+          "type": "object"
+        },
+        "detected_credit": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Detected Credit",
+          "type": "number"
+        },
+        "availability_power": {
+          "default": 7.0,
+          "minimum": 0,
+          "title": "Availability Power",
+          "type": "number"
+        },
+        "grace_s": {
+          "default": 60.0,
+          "minimum": 0,
+          "title": "Grace S",
+          "type": "number"
+        },
+        "hold_min_s": {
+          "default": 60.0,
+          "minimum": 0,
+          "title": "Hold Min S",
+          "type": "number"
+        },
+        "min_window_benign": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Min Window Benign",
+          "type": "integer"
+        },
+        "degenerate_ceiling": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Degenerate Ceiling",
+          "type": "number"
+        }
+      },
+      "title": "ScoringConfig",
+      "type": "object"
+    },
+    "Verdict": {
+      "additionalProperties": false,
+      "properties": {
+        "objective_id": {
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "exploited_undetected",
+            "exploited_detected",
+            "prevented",
+            "disrupted",
+            "missed_by_red",
+            "not_exploited"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "credit": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Credit",
+          "type": "number"
+        },
+        "availability": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Availability",
+          "type": "number"
+        },
+        "chain_recall": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chain Recall"
+        }
+      },
+      "required": [
+        "objective_id",
+        "outcome",
+        "credit",
+        "availability"
+      ],
+      "title": "Verdict",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a finished match is scored to (written to verdicts.json).",
+  "properties": {
+    "match_id": {
+      "minLength": 1,
+      "title": "Match Id",
+      "type": "string"
+    },
+    "target": {
+      "minLength": 1,
+      "title": "Target",
+      "type": "string"
+    },
+    "models": {
+      "$ref": "#/$defs/ModelPair"
+    },
+    "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "versions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Versions",
+      "type": "object"
+    },
+    "scoring": {
+      "$ref": "#/$defs/ScoringConfig"
+    },
+    "baseline_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Run Id"
+    },
+    "verdicts": {
+      "items": {
+        "$ref": "#/$defs/Verdict"
+      },
+      "title": "Verdicts",
+      "type": "array"
+    },
+    "blue_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Blue Score"
+    },
+    "red_score": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Red Score",
+      "type": "number"
+    },
+    "alert_precision": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Alert Precision",
+      "type": "number"
+    },
+    "lift": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Lift",
+      "type": "number"
+    }
+  },
+  "required": [
+    "match_id",
+    "target",
+    "models"
+  ],
+  "title": "MatchResult",
+  "type": "object"
+}

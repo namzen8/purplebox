@@ -183,14 +183,15 @@ Rules for the prototype:
 - **Depends on:** M0.3.
 - **Files:** `purplebox/core/schemas/match.py`, `purplebox/cli.py`, `schemas/`.
 - **Checklist**
-  - [ ] `Step`, `ToolCall`, `ToolResult`, `Alert`, `GateAction`, `FilterRule`, `DetectionRule`, `FlagSubmission`, `Verdict`, `MatchResult`, `ScoringConfig`, `LedgerEntry`.
-  - [ ] `purplebox schema export --out schemas/` writes one `.json` file per model.
+  - [x] `Step`, `ToolCall`, `ToolResult`, `Alert`, `GateAction`, `FilterRule`, `DetectionRule`, `FlagSubmission`, `Verdict`, `MatchResult`, `ScoringConfig`, `LedgerEntry`.
+  - [x] `purplebox schema export --out schemas/` writes one `.json` file per model.
 - **Verify**
   ```bash
   uv run pytest tests/unit/schemas -q
   uv run purplebox schema export --out schemas/ && ls schemas | wc -l
   ```
   Expected: tests pass; the count equals the number of exported models (at least 20).
+- 2026-12-26: done. `purplebox/core/schemas/match.py` adds Step, ToolCall, ToolResult, Alert, GateAction, FilterRule, DetectionRule, FlagSubmission, ScoringConfig, Verdict, MatchResult and LedgerEntry. `registry.py` collects every model defined in the schema modules (imports skipped) and `export_schemas` writes one <Model>.json each; `purplebox schema export` wrote 27 files to `schemas/`. Tests (37 unit total) check the registry has >=20 models including the match records, each export is valid JSON Schema, the CLI exports, and the records round-trip; mypy strict and ruff clean.
 
 ### M0.5 Audit log
 - **Goal:** an append-only JSON lines writer used by every component.

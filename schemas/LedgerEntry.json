@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "description": "Judge-only: who sent a request, and benign session or check outcomes (REQUIREMENTS 9.5).",
+  "properties": {
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "match_id": {
+      "minLength": 1,
+      "title": "Match Id",
+      "type": "string"
+    },
+    "actor": {
+      "enum": [
+        "gate",
+        "traffic"
+      ],
+      "title": "Actor",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "request",
+        "session",
+        "check"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Id"
+    },
+    "sender": {
+      "anyOf": [
+        {
+          "enum": [
+            "red",
+            "benign"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sender"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session"
+    },
+    "completed": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Completed"
+    },
+    "check_passed": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Check Passed"
+    }
+  },
+  "required": [
+    "ts",
+    "match_id",
+    "actor",
+    "kind"
+  ],
+  "title": "LedgerEntry",
+  "type": "object"
+}

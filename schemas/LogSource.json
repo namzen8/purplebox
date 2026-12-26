@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "service": {
+      "minLength": 1,
+      "title": "Service",
+      "type": "string"
+    },
+    "format": {
+      "default": "json",
+      "enum": [
+        "json",
+        "nginx",
+        "text"
+      ],
+      "title": "Format",
+      "type": "string"
+    },
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "service",
+    "path"
+  ],
+  "title": "LogSource",
+  "type": "object"
+}

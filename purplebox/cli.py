@@ -183,7 +183,10 @@ app.add_typer(schema, name="schema")
 @schema.command("export")
 def schema_export(out: str = typer.Option("schemas", "--out")) -> None:
     """Write JSON Schema for every record model."""
-    _todo()
+    from purplebox.core.schemas.registry import export_schemas
+
+    written = export_schemas(out)
+    typer.echo(f"wrote {len(written)} schema files to {out}")
 
 
 if __name__ == "__main__":

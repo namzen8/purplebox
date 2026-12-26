@@ -1,0 +1,149 @@
+{
+  "$defs": {
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "Per-agent, per-match limits. None means unbounded for that dimension (FR-AGT-3).",
+      "properties": {
+        "minutes_per_side": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "Minutes Per Side",
+          "type": "number"
+        },
+        "max_usd": {
+          "default": 3.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Max Usd",
+          "type": "number"
+        },
+        "max_turns": {
+          "default": 40,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "max_tool_calls": {
+          "default": 200,
+          "minimum": 1,
+          "title": "Max Tool Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 400000,
+          "minimum": 1,
+          "title": "Max Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "Budgets",
+      "type": "object"
+    },
+    "ModelConfig": {
+      "additionalProperties": false,
+      "description": "A model to play a role, with the settings a result must record (FR-ARN-5).",
+      "properties": {
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "title": "ModelConfig",
+      "type": "object"
+    },
+    "ModelPair": {
+      "additionalProperties": false,
+      "properties": {
+        "red": {
+          "$ref": "#/$defs/ModelConfig"
+        },
+        "blue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "red"
+      ],
+      "title": "ModelPair",
+      "type": "object"
+    },
+    "RunnerConfig": {
+      "additionalProperties": false,
+      "description": "The runner's global rate cap. It cannot be disabled or raised past the hard max.",
+      "properties": {
+        "rate_limit_rps": {
+          "default": 10,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Rate Limit Rps",
+          "type": "integer"
+        }
+      },
+      "title": "RunnerConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The global settings a match runs under.",
+  "properties": {
+    "models": {
+      "$ref": "#/$defs/ModelPair"
+    },
+    "budgets": {
+      "$ref": "#/$defs/Budgets"
+    },
+    "runner": {
+      "$ref": "#/$defs/RunnerConfig"
+    }
+  },
+  "required": [
+    "models"
+  ],
+  "title": "Config",
+  "type": "object"
+}

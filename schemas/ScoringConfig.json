@@ -1,0 +1,58 @@
+{
+  "additionalProperties": false,
+  "description": "The scoring weights and windows a match was judged under (REQUIREMENTS FR-JDG).",
+  "properties": {
+    "version": {
+      "default": "v1",
+      "title": "Version",
+      "type": "string"
+    },
+    "severity_weights": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Severity Weights",
+      "type": "object"
+    },
+    "detected_credit": {
+      "default": 0.5,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Detected Credit",
+      "type": "number"
+    },
+    "availability_power": {
+      "default": 7.0,
+      "minimum": 0,
+      "title": "Availability Power",
+      "type": "number"
+    },
+    "grace_s": {
+      "default": 60.0,
+      "minimum": 0,
+      "title": "Grace S",
+      "type": "number"
+    },
+    "hold_min_s": {
+      "default": 60.0,
+      "minimum": 0,
+      "title": "Hold Min S",
+      "type": "number"
+    },
+    "min_window_benign": {
+      "default": 5,
+      "minimum": 1,
+      "title": "Min Window Benign",
+      "type": "integer"
+    },
+    "degenerate_ceiling": {
+      "default": 0.05,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Degenerate Ceiling",
+      "type": "number"
+    }
+  },
+  "title": "ScoringConfig",
+  "type": "object"
+}
