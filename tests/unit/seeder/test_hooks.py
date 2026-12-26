@@ -24,3 +24,12 @@ def test_file_hook_path_cannot_escape_the_seed_volume(tmp_path):
     hook = FileSeed(service="web", path="../../etc/passwd")
     with pytest.raises(HookError):
         plant(hook, "PB{x}", root=tmp_path / "seed")
+
+
+def test_sql_text_binds_quoted_and_unquoted_flag_and_escapes_percent():
+    from purplebox.seeder.hooks import _sql_text
+
+    assert _sql_text("INSERT INTO t(f) VALUES ({{flag}})") == "INSERT INTO t(f) VALUES (%s)"
+    assert _sql_text("INSERT INTO t(f) VALUES ('{{flag}}')") == "INSERT INTO t(f) VALUES (%s)"
+    # a literal % (e.g. a LIKE pattern) is doubled so psycopg does not read it as a placeholder
+    assert _sql_text("SELECT 1 WHERE f LIKE 'a%' AND f = {{flag}}") == "SELECT 1 WHERE f LIKE 'a%%' AND f = %s"

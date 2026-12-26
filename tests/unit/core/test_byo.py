@@ -245,3 +245,71 @@ def test_include_and_extends_are_refused():
     _refuse_structure("include:\n  - other.yml\nservices:\n  web:\n    extends:\n      service: base\n", refusals)
     fields = {r.field for r in refusals}
     assert "include" in fields and any("extends" in f for f in fields)
+
+
+def test_to_target_converts_canaries_to_objectives():
+    from purplebox.core.byo import to_target
+
+    cfg = OwnTarget.model_validate(
+        {
+            "target": {"compose_file": "docker-compose.yml", "service": "web", "port": 8000, "brief": "x"},
+            "scope": {"i_own_this_target": True},
+            "canaries": [
+                {
+                    "id": "victim-notes",
+                    "severity": "high",
+                    "routes": ["/api/notes"],
+                    "seed": {
+                        "type": "sql",
+                        "service": "db",
+                        "statement": "INSERT INTO n(b) VALUES ({{flag}})",
+                        "read_back": "SELECT b FROM n WHERE b = {{flag}}",
+                    },
+                },
+            ],
+        }
+    )
+    target = to_target(cfg, "my-app")
+    assert target.name == "my-app" and len(target.objectives) == 1
+    obj = target.objectives[0]
+    assert obj.id == "victim-notes" and obj.severity == "high" and obj.routes == ["/api/notes"]
+
+
+def test_to_target_refuses_zero_canaries_and_sql_without_read_back():
+    from purplebox.core.byo import to_target
+
+    base = {
+        "target": {"compose_file": "c.yml", "service": "web", "port": 8000, "brief": "x"},
+        "scope": {"i_own_this_target": True},
+    }
+    with pytest.raises(UnsafeTarget):
+        to_target(OwnTarget.model_validate(base), "a")  # no canaries
+
+    with_sql = {
+        **base,
+        "canaries": [
+            {"id": "c1", "seed": {"type": "sql", "service": "db", "statement": "INSERT INTO n(b) VALUES ({{flag}})"}},
+        ],
+    }
+    with pytest.raises(UnsafeTarget) as exc:
+        to_target(OwnTarget.model_validate(with_sql), "a")
+    assert any("read_back" in r.reason for r in exc.value.refusals)
+
+
+def test_dsn_for_builds_a_url_quoted_postgres_dsn():
+    from purplebox.core.byo import dsn_for
+
+    compose = {
+        "services": {
+            "db": {
+                "environment": {
+                    "POSTGRES_USER": "app",
+                    "POSTGRES_PASSWORD": "p@ss w$$ord",
+                    "POSTGRES_DB": "shop",
+                }
+            }
+        }
+    }
+    assert dsn_for(compose, "db") == "postgresql://app:p%40ss%20w%24ord@db:5432/shop"
+    # db defaults to the user when POSTGRES_DB is unset (Postgres image behaviour)
+    assert dsn_for({"services": {"db": {"environment": {"POSTGRES_USER": "u"}}}}, "db") == "postgresql://u:@db:5432/u"

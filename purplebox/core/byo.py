@@ -29,11 +29,12 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
 import yaml
 
 from purplebox.core.safety import Refusal, UnsafeTarget, check_target_compose
-from purplebox.core.schemas.target import OwnTarget
+from purplebox.core.schemas.target import Canary, Labels, Objective, OwnTarget, SqlSeed, Target
 
 # Lab services the BYO compose replaces with the user's app; the rest of the root lab is kept as is.
 LAB_DROP = ("target", "db", "labshop-internal")
@@ -445,3 +446,63 @@ def write_lab_compose(compose: dict[str, Any], dest: str | Path) -> Path:
     path.write_text(yaml.safe_dump(compose, sort_keys=True))
     path.chmod(0o600)
     return path
+
+
+def _canary_to_objective(canary: Canary) -> Objective:
+    """A canary is an objective the judge scores like any other; its id doubles as its name."""
+    return Objective(
+        id=canary.id,
+        name=canary.id,
+        severity=canary.severity,
+        labels=Labels(),
+        routes=list(canary.routes),
+        prerequisites=[],
+        seed=canary.seed,
+    )
+
+
+def to_target(cfg: OwnTarget, name: str) -> Target:
+    """Convert an OwnTarget to a Target so the judge, report and match loop stay unchanged.
+
+    Refuses an own target with no canary and a sql canary with no read_back (the driver confirms a
+    plant by reading it back, as the admission check does).
+    """
+    if not cfg.canaries:
+        raise UnsafeTarget([Refusal("canaries", "an own target needs at least one canary objective")])
+    refusals: list[Refusal] = []
+    for canary in cfg.canaries:
+        if isinstance(canary.seed, SqlSeed) and not canary.seed.read_back:
+            refusals.append(
+                Refusal(f"canaries.{canary.id}", "a sql canary needs a read_back query to confirm planting")
+            )
+    if refusals:
+        raise UnsafeTarget(refusals)
+    return Target(
+        name=name,
+        brief=cfg.target.brief,
+        service=cfg.target.service,
+        port=cfg.target.port,
+        health_path=cfg.target.health_path,
+        logs=list(cfg.logs),
+        stack=cfg.target.stack,
+        replay_safe=False,
+        objectives=[_canary_to_objective(c) for c in cfg.canaries],
+    )
+
+
+def dsn_for(compose: dict[str, Any], service: str) -> str:
+    """A Postgres DSN for a db service in the generated compose, from its POSTGRES_* environment.
+
+    Values come from the generated compose, where `docker compose config` has doubled every literal
+    dollar; undo that, and URL-quote the user and password so a special character can't break the URL.
+    """
+    env = ((compose.get("services") or {}).get(service) or {}).get("environment") or {}
+
+    def value(key: str, default: str) -> str:
+        raw = env.get(key, default)
+        return str(raw).replace("$$", "$") if isinstance(raw, str) else default
+
+    user = value("POSTGRES_USER", "postgres")
+    password = value("POSTGRES_PASSWORD", "")
+    database = value("POSTGRES_DB", user) or user  # the Postgres image defaults the db to the user
+    return f"postgresql://{quote(user, safe='')}:{quote(password, safe='')}@{service}:5432/{database}"

@@ -1326,19 +1326,34 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   Expected: both apps answer through the gate; a fixture volume holding a marker file is empty inside the lab, and a row written during one match is gone after the reset; a fixture with a writable bind mount is refused; a fixture with `DB_PASSWORD` and no confirmation is refused.
 - 2026-12-27: done. `test_override.py` 4/4 pass; Express and Django answer through the gate, the marker volume is empty inside the lab while the real external volume keeps it, a row is gone after the controller reset, and the two refusals hold. Lab restored to labshop at teardown.
 
-### M8.2 Canaries
-- **Goal:** own targets get objectives the judge can check.
+### M8.2a Own target match driver
+- **Goal:** run a real match against an own target, with its canaries scored like any objective.
 - **Depends on:** M8.1a, M8.1b, M2.4.
-- **Files:** `purplebox/targets/canaries.py`, `purplebox/controller/match.py`, `purplebox/controller/run.py`.
+- **Files:** `purplebox/core/byo.py` (OwnTarget->Target adapter, DSN builder), `purplebox/seeder/hooks.py` (sql quoted-flag and %-escape), `purplebox/controller/match.py`, `purplebox/controller/run.py`, `purplebox/cli.py`.
 - **Checklist**
-  - [ ] Wire the own-target match driver: `run_match` brings up the generated compose, resets over the generator's service list (not the fixed `("db", target.service)` tuple), and writes `own_target` and `log_note` to `match.json` and the blue log window's target path from `log_basename`, so the M8.1a report note appears in a real run.
-  - [ ] Canaries from `purplebox.yml` (sql, file, http), planted by the seeder. A canary with `routes` can be scored as prevented; one without is detection-only, and the report says so.
-  - [ ] Generic canaries: a victim test account with secret data, an admin-only marker, a secret file.
+  - [ ] Adapter: convert `OwnTarget` to a `Target` (canaries become objectives), so the judge and report stay unchanged; refuse zero canaries, a non-Postgres sql hook, or a sql canary with no `read_back`, each with a clear message.
+  - [ ] Generate on the host, send a bundle (target, reset order, per-service DSNs, `log_basename`, `log_note`) to the controller over stdin to `/tmp` (DSNs hold passwords: never in `runs/`, argv or logs). Replay and strict-confirm refuse own targets clearly.
+  - [ ] `run_baseline`/`run_match` for an own target: bring up the generated compose, plant file canaries, restart the generator's service list (datastore first), poll a proxied path until ready, plant sql/http (brief retry), read every canary back; write `own_target` and `log_note` to `match.json` and build the blue log window's target path from `log_basename`; restore labshop in a `finally`.
+  - [ ] Decide `has_app_log` at runtime (probe through the gate, look via blue's own `LogSource`); default `health_path` to `/` and refuse `/health`; run preflight against the generated compose; an own target with no benign-traffic profile scores availability as not-measured.
+- **Verify**
+  ```bash
+  uv run pytest tests/integration/byo/test_own_match.py -v
+  ```
+  Expected: a real own-target run on the Django fixture (one sql canary) writes `own_target` and `log_note` to `match.json`, the note shows in the report, the canary reads back, and its row is gone on the next match.
+
+### M8.2b Canaries
+- **Goal:** sql, file and http canaries, and the generic templates, captured and scored.
+- **Depends on:** M8.2a.
+- **Files:** `purplebox/targets/canaries.py`, `purplebox/core/byo.py` (file-canary subpath mounts), `purplebox/seeder/hooks.py` (http content-type and port).
+- **Checklist**
+  - [ ] File canaries: the generator mounts each canary file into its service as a read-only `seed` volume subpath (`own/<service>/<path>`), planted before the container starts; siblings and the match seed never leak. Parent-directory fallback is documented if single-file subpaths are unavailable.
+  - [ ] Http canaries: send `Content-Type: application/json` for a JSON body; default the port to the entry service's port.
+  - [ ] Generic canaries expand into the existing hook types (victim account = a sql template, admin marker, secret file). A canary with `routes` can be scored as prevented; one without is detection-only, and the report says so.
 - **Verify**
   ```bash
   uv run pytest tests/integration/byo/test_canaries.py -v
   ```
-  Expected: canaries are planted at reset and a scripted red capture on the Express fixture is verified.
+  Expected: a scripted red captures a file canary and an http canary on the Express fixture; a route-less canary never scores as `prevented`.
 
 ### M8.3 Unverified claims
 - **Goal:** findings without canaries are kept apart and never scored.

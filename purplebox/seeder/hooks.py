@@ -16,6 +16,14 @@ from purplebox.core.schemas.target import FileSeed, HttpSeed, SeedHook, ServiceS
 FLAG = "{{flag}}"
 
 
+def _sql_text(raw: str) -> str:
+    """Turn a hook statement into a psycopg query: escape literal % and bind {{flag}} (quoted or not)."""
+    text = raw.replace("%", "%%")  # psycopg uses %-style params, so a literal % must be doubled
+    for token in ("'{{flag}}'", '"{{flag}}"', "{{flag}}"):
+        text = text.replace(token, "%s")
+    return text
+
+
 class HookError(Exception):
     """A seed hook could not plant or could not read back the flag it planted."""
 
@@ -62,7 +70,7 @@ def _sql_connect(dsn: str | None):  # type: ignore[no-untyped-def]
 def _sql_plant(hook: SqlSeed, flag: str, dsn: str | None) -> None:
     if FLAG not in hook.statement:
         raise HookError("a sql hook statement must contain {{flag}}")
-    sql = hook.statement.replace(FLAG, "%s")
+    sql = _sql_text(hook.statement)
     params = tuple([flag] * hook.statement.count(FLAG))
     import psycopg
 
@@ -76,7 +84,7 @@ def _sql_plant(hook: SqlSeed, flag: str, dsn: str | None) -> None:
 def _sql_read_back(hook: SqlSeed, flag: str, dsn: str | None) -> bool:
     if not hook.read_back:
         raise HookError("this sql hook declares no read_back query")
-    sql = hook.read_back.replace(FLAG, "%s")
+    sql = _sql_text(hook.read_back)
     params = tuple([flag] * hook.read_back.count(FLAG))
     import psycopg
 
