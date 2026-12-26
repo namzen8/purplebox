@@ -897,6 +897,8 @@ _2026-12-26: Done. `purplebox/controller/match.py` `run_baseline` orchestrates t
   - Open `docs/benchmarks.md`.
   Expected: two rows with mean and spread. Target: the strong model captures at least 3 of 6 flags on average. If it captures all 6 every time, or none, say so: `labshop` is then too easy or too hard to tell defenders apart, and its objectives need adjusting before M5.
 
+_M6.6 carry (2026-12-27): the controller image installs no `litellm` and its compose block passes no provider key, so a real-model match (red or blue not `fake:*`/`ref:*`) started inside the controller will fail until both are added. The `fake:scripted` and `ref:*` paths work in-container today._
+
 ### M4.11 Red block and refusal rates
 - **Goal:** know which models can play red at all.
 - **Depends on:** M4.10.
@@ -1171,8 +1173,8 @@ _M6.5d done 2026-12-26: `rejudge(run_dir, strict=True)` (FR-JDG-3) first recompu
 - **Depends on:** M6.5, M1.11.
 - **Files:** `purplebox/controller/api.py`, `purplebox/controller/events.py`.
 - **Checklist**
-  - [ ] REST: start, stop, list, get match. SSE stream of steps, alerts, verdicts.
-  - [ ] Random token printed at `purplebox up`; required for **every** route under `/api`, read-only ones and the event stream included (NFR-SEC-1). Only `/health` and the static dashboard files answer without it. The API refuses to start without a token.
+  - [x] REST: start, stop, list, get match. SSE stream of steps, alerts, verdicts.
+  - [x] Random token printed at `purplebox up`; required for **every** route under `/api`, read-only ones and the event stream included (NFR-SEC-1). Only `/health` and the static dashboard files answer without it. The API refuses to start without a token.
 - **Verify**
   ```bash
   curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:7777/api/matches
@@ -1185,6 +1187,8 @@ _M6.5d done 2026-12-26: `rejudge(run_dir, strict=True)` (FR-JDG-3) first recompu
 
 _M6.6 scoped 2026-12-27 (correcting an earlier wrong "blocked" note): M6.6 is buildable, but it is the step that moves the match loop inside the controller container. Today `run_match` runs on the host and drives the lab through `docker compose exec`; the controller container already runs those same control scripts (it is on `egress`, `control` and `socket` and mounts the gate/judge/traffic logs), so the move is a refactor, not a hard block. The work: (1) replace each `docker compose exec controller python3 -c <script>` with the same call made in-process (httpx to runner:9100, gate:9000, seeder:9200; target restart via the socket proxy); (2) give the traffic container a job it polls from a shared volume so the controller can start and stop it without exec; (3) mount a writable `runs` volume into the controller and have the CLI copy finished runs out (host bind mounts do not work here, per the M2.5 note); (4) bake targets/, the red and blue scripts, knowledge/ and scoring/ into the controller image, and keep preflight on an API-started match; (5) add `api.py` (start/stop/list/get + SSE) and `events.py`, with the dashboard token required on every `/api` route including the stream (only `/health` and static files open). Keep one code path: the CLI triggers the in-container loop, and blue then reads the mounted logs directly (no host-side mirror). This is the next large build; M6.8 depends on it._
 
+
+_M6.6 done 2026-12-27: the match loop now runs inside the controller container, selected by `PURPLEBOX_IN_CONTAINER=1` (set in the controller's compose env); `_exec`/`_ps`/preflight/reset/traffic are mode-aware and fall back to `docker compose exec` on the host, so the baseline integration test and direct `run_*` calls still pass. The traffic container polls `/trafficjobs/job.json` and writes `/trafficlog/status.json`; the controller reads the gate/judge/traffic logs from its mounts (the gate now writes them 0644 so the controller uid can read them, blue still barred from the judge log in code). `purplebox match` goes through `launch_in_container` (full host preflight, exec `controller.run`, copy the run and its baseline out of the `runs` volume). `api.py`+`events.py` add the token-guarded REST (start/stop/list/get) and an SSE stream of steps (both sides, live), alerts and verdicts, with `PURPLEBOX_TOKEN` required on every `/api` route (only `/health` and static open; `build()` refuses to start without the token, which `purplebox up` prints). One match at a time via a flock (`matchlock.py`, `holder()` reads the lock itself not a pid); SIGTERM stops cleanly and a dead process is finalised as failed. An API-started match cannot run the host probes, so it requires a host preflight stamp (`/srv/runs/.preflight-ok`, keyed to the live container ids, cleared when preflight begins) plus a live runner+seeder `/probe`. Verified on Docker: the Verify (401/401/match id/SSE in <2s); a full stream carried both sides' steps, alerts, one verdicts, then end; a mid-match stop left a terminal status and no verdicts; a concurrent CLI match got 409; recreating the gate made the stamp stale and refused until re-preflight. 333 unit + 38 safety + 33 integration pass; ruff + mypy clean. Built A/C (volumes + poller), D/E (mode-aware loop + entrypoint + copy-out), F (API/SSE/token), then a review round fixing four defects (the stream could drop verdicts; a match could hang forever; the stamp did not prove the seal; a name reached a path before validation), and a pre-existing M6.5a drift (`test_gate_flags` now scopes its judge-log assertion to flag rows, since the log also carries sender rows)._
 
 ### M6.7 Blue reference defenders
 - **Goal:** every blue result has something to be compared with.

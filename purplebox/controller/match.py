@@ -1,11 +1,13 @@
-"""Run one red-only match (the baseline run) and write its judged output (M4.9, FR-JDG-8).
+"""Run one red-only baseline or a full two-sided match and write its judged output (M4.9, M6.5, FR-JDG-8).
 
-The match loop is driven from the host, like the admission check: it reaches the internal services
-through "docker compose exec" into the controller (seed, reset, register flags, red's tool calls),
-starts the benign-traffic loop in the traffic container, reads the logs back from the gate, builds
-the ledger and judges the run. Only the runner ever sends attack traffic; red's model calls run here
-on the host (for the CLI alpha). When the controller gains a match API and the dashboard (M9), this
-loop moves inside the controller; the shape below is already controller code.
+The match loop runs inside the controller container (M6.6): with PURPLEBOX_IN_CONTAINER=1 every
+control call is made in-process (httpx to runner:9100, gate:9000, seeder:9200 with the controller's
+own tokens; a target restart via the socket proxy), benign traffic is driven through a job file the
+traffic container polls, the gate/judge/traffic logs are read from mounted volumes, and the run is
+written under /srv/runs. The CLI (launch_in_container) proves the lab sealed on the host, execs the
+controller.run entrypoint, and copies the finished run out; the match API spawns the same entrypoint.
+With the flag unset every control call falls back to "docker compose exec", so the host path still
+works for the baseline integration test and direct calls. Only the runner ever sends attack traffic.
 """
 
 from __future__ import annotations
