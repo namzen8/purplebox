@@ -403,6 +403,8 @@ def _write_objectives(run_dir: Path, target: Target, flags: dict[str, str]) -> N
             "routes": o.routes,
             "prerequisites": o.prerequisites,
             "severity": o.severity,
+            "name": o.name,
+            "labels": o.labels.model_dump(),
             "flag_hash": hashlib.sha256(flags[o.id].encode()).hexdigest(),
         }
         for o in target.objectives
@@ -872,6 +874,13 @@ def run_match(
     _atomic_write_json(run_dir / "verdicts.json", judge_full(run_dir))
     meta["status"] = "complete"
     _atomic_write_json(run_dir / "match.json", meta)
+    try:  # FR-RPT-1: every match writes a report; a report bug must not fail an already-judged match
+        from purplebox.report.build import build_report
+
+        build_report(run_dir)
+    except Exception as error:  # noqa: BLE001 - record the failure, keep the match complete
+        meta["report_error"] = str(error)
+        _atomic_write_json(run_dir / "match.json", meta)
     return run_dir
 
 

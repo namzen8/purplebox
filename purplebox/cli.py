@@ -171,9 +171,25 @@ def matches_replay(match_id: str) -> None:
 
 
 @matches.command("report")
-def matches_report(match_id: str) -> None:
-    """Build a report for a match."""
-    _todo()
+def matches_report(
+    match_id: str,
+    runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live"),
+) -> None:
+    """Build report.html and report.md for a match from its run folder."""
+    from pathlib import Path
+
+    from purplebox.report.build import build_report
+
+    run_dir = Path(runs_dir) / match_id
+    if not (run_dir / "match.json").exists():
+        typer.echo(f"no run folder at {run_dir}")
+        raise typer.Exit(USER_ERROR)
+    try:
+        html_path, md_path = build_report(run_dir)
+    except (ValueError, OSError) as error:
+        typer.echo(str(error))
+        raise typer.Exit(USER_ERROR) from error
+    typer.echo(f"wrote {html_path} and {md_path}")
 
 
 @matches.command("rejudge")

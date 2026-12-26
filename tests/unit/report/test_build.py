@@ -1,0 +1,121 @@
+"""Unit tests for the match report builder (M7.1, FR-RPT-1/2/4/5).
+
+Masking/escaping are tested directly (no flag value may ever appear, and the HTML must stay
+asset-free so the Verify grep finds no external URL). A synthetic run folder exercises the full
+build: files written, the question answered once, null metrics shown as "not measured".
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from purplebox.report.build import _h, _mask, _mdspan, build_report
+
+FLAG = "PB{" + "a" * 24 + "}"
+VERIFY_RE = re.compile(r"https?://[^\"' )]+")  # the exact pattern PLAN's Verify greps for
+
+
+def test_mask_hides_whole_truncated_and_urlencoded_flags() -> None:
+    assert _mask(FLAG, [FLAG]) == "PB{...}"
+    assert _mask("note=" + FLAG + " end", []) == "note=PB{...} end"
+    assert _mask("PB{" + "a" * 20, []) == "PB{...}"  # truncated by summarize, no closing brace
+    assert _mask("PB%7Babc%7D", []) == "PB{...}"  # url-encoded
+    assert FLAG not in _mask("x " + FLAG, [FLAG])
+
+
+def test_h_escapes_html_and_defuses_scheme() -> None:
+    out = _h("<script>alert(1)</script>", [])
+    assert "<script>" not in out and "&lt;script&gt;" in out
+    ssrf = _h("/api/preview?url=http://labshop-internal:8000/flag", [])
+    assert "://" not in ssrf  # the scheme separator is encoded, so no external URL survives
+    assert not VERIFY_RE.search(ssrf)
+
+
+def test_mdspan_is_single_line_and_safe() -> None:
+    raw = "a\nb" + chr(96) + "c|d"
+    out = _mdspan(raw, [])
+    assert "\n" not in out and chr(96) not in out and "|" not in out
+
+
+def _folder(tmp: Path, *, mode: str = "full", status: str = "complete", **meta_extra: object) -> Path:
+    meta = {
+        "match_id": tmp.name,
+        "target": "labshop",
+        "mode": mode,
+        "status": status,
+        "seed": 1,
+        "started": 1000.0,
+        "ended": 1100.0,
+        "models": {"red": {"model": "fake"}, "blue": {"model": "nothing"}},
+        "baseline_run_id": "base-1",
+        **meta_extra,
+    }
+    (tmp / "match.json").write_text(json.dumps(meta))
+    (tmp / "objectives.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": "config-file-secret",
+                    "routes": ["/api/config"],
+                    "prerequisites": [],
+                    "severity": "medium",
+                    "name": "Config leak",
+                    "labels": {"owasp": ["API8:2023"], "attack": ["T1552.001"]},
+                    "flag_hash": "00",
+                }
+            ]
+        )
+    )
+    one = {"objective_id": "config-file-secret", "outcome": "not_exploited", "credit": 0, "chain_recall": None}
+    verdicts = {
+        "verdicts": [one],
+        "blue_score": 0.0,
+        "red_score": 0.0,
+        "alert_precision": None,
+        "base_rate": None,
+        "request_availability": None,
+        "workflow_availability": None,
+    }
+    (tmp / "verdicts.json").write_text(json.dumps(verdicts))
+    (tmp / "baseline.json").write_text(json.dumps({"captured": [], "workflow_share": 1.0}))
+    (tmp / "gate.jsonl").write_text("")
+    (tmp / "ledger.jsonl").write_text("")
+    (tmp / "judge.jsonl").write_text("")
+    (tmp / "steps.jsonl").write_text("")
+    return tmp
+
+
+def test_build_writes_both_files_with_no_external_url_and_one_question(tmp_path: Path) -> None:
+    run_dir = _folder(tmp_path)
+    html_path, md_path = build_report(run_dir)
+    assert html_path.exists() and md_path.exists()
+    html = html_path.read_text()
+    md = md_path.read_text()
+    assert not [u for u in VERIFY_RE.findall(html) if "127.0.0.1" not in u]  # NO_EXTERNAL
+    assert md.count("Are your logs enough") == 1  # exactly one line, as the Verify greps
+    assert "not measured" in md  # null availability is shown, not 0%
+    assert "no alerts were raised" in md
+
+
+def test_build_refuses_a_baseline_run(tmp_path: Path) -> None:
+    run_dir = _folder(tmp_path, mode="baseline")
+    with pytest.raises(ValueError, match="baseline"):
+        build_report(run_dir)
+
+
+def test_build_refuses_an_unfinished_run(tmp_path: Path) -> None:
+    run_dir = _folder(tmp_path, status="judging")
+    with pytest.raises(ValueError, match="judging"):
+        build_report(run_dir)
+
+
+def test_replay_label_and_note_appear(tmp_path: Path) -> None:
+    run_dir = _folder(tmp_path, non_adaptive=True, replay_note="1 request not re-sent")
+    _html, md_path = build_report(run_dir)
+    md = md_path.read_text()
+    assert "non-adaptive replay" in md
+    assert "1 request not re-sent" in md

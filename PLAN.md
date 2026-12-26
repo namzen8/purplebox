@@ -1243,10 +1243,10 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M6.5.
 - **Files:** `purplebox/report/build.py`, `purplebox/report/templates/`.
 - **Checklist**
-  - [ ] `report.html` and `report.md`: scores, per objective outcome, capture chain in plain steps, masked evidence, when blue noticed, labels.
-  - [ ] "Are your logs enough?" section (FR-RPT-5): what red took in the baseline, what blue detected and prevented, alert precision against the base rate, availability, and reference defender scores when present.
-  - [ ] For own targets, a "what to fix first" list ordered by severity.
-  - [ ] No external assets.
+  - [x] `report.html` and `report.md`: scores, per objective outcome, capture chain in plain steps, masked evidence, when blue noticed, labels.
+  - [x] "Are your logs enough?" section (FR-RPT-5): what red took in the baseline, what blue detected and prevented, alert precision against the base rate, availability, and reference defender scores when present.
+  - [x] For own targets, a "what to fix first" list ordered by severity.
+  - [x] No external assets.
 - **Verify**
   ```bash
   uv run purplebox matches report <id>
@@ -1254,6 +1254,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   grep -c "Are your logs enough" runs/<id>/report.md
   ```
   Expected: both files written; `NO_EXTERNAL`; the count is `1`.
+
+- 2026-12-27: done. `purplebox/report/build.py` + `templates/report.html` build a self-contained `report.html` (inline CSS, no external assets) and `report.md` from a judged run folder. Per objective: name, severity, OWASP/ATT&CK labels, outcome, the capture chain as plain `METHOD path -> status` steps (built from the judge's `chains.capture_chain`, collapsed so a blind-SQLi's many probes read as one, so replays with no submit_flag steps render too), masked evidence (no flag value is ever printed -- `_mask` hides known values and any flag-shaped token, even truncated or url-encoded, and bodies/headers are omitted), and whether/when blue noticed (alert or `hold_start`). An "Are your logs enough?" section opens with a yes/partly/no/cannot-tell verdict and reports baseline captures, what blue detected vs prevented, alert precision ("no alerts were raised" when none) against the base rate, normal-user availability ("not measured" for nulls), and reference-defender scores scanned from sibling runs of the same baseline. A "what to fix first" list is shown only for own targets (`own_target`). `run_match` writes the report after the verdicts (a report bug records `report_error` but never fails the judged match); `purplebox matches report ID` rebuilds it; paths are shown scheme-less and any `://` is encoded so no external URL survives. 361 unit (7 new) + replay/report integration pass; ruff and `mypy purplebox` clean. Verified live on a fresh match: both files auto-written, `NO_EXTERNAL`, the question appears once. FR-RPT-3 (model-written fix/rule) is M7.2.
 
 ### M7.2 Fixes and detection rules for gaps
 - **Goal:** each undetected exploit gets a suggested fix and a rule that works.
