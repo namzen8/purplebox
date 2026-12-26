@@ -29,6 +29,18 @@ AI agents can now find and exploit web vulnerabilities on their own. Can other A
 
 No attack scripts. No shipped detection rules. Both sides decide everything themselves.
 
+## Status: command-line alpha (v0.1.0-alpha)
+
+What works today: a full match or a red-only baseline on the `labshop` target from the command line
+in a sealed Docker lab, deterministic `fake:scripted` agents and seven reference defenders (no key
+needed), the deterministic judge with `matches rejudge`, replay-red mode, and a self-contained
+per-match report. See [CHANGELOG.md](CHANGELOG.md).
+
+What does **not** exist yet: matches on a real model provider (the controller ships no `litellm` and
+no key), the AI-blue benchmark table, bring-your-own-app targets, the arena and leaderboard, the web
+dashboard, and the MCP server. The sections below describe the full intended system; treat anything
+not in the changelog's "Works now" list as not yet built.
+
 Run many matches across models and you get a **leaderboard**: which model attacks best, which defends best, at what cost.
 
 ## Quick start

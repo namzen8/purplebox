@@ -1277,7 +1277,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M7.1, M6.7, M6.8.
 - **Files:** `README.md`, `docs/scoring.md`, `docs/safety.md`, `CHANGELOG.md`.
 - **Checklist**
-  - [ ] README says what works now: a match on `labshop` from the command line, the reference defenders, rejudge, the report. It says plainly what does not exist yet.
+  - [x] README says what works now: a match on `labshop` from the command line, the reference defenders, rejudge, the report. It says plainly what does not exist yet.
   - [ ] `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with one worked example, and shows the reference defender results from M6.7.
   - [ ] All safety tests green, none skipped. Tag `v0.1.0-alpha`.
 - **Verify**
@@ -1287,6 +1287,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   ls runs/$(ls -t runs | head -1)/report.md
   ```
   Expected: safety tests pass with none skipped; the match ends with a report file. Stop and tell the user the alpha is ready.
+- 2026-12-27: docs drafted; tag and the M6.7 results table are blocked, so the step is left open. Done: the README has a "Status: command-line alpha" section stating what works now (a labshop match/baseline from the CLI, the seven reference defenders, rejudge, replay-red, the report) and what does not exist yet (real-provider matches, the AI-blue benchmark, bring-your-own targets, arena/leaderboard, dashboard, MCP); `docs/safety.md` records the eleven hard rules and how they are enforced; `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with a worked example (a prevented high-severity objective: 1.0 at full availability, 0.70 when the block also caught 5% of normal users); `CHANGELOG.md` has the v0.1.0-alpha (unreleased) entry. Verify: `uv run pytest tests/safety -q` is 46 passed, none skipped; a `--blue ref:threshold` labshop match wrote `report.md`. Blocked (not done): `docs/scoring.md`'s reference-defender results table and the `v0.1.0-alpha` tag both need M6.7 part 2 (five seeds per reference defender plus an AI-blue row), which needs a model provider key (M4.10) and ~40 matches an arena run (M8) would drive. This is a release point: the alpha is runnable and documented, but tagging waits for that benchmark and the maintainer's go.
 
 ---
 
