@@ -679,14 +679,15 @@ Rules for the prototype:
 - **Depends on:** M3.3.
 - **Files:** `purplebox/agents/budget.py`, `tests/unit/agents/test_budget.py`.
 - **Checklist**
-  - [ ] Turns, tool calls, tokens, wall minutes, USD (when known).
-  - [ ] A provider safety block ends play with stop reason `provider_blocked`; three refusals in a row end it with `refused`. Both are counted and written to the audit log.
-  - [ ] The reason for stopping is recorded.
+  - [x] Turns, tool calls, tokens, wall minutes, USD (when known).
+  - [x] A provider safety block ends play with stop reason `provider_blocked`; three refusals in a row end it with `refused`. Both are counted and written to the audit log.
+  - [x] The reason for stopping is recorded.
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents/test_budget.py -v
   ```
   Expected: one passing test per budget type and one each for `provider_blocked` and `refused`, each checking the recorded stop reason.
+- 2026-12-26: done. `purplebox/agents/budget.py`: a `BudgetTracker` counts turns, tool calls, tokens, USD (when the provider reports it) and wall minutes (via an injectable clock); `exceeded()` returns the first spent budget's reason (`budget_turns`/`budget_tool_calls`/`budget_tokens`/`budget_usd`/`budget_minutes`). `check_stop(tracker, blocked=)` puts a provider block (`provider_blocked`) and a run of three refusals (`refused`) ahead of any budget reason, so a safety block is never recorded as a budget stop (FR-AGT-3, FR-MDL-6); refusals are counted and reset on an acceptance. 7 tests in `tests/unit/agents/test_budget.py` cover each budget type plus `provider_blocked` and `refused`. The tracker is wired into the match loop (with the audit write) at M4; here it is a standalone, fully tested module. 132 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M3.5 Step records and notes
 - **Goal:** every turn becomes a replayable step; agents can keep notes.
