@@ -37,6 +37,25 @@ def _labels(client: httpx.Client, container: str) -> dict[str, str]:
     return config.get("Labels") or {}
 
 
+def list_targets(service: str, *, project: str = "purplebox", base_url: str = PROXY_URL) -> list[str]:
+    """Container ids for a compose service that carries purplebox.role=target, via the socket proxy.
+    The three labels together name exactly this lab's target-role container for the service, so the
+    in-container match loop (M6.6) finds what to restart without a docker CLI or `docker compose ps`."""
+    filters = json.dumps(
+        {
+            "label": [
+                f"{ROLE_LABEL}={TARGET_ROLE}",
+                f"com.docker.compose.project={project}",
+                f"com.docker.compose.service={service}",
+            ]
+        }
+    )
+    with httpx.Client(base_url=base_url, timeout=20.0) as client:
+        response = client.get("/containers/json", params={"all": "true", "filters": filters})
+        response.raise_for_status()
+        return [str(c["Id"]) for c in response.json()]
+
+
 def restart_target(container: str, *, base_url: str = PROXY_URL, audit: AuditLog | None = None) -> None:
     """Restart the container if it is a target; otherwise log a refusal and raise ResetRefused."""
     with httpx.Client(base_url=base_url, timeout=20.0) as client:

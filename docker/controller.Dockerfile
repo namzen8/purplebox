@@ -5,6 +5,7 @@ COPY purplebox ./purplebox
 COPY targets ./targets
 COPY knowledge ./knowledge
 COPY scoring ./scoring
+COPY compose.yml ./compose.yml
 COPY tests/fixtures/red-scripts ./tests/fixtures/red-scripts
 COPY tests/fixtures/blue-scripts ./tests/fixtures/blue-scripts
 RUN pip install --no-cache-dir "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" "pydantic>=2.7" "regex>=2024.11" "pyyaml>=6"

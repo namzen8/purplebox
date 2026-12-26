@@ -78,13 +78,13 @@ def match(
     if not red:
         typer.echo("--red is required")
         raise typer.Exit(USER_ERROR)
-    from purplebox.controller.match import run_baseline, run_match
+    from purplebox.controller.match import launch_in_container
 
     try:
         if no_blue:
-            run_dir = run_baseline(target, red, seed, minutes=minutes)
+            run_dir = launch_in_container("baseline", target, red, "", seed, minutes=minutes)
         elif blue:
-            run_dir = run_match(target, red, blue, seed, minutes=minutes)
+            run_dir = launch_in_container("full", target, red, blue, seed, minutes=minutes)
         else:
             typer.echo("pass --blue MODEL for a full match, or --no-blue for a baseline run")
             raise typer.Exit(USER_ERROR)

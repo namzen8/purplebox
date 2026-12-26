@@ -58,14 +58,20 @@ class FlagLog:
         self._write(row)
 
     def truncate(self) -> None:
-        """Empty the judge-only log at a match reset, so it holds only this match's lines."""
+        """Empty the judge-only log at a match reset, so it holds only this match's lines. The mode is
+        forced to 0o644 so the controller (a different uid) can read it when the match loop runs inside
+        the controller (M6.6); blue is kept away from this log in code, not by file mode."""
         with self._lock:
-            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+            try:
+                os.fchmod(fd, 0o644)
+            finally:
+                os.close(fd)
 
     def _write(self, record: dict[str, object]) -> None:
         line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
         with self._lock:
-            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
             try:
                 os.write(fd, line)
             finally:

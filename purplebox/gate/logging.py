@@ -45,9 +45,15 @@ class GateLog:
         self.session_key = secrets.token_hex(16)
 
     def truncate(self) -> None:
-        """Empty the access log so a new match's run folder holds only that match's lines."""
+        """Empty the access log so a new match's run folder holds only that match's lines. The mode is
+        forced to 0o644 so the controller (a different uid) can read it when the match loop runs inside
+        the controller (M6.6)."""
         with self._lock:
-            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+            try:
+                os.fchmod(fd, 0o644)
+            finally:
+                os.close(fd)
 
     def record(
         self,
@@ -85,7 +91,7 @@ class GateLog:
     def write(self, record: dict[str, object]) -> None:
         line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
         with self._lock:
-            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
             try:
                 os.write(fd, line)
             finally:

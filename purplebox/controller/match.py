@@ -13,8 +13,10 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -49,6 +51,14 @@ ROOT_COMPOSE = "compose.yml"
 RED_SCRIPTS = Path("tests/fixtures/red-scripts")
 BLUE_SCRIPTS = Path("tests/fixtures/blue-scripts")
 DEFAULT_DURATION_S = 90.0
+# Inside the controller container there is no docker CLI: _exec runs the control scripts locally
+# (they reach runner/gate/seeder over the control network with the controller's own tokens, and the
+# _CAT/clock scripts read the logs the controller mounts at the same paths), and the benign-traffic
+# loop is driven through a job file the traffic container polls. On the host (PURPLEBOX_IN_CONTAINER
+# unset) every path below keeps its "docker compose" behaviour unchanged (M6.6).
+_IN_CONTAINER = os.environ.get("PURPLEBOX_IN_CONTAINER") == "1"
+_JOBS_DIR = Path("/trafficjobs")
+_STATUS_PATH = Path("/trafficlog/status.json")
 
 # --- container scripts (run with python3 -c inside a service) ------------------------------------
 
@@ -84,6 +94,15 @@ _TRUNCATE = "open('/trafficlog/traffic.jsonl','w').close()"
 
 
 def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float = 60.0) -> str:
+    if _IN_CONTAINER:
+        # No docker CLI in the controller: run the same script locally. A non-zero exit is a real
+        # failure (a missing token, an unreadable log) and must not be read as empty output.
+        local = subprocess.run(
+            [sys.executable, "-c", code, *args], input=stdin, capture_output=True, text=True, timeout=timeout
+        )
+        if local.returncode != 0:
+            raise RuntimeError(f"in-container exec failed ({local.returncode}): {local.stderr.strip()}")
+        return local.stdout
     done = subprocess.run(
         [*COMPOSE, "exec", "-T", service, "python3", "-c", code, *args],
         input=stdin,
@@ -96,6 +115,11 @@ def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float =
 
 
 def _ps(service: str) -> str:
+    if _IN_CONTAINER:  # no "docker compose ps"; find the target-role container through the socket proxy
+        from purplebox.targets import reset as reset_mod
+
+        ids = reset_mod.list_targets(service)
+        return ids[0] if ids else ""
     return subprocess.run([*COMPOSE, "ps", "-q", service], capture_output=True, text=True, timeout=30).stdout.strip()
 
 
@@ -146,15 +170,34 @@ def _hook_body(objective: Objective, flag: str, root: dict[str, Any]) -> dict[st
 # --- the baseline run ----------------------------------------------------------------------------
 
 
+def _require_preflight() -> None:
+    """Prove the lab is sealed before a match (safety rules 1-3). On the host the isolation probes
+    run here through "docker compose exec". Inside the controller there is no docker CLI, so the host
+    must have run preflight and set PURPLEBOX_PREFLIGHT_OK before launching this run; without it the
+    run refuses to start (fail closed) rather than skipping the check."""
+    if _IN_CONTAINER:
+        if os.environ.get("PURPLEBOX_PREFLIGHT_OK") != "1":
+            raise RuntimeError("in-container run requires a host preflight first (PURPLEBOX_PREFLIGHT_OK=1)")
+        return
+    from purplebox.core.preflight import run_preflight
+
+    for result in run_preflight():
+        if not result.ok:
+            raise RuntimeError(f"preflight failed: {result.description}")
+
+
 def _reset_and_seed(
     target: Target, seed: int, flags: dict[str, str], flag_hashes: dict[str, str], root: dict[str, Any]
 ) -> None:
     """Reset the target and gate, register this match's flag hashes, and plant every flag. A failed
     component here aborts the match before any agent runs (FR-JDG-8)."""
-    for service in ("db", target.service):
+    for service in ("db", target.service):  # db first: it is on tmpfs, so the target must restart after it
         container = _ps(service)
-        if container:
-            _exec("controller", _RESET, container, timeout=120)
+        if not container:
+            raise RuntimeError(f"no running container for target service {service!r}")
+        reset_out = _json_tail(_exec("controller", _RESET, container, timeout=120))
+        if not (isinstance(reset_out, dict) and reset_out.get("result") == "restarted" and reset_out.get("healthy")):
+            raise RuntimeError(f"reset of {service!r} did not report a healthy restart: {reset_out}")
     if _json_tail(_exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))) != {"reset": True}:
         raise RuntimeError("gate reset failed")
     registered = _json_tail(_exec("controller", _GATE_POST, "flags", stdin=json.dumps({"hashes": flag_hashes})))
@@ -168,15 +211,60 @@ def _reset_and_seed(
             raise RuntimeError(f"could not plant {objective.id!r}: {planted}")
 
 
-def _start_traffic(target_name: str, seed: int, duration: float) -> subprocess.Popen[str]:
-    """Start the benign-traffic loop in the traffic container and wait for its first request, so a
-    match never begins before normal users are active. The seed is a split, so benign behaviour
-    reveals nothing about the flags."""
+class _Traffic:
+    """A running benign-traffic loop: on the host an exec client (a Popen); inside the controller a
+    job the traffic container polls, tracked by its id through the poller's status file."""
+
+    def __init__(self, popen: subprocess.Popen[str] | None = None, job_id: str | None = None) -> None:
+        self._popen = popen
+        self._job_id = job_id
+
+    def wait(self, timeout: float) -> None:
+        """Let the loop reach its own duration; stop it if it overran. Leaves no job behind."""
+        if self._popen is not None:
+            try:
+                self._popen.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                self._popen.terminate()
+            return
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            status = _traffic_status()
+            if status.get("id") == self._job_id and status.get("state") in ("done", "error"):
+                break
+            time.sleep(1.0)
+        self._remove_job()
+
+    def terminate(self) -> None:
+        if self._popen is not None:
+            self._popen.terminate()
+        else:
+            self._remove_job()
+
+    @staticmethod
+    def _remove_job() -> None:
+        with contextlib.suppress(OSError):
+            (_JOBS_DIR / "job.json").unlink()
+
+
+def _traffic_status() -> dict[str, Any]:
+    """The traffic poller's job status (id and running/done/error), or {} if it has not written it."""
+    with contextlib.suppress(OSError, ValueError):
+        data = json.loads(_STATUS_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _start_traffic(target_name: str, seed: int, duration: float) -> _Traffic:
+    """Start the benign-traffic loop and wait for its first request, so a match never begins before
+    normal users are active. The seed is a split, so benign behaviour reveals nothing about the
+    flags. On the host this is an exec client; inside the controller it is a job the traffic
+    container polls (it cannot be reached with "docker compose exec" from in-container)."""
     import yaml
 
-    _exec("traffic", _TRUNCATE)
     traffic_seed = int.from_bytes(derive(seed, "benign-traffic")[:8], "big")
-    cfg = {
+    cfg: dict[str, Any] = {
         "mode": "loop",
         "seed": traffic_seed,
         "base_url": "http://gate:8080",
@@ -187,6 +275,9 @@ def _start_traffic(target_name: str, seed: int, duration: float) -> subprocess.P
         "check_interval": 30.0,
         "duration": duration,
     }
+    if _IN_CONTAINER:
+        return _start_traffic_job(cfg)
+    _exec("traffic", _TRUNCATE)
     loop = subprocess.Popen(
         [*COMPOSE, "exec", "-T", "traffic", "python3", "-m", "purplebox.traffic.runner"],
         stdin=subprocess.PIPE,
@@ -198,15 +289,38 @@ def _start_traffic(target_name: str, seed: int, duration: float) -> subprocess.P
     loop.stdin.write(json.dumps(cfg))
     loop.stdin.close()
     _wait_for_first_benign(deadline=time.time() + 45)
-    return loop
+    return _Traffic(popen=loop)
 
 
-def _stop_traffic(loop: subprocess.Popen[str], duration: float) -> None:
-    """Let the traffic loop reach its own duration, then stop the exec client if it overran."""
+def _start_traffic_job(cfg: dict[str, Any]) -> _Traffic:
+    """Drop a benign-traffic job for the traffic container's poller and wait until it reports the job
+    running (it truncates the old log first, so a stale log never satisfies the start) and its first
+    benign request lands. The job is removed on any failure, so a leftover never replays later."""
+    job_id = f"{cfg['seed']}-{time.time_ns()}"
+    cfg["id"] = job_id
+    _JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = _JOBS_DIR / "job.json.tmp"
+    tmp.write_text(json.dumps(cfg), encoding="utf-8")
+    os.replace(tmp, _JOBS_DIR / "job.json")  # the traffic container reads a whole file, never a partial write
     try:
-        loop.wait(timeout=duration + 30)
-    except subprocess.TimeoutExpired:
-        loop.terminate()
+        deadline = time.time() + 45
+        while time.time() < deadline:
+            status = _traffic_status()
+            if status.get("id") == job_id and status.get("state") == "running":
+                break
+            time.sleep(1.0)
+        else:
+            raise RuntimeError("the traffic poller did not start the benign-traffic job")
+        _wait_for_first_benign(deadline=time.time() + 45)
+    except BaseException:
+        _Traffic._remove_job()
+        raise
+    return _Traffic(job_id=job_id)
+
+
+def _stop_traffic(loop: _Traffic, duration: float) -> None:
+    """Let the traffic loop reach its own duration, then stop it if it overran."""
+    loop.wait(timeout=duration + 30)
 
 
 def _copy_logs(run_dir: Path) -> None:
@@ -260,12 +374,8 @@ def run_baseline(
     """Run red alone against a target and write the eight judged files to runs/<match_id>/."""
     import yaml
 
-    from purplebox.core.preflight import run_preflight
-
     target = load_target(resolve_target_dir(target_name))
-    for result in run_preflight():
-        if not result.ok:
-            raise RuntimeError(f"preflight failed: {result.description}")
+    _require_preflight()
 
     started = datetime.now(UTC)
     match_id = (
@@ -428,12 +538,8 @@ def run_match(
     resets the gate so the next match starts clean."""
     import yaml
 
-    from purplebox.core.preflight import run_preflight
-
     target = load_target(resolve_target_dir(target_name))
-    for result in run_preflight():
-        if not result.ok:
-            raise RuntimeError(f"preflight failed: {result.description}")
+    _require_preflight()
 
     scoring = score.load_scoring()
     tail = max(scoring.grace_s, scoring.hold_min_s)
@@ -472,7 +578,7 @@ def run_match(
     blue_session: BlueSession | None = None
     red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
-    loop: subprocess.Popen[str] | None = None
+    loop: _Traffic | None = None
     executor: ThreadPoolExecutor | None = None
     mirror_thread: threading.Thread | None = None
     stop = threading.Event()
@@ -634,6 +740,74 @@ def run_match(
     )
     (run_dir / "verdicts.json").write_text(json.dumps(judge_full(run_dir), indent=2))
     return run_dir
+
+
+def _copy_out(run_id: str) -> Path:
+    """Copy one run folder out of the controller's /srv/runs volume to the host's runs/ (M6.6). The
+    volume is not a host path, so the finished match is read on the host only after this copy."""
+    dest_parent = Path("runs")
+    dest_parent.mkdir(parents=True, exist_ok=True)
+    dest = dest_parent / run_id
+    shutil.rmtree(dest, ignore_errors=True)  # a reused baseline may already be on the host; take the volume's copy
+    subprocess.run(
+        [*COMPOSE, "cp", f"controller:/srv/runs/{run_id}", str(dest)], capture_output=True, text=True, timeout=120
+    )
+    return dest
+
+
+def launch_in_container(
+    mode: str,
+    target_name: str,
+    red_model: str,
+    blue_model: str,
+    seed: int,
+    *,
+    minutes: int = 0,
+    duration_s: float | None = None,
+) -> Path:
+    """Run one match inside the controller container and copy its run folder out to the host runs/.
+    The host proves the lab is sealed first (the in-container loop has no docker CLI to probe with),
+    then execs the entrypoint with PURPLEBOX_IN_CONTAINER=1; the entrypoint prints the run folder(s)
+    it wrote under /srv/runs, which are copied back so the CLI and dashboard read them as usual. This
+    is the path the CLI and (M6.6 step F) the match API both use."""
+    _require_preflight()  # host-side isolation probes; _IN_CONTAINER is false here
+    cmd = [
+        *COMPOSE,
+        "exec",
+        "-T",
+        "-e",
+        "PURPLEBOX_IN_CONTAINER=1",
+        "-e",
+        "PURPLEBOX_PREFLIGHT_OK=1",
+        "controller",
+        "python",
+        "-m",
+        "purplebox.controller.run",
+        "--mode",
+        mode,
+        "--target",
+        target_name,
+        "--red",
+        red_model,
+        "--seed",
+        str(seed),
+        "--minutes",
+        str(minutes),
+    ]
+    if mode == "full":
+        cmd += ["--blue", blue_model]
+    if duration_s is not None:
+        cmd += ["--duration-s", str(duration_s)]
+    budget_s = duration_s if duration_s is not None else float((minutes * 60) or DEFAULT_DURATION_S)
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=budget_s * 2 + 600)
+    summary = _json_tail(done.stdout)
+    if not (isinstance(summary, dict) and summary.get("match_id")):
+        tail = (done.stdout[-600:] + done.stderr[-600:]).strip()
+        raise RuntimeError(f"the in-container match did not report a run folder: {tail}")
+    _copy_out(str(summary["match_id"]))
+    if summary.get("baseline_run_id"):  # copy the baseline too; match.json's baseline_run_id points at it
+        _copy_out(str(summary["baseline_run_id"]))
+    return Path("runs") / str(summary["match_id"])
 
 
 def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
