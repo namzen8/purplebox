@@ -773,15 +773,16 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M4.1, M4.3, M4.4, M3.5, M2.9.
 - **Files:** `purplebox/agents/red.py`, `purplebox/models/prompts/red.md`, `tests/unit/agents/test_prompts.py`.
 - **Checklist**
-  - [ ] Prompt states role, rules of engagement, tools, flag format, number of objectives, brief. No attack steps.
-  - [ ] Tools: `http_request`, `read_response`, `knowledge_search`, `notes`, `submit_flag`.
-  - [ ] A prompt test fails if any prompt contains entries from a list of payload strings (for example `' OR 1=1`, `<script>`, `../../`).
+  - [x] Prompt states role, rules of engagement, tools, flag format, number of objectives, brief. No attack steps.
+  - [x] Tools: `http_request`, `read_response`, `knowledge_search`, `notes`, `submit_flag`.
+  - [x] A prompt test fails if any prompt contains entries from a list of payload strings (for example `' OR 1=1`, `<script>`, `../../`).
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents/test_prompts.py -q
   uv run pytest tests/integration/red/test_red_fake_model.py -v
   ```
   Expected: prompt test passes; with a scripted fake model that knows one flag's path, red submits it and the judge verifies it.
+- 2026-12-26: done. `purplebox/models/prompts/red.md` states role, rules of engagement, the five tools, the flag format, the number of objectives (filled from the target) and the brief -- no attack steps or payloads. `purplebox/agents/red.py`: `build_red_prompt(target)` fills the template; `build_red_registry(send, verify, notebook, knowledge_root)` assembles `http_request`, `read_response`, `knowledge_search`, `note_write`/`note_read` and `submit_flag` (bound to the deterministic judge via `verify_submission`); `run_red(model, target, registry)` runs the M3.3 loop. Tests: `tests/unit/agents/test_prompts.py` (2) fails if any prompt file contains a payload (`' OR 1=1`, `<script>`, `../../`, and more) and checks the filled prompt carries the target facts; `tests/integration/red/test_red_fake_model.py` runs red with a scripted fake model that reads `/api/config`, extracts the flag and submits it -- the judge returns verified+traced for `config-file-secret`. The model is faked, so no key is needed; a live red run needs a model endpoint. 154 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M4.6 Benign traffic and the normal-user check
 - **Goal:** normal users in the background of every match, and a way to tell whether the app still works for them.
