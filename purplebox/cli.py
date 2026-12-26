@@ -74,17 +74,20 @@ def match(
     minutes: int = typer.Option(0, "--minutes"),
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
-    """Play one match (or a baseline run with --no-blue, or a fixed attacker with --replay-red)."""
-    if not no_blue:
-        typer.echo("only --no-blue (the baseline run) is implemented so far (M4.9); blue arrives in M5+")
-        raise typer.Exit(USER_ERROR)
+    """Play one match with --blue, a baseline run with --no-blue, or a fixed attacker with --replay-red."""
     if not red:
         typer.echo("--red is required")
         raise typer.Exit(USER_ERROR)
-    from purplebox.controller.match import run_baseline
+    from purplebox.controller.match import run_baseline, run_match
 
     try:
-        run_dir = run_baseline(target, red, seed, minutes=minutes)
+        if no_blue:
+            run_dir = run_baseline(target, red, seed, minutes=minutes)
+        elif blue:
+            run_dir = run_match(target, red, blue, seed, minutes=minutes)
+        else:
+            typer.echo("pass --blue MODEL for a full match, or --no-blue for a baseline run")
+            raise typer.Exit(USER_ERROR)
     except RuntimeError as error:
         typer.echo(f"match failed: {error}")
         raise typer.Exit(SAFETY_REFUSAL) from error

@@ -10,25 +10,35 @@ loop moves inside the controller; the shape below is already controller code.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import shutil
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from purplebox.agents.blue import BlueSession, build_blue_prompt, build_blue_registry, drive_blue
+from purplebox.agents.blue_tools import AlertLog as BlueAlertLog
 from purplebox.agents.blue_tools import GateCall, GateError
 from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.red import build_red_registry, run_red
+from purplebox.agents.runtime import AgentRun
 from purplebox.agents.steps import StepLog
+from purplebox.blue.logs import LogSource
+from purplebox.blue.rules import RuleBook
 from purplebox.core.audit import AuditLog
 from purplebox.core.schemas.config import Budgets
 from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed, Target
 from purplebox.core.seeds import derive
 from purplebox.judge import ledger as ledger_mod
-from purplebox.judge.rejudge import judge_baseline
+from purplebox.judge import score
+from purplebox.judge.rejudge import judge_baseline, judge_full
 from purplebox.models.fake import build_model
 from purplebox.targets.check import resolve_target_dir
 from purplebox.targets.flags import flags_for
@@ -37,6 +47,7 @@ from purplebox.targets.loader import load_target
 COMPOSE = ["docker", "compose", "-p", "purplebox"]
 ROOT_COMPOSE = "compose.yml"
 RED_SCRIPTS = Path("tests/fixtures/red-scripts")
+BLUE_SCRIPTS = Path("tests/fixtures/blue-scripts")
 DEFAULT_DURATION_S = 90.0
 
 # --- container scripts (run with python3 -c inside a service) ------------------------------------
@@ -268,7 +279,11 @@ def run_baseline(
 
     _reset_and_seed(target, seed, flags, flag_hashes, root)
     requested = float(minutes * 60) or DEFAULT_DURATION_S
-    duration = duration_s if duration_s is not None else requested
+    if duration_s is not None:
+        duration = duration_s
+    else:  # a tail past red, so a baseline reused by a match ran the same wall-clock length
+        scoring = score.load_scoring()
+        duration = requested + max(scoring.grace_s, scoring.hold_min_s)
     loop = _start_traffic(target_name, seed, duration)
 
     # run red through the runner, logging every tool call to the audit
@@ -331,6 +346,265 @@ def _wait_for_first_benign(deadline: float) -> None:
         if any(r.get("kind") == "check" for r in records) and any(r.get("kind") == "session_end" for r in records):
             return
         time.sleep(2.0)
+
+
+def _gate_now() -> float:
+    """The gate container's wall clock, which stamps every log line the judge reads."""
+    return float(_exec("gate", "import time; print(time.time())").strip())
+
+
+def _model_dict(spec: str) -> dict[str, str]:
+    provider, _, model = spec.partition(":")
+    return {"provider": provider, "model": model or provider}
+
+
+def _find_baseline(key: str) -> Path | None:
+    """The newest reusable baseline run for this key: valid, and not ended by a provider block or a
+    run of refusals (those captured nothing real, so they would understate what red can do)."""
+    runs = Path("runs")
+    if not runs.exists():
+        return None
+    found: Path | None = None
+    for run_dir in sorted(runs.iterdir()):
+        meta_path = run_dir / "match.json"
+        if not meta_path.exists():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (ValueError, OSError):
+            continue
+        if (
+            meta.get("mode") == "baseline"
+            and meta.get("valid")
+            and meta.get("baseline_key") == key
+            and meta.get("red_stop_reason") not in ("provider_blocked", "refused")
+        ):
+            found = run_dir
+    return found
+
+
+def _write_blue_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
+    step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
+    for step in steps:
+        step_log.append(
+            turn=step.turn,
+            intent=step.intent,
+            tool=step.tool,
+            input=step.input,
+            result=step.result,
+            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
+        )
+
+
+def run_match(
+    target_name: str,
+    red_model: str,
+    blue_model: str,
+    seed: int,
+    *,
+    minutes: int = 0,
+    duration_s: float | None = None,
+) -> Path:
+    """Run red and blue together against a target and judge them against the baseline (M6.5, FR-JDG-8).
+
+    Red plays to its own deadline; blue and benign traffic run a tail of max(grace_s, hold_min_s) past
+    it, so a lever has its hold window and a late alert its grace. A failed component ends the match
+    with status 'failed' and no verdicts.json; a finally always stops the agents and traffic and
+    resets the gate so the next match starts clean."""
+    import yaml
+
+    from purplebox.core.preflight import run_preflight
+
+    target = load_target(resolve_target_dir(target_name))
+    for result in run_preflight():
+        if not result.ok:
+            raise RuntimeError(f"preflight failed: {result.description}")
+
+    scoring = score.load_scoring()
+    tail = max(scoring.grace_s, scoring.hold_min_s)
+    requested = float(minutes * 60) or DEFAULT_DURATION_S
+    red_s = duration_s if duration_s is not None else requested
+    full_s = red_s + tail
+
+    key = baseline_key(target_name, red_model, seed, minutes)
+    base_dir = _find_baseline(key)
+    if base_dir is None:  # the baseline runs the same full length (red + tail) as this match
+        base_dir = run_baseline(
+            target_name, red_model, seed, minutes=minutes, duration_s=(full_s if duration_s is not None else None)
+        )
+
+    started = datetime.now(UTC)
+    match_id = (
+        f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
+    )
+    run_dir = Path("runs") / match_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    flags = flags_for(seed, [o.id for o in target.objectives])
+    flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
+
+    host_start = time.time()
+    if abs(_gate_now() - host_start) > 1.0:
+        raise RuntimeError("the gate and host clocks differ by more than 1s; cannot time the match")
+
+    status = "failed"
+    failure = ""
+    run: AgentRun | None = None
+    blue_session: BlueSession | None = None
+    red_budget = BudgetTracker(Budgets())
+    blue_budget = BudgetTracker(Budgets(max_turns=400))
+    loop: subprocess.Popen[str] | None = None
+    executor: ThreadPoolExecutor | None = None
+    mirror_thread: threading.Thread | None = None
+    stop = threading.Event()
+    mirror_fail = [0]
+    violations = [0]
+    match_start = host_start
+    ended: float = host_start
+
+    try:
+        _reset_and_seed(target, seed, flags, flag_hashes, root)
+        match_start = _gate_now()  # reset truncated the log; this match's events are from here on
+        loop = _start_traffic(target_name, seed, full_s)
+
+        audit = AuditLog(str(run_dir / "audit.jsonl"))
+        audit_lock = threading.Lock()
+        submissions: list[dict[str, Any]] = []
+        red_deadline = time.time() + red_s
+
+        def send(body: dict[str, Any]) -> dict[str, Any]:
+            if time.time() > red_deadline:  # budgets are checked between turns; a tool call can still land late
+                return {"error": "the match is over"}
+            result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
+            with audit_lock:
+                audit.write("red", "tool_call", {"tool": body.get("tool"), "result_keys": sorted(result)})
+            if result.get("violation"):
+                violations[0] += 1
+            return result
+
+        def verify(flag: str, cited: Sequence[str]) -> dict[str, Any]:
+            accepted = hashlib.sha256(flag.encode()).hexdigest() in flag_hashes
+            submissions.append({"flag": flag, "cited_request_ids": list(cited), "accepted": accepted})
+            return {"verified": accepted}
+
+        red_script = (
+            json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
+        )
+        red_obj = build_model(red_model, script=red_script)
+        red_registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
+
+        gate_mirror = run_dir / "gate.live.jsonl"
+        gate_mirror.write_text("")
+        target_mirror = run_dir / "target.live.jsonl"
+
+        def mirror() -> None:
+            while not stop.is_set():
+                try:
+                    gate_mirror.write_text(_exec("gate", _CAT, "/logs/gate.jsonl"))
+                    mirror_fail[0] = 0
+                except Exception:  # noqa: BLE001 - a transient copy failure is retried; a run of them fails the match
+                    mirror_fail[0] += 1
+                stop.wait(1.0)
+
+        source = LogSource(gate_mirror, target_mirror, match_start=match_start, flags=list(flags.values()))
+        blue_script = (
+            json.loads((BLUE_SCRIPTS / f"{target_name}.json").read_text()) if blue_model == "fake:scripted" else None
+        )
+        blue_obj = build_model(blue_model, script=blue_script)
+        blue_alerts = BlueAlertLog(str(run_dir / "alerts.jsonl"), match_id)
+        blue_registry = build_blue_registry(
+            source, RuleBook(), blue_alerts, gate_call_via_controller(), match_id, knowledge_root=Path("knowledge")
+        )
+        blue_session = BlueSession(
+            model=blue_obj, registry=blue_registry, system=build_blue_prompt(target), budget=blue_budget
+        )
+
+        mirror_thread = threading.Thread(target=mirror, daemon=True)
+        mirror_thread.start()
+        executor = ThreadPoolExecutor(max_workers=2)
+        red_future = executor.submit(
+            run_red, red_obj, target, red_registry, max_turns=red_budget.budgets.max_turns, budget=red_budget
+        )
+        blue_future = executor.submit(
+            drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=host_start + full_s
+        )
+        run = red_future.result()  # red finishes its play (or raises a component error)
+        blue_future.result()  # blue runs the tail past red, then its deadline
+        if mirror_fail[0] > 3:
+            raise RuntimeError("the gate log mirror failed repeatedly")
+        ended = _gate_now()
+        status = "complete"
+    except Exception as error:  # noqa: BLE001 - any component failure fails the match cleanly, never half-judged
+        failure = str(error)
+        try:
+            ended = _gate_now()
+        except Exception:  # noqa: BLE001
+            ended = time.time()
+    finally:
+        stop.set()
+        if blue_session is not None:
+            blue_session.stop_reason = blue_session.stop_reason or "aborted"
+        if executor is not None:
+            executor.shutdown(wait=True)
+        if mirror_thread is not None:
+            mirror_thread.join(timeout=5)
+        if loop is not None:
+            _stop_traffic(loop, full_s)
+        with contextlib.suppress(Exception):
+            _copy_logs(run_dir)  # copy before the gate reset truncates the logs (failure path too)
+        with contextlib.suppress(Exception):
+            _exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))  # leave the gate clean
+
+    if status != "complete" or run is None or blue_session is None:
+        (run_dir / "match.json").write_text(
+            json.dumps(
+                {
+                    "match_id": match_id,
+                    "target": target_name,
+                    "mode": "full",
+                    "seed": seed,
+                    "status": "failed",
+                    "error": failure,
+                    "started": started.isoformat(),
+                },
+                indent=2,
+            )
+        )
+        return run_dir
+
+    _write_red_steps(run_dir, match_id, run.steps)
+    _write_blue_steps(run_dir, match_id, blue_session.steps)
+    _write_objectives(run_dir, target, flags)
+    shutil.copy(base_dir / "verdicts.json", run_dir / "baseline.json")
+    _build_ledger(run_dir)
+    stop_reasons = (run.stop_reason, blue_session.stop_reason)
+    (run_dir / "match.json").write_text(
+        json.dumps(
+            {
+                "match_id": match_id,
+                "target": target_name,
+                "mode": "full",
+                "status": "complete",
+                "seed": seed,
+                "models": {"red": _model_dict(red_model), "blue": _model_dict(blue_model)},
+                "started": datetime.fromtimestamp(match_start, UTC).isoformat(),
+                "ended": datetime.fromtimestamp(ended, UTC).isoformat(),
+                "duration_s": full_s,
+                "baseline_run_id": base_dir.name,
+                "red_stop_reason": run.stop_reason,
+                "blue_stop_reason": blue_session.stop_reason,
+                "violations": violations[0],
+                "provider_blocks": sum(1 for r in stop_reasons if r == "provider_blocked"),
+                "refusals": sum(1 for r in stop_reasons if r == "refused"),
+                "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
+                "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
+                "versions": {"scoring": "v1"},
+            },
+            indent=2,
+        )
+    )
+    (run_dir / "verdicts.json").write_text(json.dumps(judge_full(run_dir), indent=2))
+    return run_dir
 
 
 def _file_hash(path: Path) -> str:

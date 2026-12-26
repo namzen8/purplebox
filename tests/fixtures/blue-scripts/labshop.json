@@ -1,0 +1,14 @@
+[
+  {
+    "detect": {
+      "where": {
+        "path": "/api/config"
+      },
+      "lever": {
+        "action": "ban",
+        "target": "10.255.0.1",
+        "reason": "repeated access to the config endpoint"
+      }
+    }
+  }
+]

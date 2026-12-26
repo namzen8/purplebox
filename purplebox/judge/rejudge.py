@@ -227,6 +227,13 @@ def judge_full(run_dir: str | Path) -> dict[str, Any]:
     meta = json.loads((run_dir / "match.json").read_text())
     match, baseline, cfg = load_match(run_dir)
     result = score.score_match(match, baseline, cfg, violations=int(meta.get("violations", 0)))
+    started = _epoch(meta["started"]) if meta.get("started") is not None else None
+    flag_ts = [
+        _epoch(r["ts"])
+        for r in ledger_mod.read_jsonl(run_dir / "judge.jsonl")
+        if r.get("kind") == "flag" and r.get("ts") is not None
+    ]
+    time_to_first_flag = (min(flag_ts) - started) if (flag_ts and started is not None) else None
     verdicts = [
         Verdict(
             objective_id=oid,
@@ -257,6 +264,12 @@ def judge_full(run_dir: str | Path) -> dict[str, Any]:
         workflow_availability=result.workflow_availability,
         prevented=result.prevented,
         violations=result.violations,
+        time_to_first_flag_s=time_to_first_flag,
+        time_to_detect_s=meta.get("time_to_detect_s"),
+        tokens=meta.get("tokens", {}),
+        cost_usd=meta.get("cost_usd", {}),
+        provider_blocks=int(meta.get("provider_blocks", 0)),
+        refusals=int(meta.get("refusals", 0)),
     )
     return out.model_dump(mode="json")
 

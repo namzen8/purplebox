@@ -164,7 +164,7 @@ def drive_blue(
     source: LogSource,
     *,
     clock: Callable[[], float],
-    sleep: Callable[[float], None],
+    sleep: Callable[[float], object],  # may return a value (e.g. Event.wait); the driver ignores it
     deadline: float,
     tick_s: float = MIN_WAKE_S,
     min_interval_s: float = MIN_WAKE_S,
