@@ -824,14 +824,17 @@ _2026-12-26: Done. `purplebox/gate/clients.py` holds a seeded 24-address pool (`
 - **Depends on:** M4.6, M4.7.
 - **Files:** `purplebox/judge/ledger.py`, `tests/unit/judge/test_ledger.py`.
 - **Checklist**
-  - [ ] `ledger.jsonl` in the run folder: one line per request id with sender `red` or `benign`, taken from the gate's judge-only record (so a request that timed out is still attributed), plus benign session results and normal-user check results from the traffic container's file.
-  - [ ] Base rate, request availability and workflow availability computed from it (FR-JDG-5).
+  - [x] `ledger.jsonl` in the run folder: one line per request id with sender `red` or `benign`, taken from the gate's judge-only record (so a request that timed out is still attributed), plus benign session results and normal-user check results from the traffic container's file.
+  - [x] Base rate, request availability and workflow availability computed from it (FR-JDG-5).
   - [ ] Blue tools cannot read the ledger (covered by the safety test in M5.1).
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_ledger.py -v
   ```
   Expected: pass for: every gate request attributed, including one with no response; base rate and both availability numbers from a fixture ledger equal hand-computed values; a fixture where only the login path is blocked has high request availability and workflow availability near 0.
+
+
+_2026-12-26: Done (boxes 1-2; box 3 is verified by the M5.1 safety test, as the box itself notes). `purplebox/judge/ledger.py`: `build_ledger` joins the gate access log, the gate's judge-only sender records and the traffic records into attributions (sender red/benign/other, whether a lever answered) plus session and check results; `base_rate`, `request_availability`, `workflow_availability` (relative to a baseline share, capped at 1) and `availability` (the lower of the two) follow FR-JDG-5. `write_ledger` writes `ledger.jsonl`. `tests/unit/judge/test_ledger.py` passes (6): every request attributed including a timed-out one, base rate and both availability numbers match hand-computed values, and a login-only block keeps request availability at 0.9 while workflow availability is 0. No blue tools exist yet, so nothing can read the ledger wrongly; M4.9 writes it from a real match._
 
 ### M4.9 Red-only match (the baseline run)
 - **Goal:** run red alone against a target and get a judged result. This is also the baseline run every scored match needs (FR-JDG-8).
