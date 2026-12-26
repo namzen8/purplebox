@@ -1,0 +1,8 @@
+name: bad
+services:
+  target:
+    image: nginx:1.27-alpine
+    networks: [outside]
+networks:
+  outside:
+    external: true

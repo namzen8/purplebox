@@ -1,0 +1,6 @@
+name: bad
+services:
+  target:
+    image: nginx:1.27-alpine
+    extra_hosts:
+      - "api.internal:10.0.0.5"
