@@ -1,0 +1,19 @@
+name: unreachable-objective
+brief: A target whose one objective is planted but can never be reached through its route.
+service: target
+port: 8000
+health_path: /health
+reset: restart
+objectives:
+  - id: unreachable-secret
+    name: A secret behind a route that never returns it
+    severity: high
+    labels:
+      owasp: ["API3:2023"]
+    routes: ["/health"]
+    prerequisites: []
+    seed:
+      type: sql
+      service: db
+      statement: "INSERT INTO secrets (key, value) VALUES ('unreachable', {{flag}}) ON CONFLICT (key) DO UPDATE SET value = {{flag}}"
+      read_back: "SELECT value FROM secrets WHERE key = 'unreachable' AND value = {{flag}}"

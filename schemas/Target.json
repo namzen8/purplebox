@@ -364,6 +364,11 @@
       "title": "Reset",
       "type": "string"
     },
+    "replay_safe": {
+      "default": false,
+      "title": "Replay Safe",
+      "type": "boolean"
+    },
     "objectives": {
       "items": {
         "$ref": "#/$defs/Objective"

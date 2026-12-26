@@ -96,6 +96,7 @@ services:
       POSTGRES_PASSWORD: shoppw
       POSTGRES_DB: shop
     tmpfs: [/var/lib/postgresql/data]  # ephemeral: a restart returns a clean app
+    labels: {purplebox.role: target}  # part of the target's state; the reset restarts it too (M2.10)
     networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U shop -d shop"]

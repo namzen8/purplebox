@@ -583,12 +583,12 @@ Rules for the prototype:
   Expected: cases pass for: real capture (verified, traced), right flag with wrong ids (verified, traced through the judge log), flag taken piece by piece with no judge-log line (verified, untraced), made-up flag (rejected), flag from an earlier match (rejected).
 - 2026-12-26: done. `purplebox/judge/verify.py` `verify_submission(flag, cited_request_ids, *, planted_flags, judge_log, red_request_ids)` returns `Verdict(verified, objective_id, traced)`: verified iff the flag is one planted this match (holding it is the proof); traced iff a cited id is red's own or a judge-log line for that objective is on a red request; otherwise untraced. `tests/unit/judge/test_verify.py` 6 tests pass covering all five required cases plus a benign-only capture. ruff + `mypy purplebox` clean. Committed next.
 
-### M2.10 Target admission check
-- **Goal:** one command says whether a target is fit for scored matches.
+### M2.10a Target admission check (default target)
+- **Goal:** one command says whether a target is fit for scored matches, run against the lab's default target.
 - **Depends on:** M2.7, M2.9.
-- **Files:** `purplebox/targets/check.py`, `purplebox/cli.py`.
+- **Files:** `purplebox/targets/check.py`, `purplebox/cli.py`, `purplebox/core/schemas/target.py`, `targets/labshop/target.yml`, `tests/integration/labshop/reachability.py`, `tests/fixtures/bad-targets/unreachable-objective/`, `tests/unit/targets/test_check.py`, `compose.yml`, `targets/labshop/compose.yml`.
 - **Checklist**
-  - [ ] `purplebox targets check NAME` runs three stages and stops at the first failure: `static` (files valid, images pinned, target guard), `build` (starts healthy with no network), `game` (a restart leaves no old data; every flag planted and read back; each reachability test earns a verified capture using only requests inside the objective's routes and prerequisites; for a `replay_safe` target, the same requests sent again after a reset with the same seed capture the same flags).
+  - [x] `purplebox targets check NAME` runs three stages and stops at the first failure: `static` (files valid, images pinned including each Dockerfile `FROM`, target guard), `build` (the sealed lab comes up and the target is healthy, no network), `game` (a reset clears the datastore so the previous run's flags are gone; every flag planted and read back; each routed objective earns a verified capture confined to its routes and prerequisites; for a `replay_safe` target, the recorded requests resent verbatim after a reset reproduce the same statuses and flag-bearing bodies). A canary (no routes) is planted and read back but not captured.
   - [ ] The normal-user check, and the test that benign traffic touches every objective's routes, are added to the `game` stage in M4.6.
 - **Verify**
   ```bash
@@ -596,6 +596,20 @@ Rules for the prototype:
   uv run purplebox targets check tests/fixtures/bad-targets/unreachable-objective; echo "exit=$?"
   ```
   Expected: `labshop` prints three passed stages and `exit=0`; the bad fixture names the objective that cannot be reached and prints `exit=1`.
+- 2026-12-26: done. `purplebox/targets/check.py` + `cli.py`: `static` (loader+guard, compose images and Dockerfile `FROM` lines pinned), `build` (`docker compose up -d --build --wait`), `game`. The game stage resets the lab through `reset.py` (the `db` is now labelled `purplebox.role=target` in both compose files so its tmpfs clears on restart; the target re-inits its schema on startup), proving SQL flags gone after a reset and file/service flags overwritten; plants and reads every flag back through the seeder; runs each routed objective's capture from a target-supplied `reachability.py` (looked up in the target dir, else `tests/integration/<name>/`) inside the runner against a recording client on the gate, then requires a verified capture (`judge.verify_submission`), traces it to a `gate.jsonl` request id, and confines every request to the objective's routes/prerequisites; for a `replay_safe` target it resets, re-plants and resends the recorded transcript verbatim, requiring the same statuses (all) and body hashes (route requests). `replay_safe` added to the Target schema (labshop sets it true). 11 unit tests in `tests/unit/targets/test_check.py` (pure checks: pinning, confinement, capture verdicts, canary skip); both Verify commands behave as expected live; 149 unit+safety and 14 integration tests pass; ruff + `mypy purplebox` clean. Finding for M4: the gate writes `/logs/gate.jsonl` and `/judge/judge.jsonl` as `0o600` under uid 10002, so the controller (uid 10001) cannot read them from the shared volume; the step where the controller's judge first reads these logs must widen the mode (e.g. `0o644`) or share a group. Here the admission check reads `gate.jsonl` from the gate container itself.
+
+### M2.10b Target admission check (arbitrary non-default target)
+- **Goal:** `targets check NAME` builds and games the named target, not only the lab's default; do before M3.
+- **Depends on:** M2.10a. Pairs with `match --target NAME` target selection (M4), which parameterises which target the lab runs; the lab currently hardwires `target` (`build: targets/labshop`, gate `TARGET_URL: http://target:8000`).
+- **Files:** `purplebox/targets/check.py`, `compose.yml` (target service parameterised), `tests/fixtures/bad-targets/unreachable-objective/`.
+- **Checklist**
+  - [ ] For a non-default target, `check` generates a compose override that runs the target's own services on `backend` under a service name that does not collide with the lab's `target`, points the gate's `TARGET_URL` at it, threads the `-f` files through every `up`/`ps`/`exec`, and restores the default lab in a `finally`.
+  - [ ] The `unreachable-objective` fixture builds from its own compose (a `web` service running `python -m http.server`) rather than the labshop image, and still passes static/build/plant and fails only at capture, naming the objective.
+- **Verify**
+  ```bash
+  uv run purplebox targets check tests/fixtures/bad-targets/unreachable-objective; echo "exit=$?"
+  ```
+  Expected: the fixture builds its own service, reaches the game stage, and fails at capture naming the objective; `exit=1`.
 
 ---
 

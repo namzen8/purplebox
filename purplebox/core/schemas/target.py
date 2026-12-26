@@ -102,4 +102,5 @@ class Target(BaseModel):
     logs: list[LogSource] = Field(default_factory=list)
     stack: StackTags = Field(default_factory=StackTags)
     reset: str = "restart"
+    replay_safe: bool = False  # tokens and record ids come from the seed, so recorded requests survive a reset
     objectives: list[Objective] = Field(min_length=1)

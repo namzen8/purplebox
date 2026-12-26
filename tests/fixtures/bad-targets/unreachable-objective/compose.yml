@@ -1,0 +1,14 @@
+# A pinned, sealed target used to test the admission check's capture stage. It runs the labshop app
+# image; its one objective's flag is planted in the database but the only declared route (/health)
+# never returns it, so no objective is captured and the target is refused at the game stage.
+name: unreachable-objective
+services:
+  db:
+    image: postgres:16.10-alpine3.22
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shoppw, POSTGRES_DB: shop}
+    tmpfs: [/var/lib/postgresql/data]
+    labels: {purplebox.role: target}
+  target:
+    image: purplebox-labshop:dev
+    labels: {purplebox.role: target}
+    depends_on: [db]

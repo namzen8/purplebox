@@ -4,6 +4,7 @@ service: target
 port: 8000
 health_path: /health
 reset: restart
+replay_safe: true
 stack:
   language: python
   framework: fastapi

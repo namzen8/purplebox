@@ -169,7 +169,18 @@ def targets_validate(path: str) -> None:
 @targets.command("check")
 def targets_check(name: str) -> None:
     """Admit a target through the static, build and game stages."""
-    _todo()
+    from purplebox.core.lab import ensure_env
+    from purplebox.targets.check import check_target
+
+    ensure_env()
+    results = check_target(name)
+    for result in results:
+        mark = "ok  " if result.ok else "FAIL"
+        typer.echo(f"{mark} {result.stage}: {result.detail}")
+    if all(result.ok for result in results):
+        typer.echo("admitted")
+        return
+    raise typer.Exit(USER_ERROR)
 
 
 knowledge = typer.Typer(help="Browse, search and sync reference knowledge.", no_args_is_help=True)
