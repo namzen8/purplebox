@@ -245,9 +245,9 @@ Rules for the prototype:
 - **Depends on:** M0.1.
 - **Files:** `compose.yml`.
 - **Checklist**
-  - [ ] Networks: `egress` (normal bridge), `control`, `lab`, `backend` (all three `internal: true`).
-  - [ ] The three internal networks set the bridge option `com.docker.network.bridge.gateway_mode_ipv4: isolated`, so they have no address on the host (FR-LAB-2, [R18]).
-  - [ ] Placeholder containers (small image, `sleep infinity`) named `controller`, `runner`, `gate`, `target`, `seeder`, `traffic`, attached as in `CLAUDE.md`.
+  - [x] Networks: `egress` (normal bridge), `control`, `lab`, `backend` (all three `internal: true`).
+  - [x] The three internal networks set the bridge option `com.docker.network.bridge.gateway_mode_ipv4: isolated`, so they have no address on the host (FR-LAB-2, [R18]).
+  - [x] Placeholder containers (small image, `sleep infinity`) named `controller`, `runner`, `gate`, `target`, `seeder`, `traffic`, attached as in `CLAUDE.md`.
 - **Verify**
   ```bash
   dc up -d
@@ -255,6 +255,7 @@ Rules for the prototype:
   dc exec runner wget -qO- -T 3 http://1.1.1.1 || echo BLOCKED
   ```
   Expected: `egress false`, then `control true isolated`, `lab true isolated`, `backend true isolated`; last command prints `BLOCKED`. If the engine refuses the option, stop and ask (REQUIREMENTS OQ-13).
+- 2026-12-26: done. Root `compose.yml` (project `purplebox`) with egress (normal bridge) and control/lab/backend (internal, gateway mode isolated), and six alpine placeholder containers (controller egress+control, runner control+lab, gate lab+backend+control, target backend with the purplebox.role=target label, seeder control+backend, traffic lab). Verify printed egress false and the three internal nets true isolated; the runner has no egress (BLOCKED).
 
 ### M1.2 labshop on the backend network
 - **Goal:** the default target runs, pinned, reachable only on `backend`.
