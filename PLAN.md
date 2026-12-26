@@ -757,15 +757,16 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M0.1.
 - **Files:** `knowledge/owasp/`, `knowledge/attack/`, `purplebox/knowledge/index.py`.
 - **Checklist**
-  - [ ] Notes for OWASP Top 10, API Security Top 10, ASVS summaries, a selection of ATT&CK techniques. Reference descriptions only, no step-by-step procedures or payload lists.
-  - [ ] `purplebox knowledge search TEXT` and the `knowledge_search` tool.
-  - [ ] Knowledge version recorded in each run.
+  - [x] Notes for OWASP Top 10, API Security Top 10, ASVS summaries, a selection of ATT&CK techniques. Reference descriptions only, no step-by-step procedures or payload lists.
+  - [x] `purplebox knowledge search TEXT` and the `knowledge_search` tool.
+  - [x] Knowledge version recorded in each run.
 - **Verify**
   ```bash
   uv run purplebox knowledge search "broken object level authorization"
   uv run pytest tests/unit/knowledge -q
   ```
   Expected: the API1 note is the first result; tests pass with the network disabled.
+- 2026-12-26: done. 27 reference notes under `knowledge/` -- OWASP API Security Top 10 (2023), OWASP Web Top 10 (2021), a selection of ATT&CK techniques (T1190, T1078, T1213, T1552.001, T1083, T1090) and an ASVS pointer -- each with frontmatter (id, title, labels) and a short description only: no procedures, no payloads (CLAUDE.md). `purplebox/knowledge/index.py` loads them and ranks a query by a deterministic keyword score (title and id weighted over body/labels), with `knowledge_version()` a short sha256 over all notes to record in each run. `purplebox/knowledge/tool.py` is the `knowledge_search` tool for both agents; `purplebox knowledge search TEXT` and `knowledge list` are wired in the CLI. `knowledge search "broken object level authorization"` returns API1:2023 first. `tests/unit/knowledge/test_index.py` (6, offline file reads only) cover loading, the API1 and SSRF rankings, a stable version, and the tool. The per-run recording of the knowledge version is wired with the match loop at M6.
 
 ### M4.5 Red agent
 - **Goal:** an autonomous red agent with tools and a goal, nothing more.

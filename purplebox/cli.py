@@ -189,14 +189,26 @@ app.add_typer(knowledge, name="knowledge")
 
 @knowledge.command("list")
 def knowledge_list() -> None:
-    """List knowledge sources."""
-    _todo()
+    """List every reference note by id and title."""
+    from purplebox.knowledge.index import knowledge_version, load_notes
+
+    notes = load_notes()
+    for note in sorted(notes, key=lambda n: n.id):
+        typer.echo(f"{note.id}\t{note.title}")
+    typer.echo(f"({len(notes)} notes, knowledge version {knowledge_version()})")
 
 
 @knowledge.command("search")
 def knowledge_search(text: str) -> None:
-    """Search the local knowledge index."""
-    _todo()
+    """Search the local knowledge index and print ranked results."""
+    from purplebox.knowledge.index import search_results
+
+    results = search_results(text)
+    if not results:
+        typer.echo("no matching notes")
+        raise typer.Exit(USER_ERROR)
+    for result in results:
+        typer.echo(f"{result['id']}\t{result['title']}")
 
 
 @knowledge.command("sync")
