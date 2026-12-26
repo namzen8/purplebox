@@ -115,12 +115,13 @@ Rules for the prototype:
 - **Depends on:** P3.
 - **Files:** `prototype/blue.py`, `prototype/prompts/blue.md`, `docs/prototype-results.md`.
 - **Checklist**
-  - [ ] A plain tool loop with `logs_query`, `raise_alert` and `gate_action`. No detection recipes in the prompt.
+  - [x] A plain tool loop with `logs_query`, `raise_alert` and `gate_action`. No detection recipes in the prompt.
   - [ ] 5 seeds against the replayed red, for each AI blue model and for the threshold rule.
-  - [ ] 3 live matches (live red, live blue) for at least one model pair, to see whether live play changes the picture.
+  - [ ] 3 live matches (live red, live blue) for at least one model pair, to see whether live play changes the picture. **Blocked:** needs a model.
 - **Verify**
   - Open `docs/prototype-results.md`.
   Expected: blue scores with mean and spread for every defender, and one plain sentence: the AI blue beats the threshold rule, or it does not. "Beats" is fixed in advance: a higher mean over the 5 seeds and a higher score on at least 4 of them. The sentence also says how far the AI blue is from the ideal blue's score. **Stop here and tell the user either way.** Start M0.1 only when the user says so.
+- 2026-12-26: AI blue agent and the live-match path built and proven with a stub; the bet is blocked on the model. New files: `blue.py` (tool loop with logs_query, raise_alert, gate_action; reads only the blue-readable gate log, never the sender) and `prompts/blue.md` (role, rules, tools, goal; states the 60 s hold rule and advises sustained, targeted blocks). `match.py --blue <model>` runs blue live beside red and the benign traffic; `replay.live` scores a live match from the gate's blocked_by, blue's levers and alerts, and red's captures, against a separate no-blue baseline (`--baseline-run`), so a block that stopped a capture reads as a prevention. Gate lever-log events now carry a timestamp so the harness can window them. Model prices for Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5 added to `models.py` so the 3 USD cap binds. Tests: `tests/test_blue.py` (3), full prototype suite 290 passed. Proven with a stub blue: it alerts on the attacker and bans it, the gate answers the attacker's later requests, the live match scores against the baseline, and blue never sees a sender field. Blocked for the decision because both the 5-seed replay runs and the 3 live matches need a model; see `docs/prototype-results.md` for the exact command sequence. A small replay-red harness (re-send a recorded red at original timing against a live blue, no model needed) is the one remaining piece for the cheapest fair comparison.
 
 ---
 

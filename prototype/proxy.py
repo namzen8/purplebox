@@ -251,7 +251,7 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
         if problem:
             raise HTTPException(422, problem)
         record = levers.add(lever, time.time())
-        lever_log.write({"event": "on", **record})
+        lever_log.write({"event": "on", "ts": time.time(), **record})
         return record
 
     @control.get("/levers")
@@ -266,7 +266,7 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
         record = levers.remove(lever_id, time.time())
         if record is None:
             raise HTTPException(404, "no such active lever")
-        lever_log.write({"event": "off", **record})
+        lever_log.write({"event": "off", "ts": time.time(), **record})
         return record
 
     @control.post("/reset")
@@ -275,7 +275,7 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
         now = time.time()
         removed = [levers.remove(i, now) for i in list(levers.records)]
         for record in filter(None, removed):
-            lever_log.write({"event": "off", **record})
+            lever_log.write({"event": "off", "ts": time.time(), **record})
         return {"removed": sum(1 for r in removed if r)}
 
     return data, control

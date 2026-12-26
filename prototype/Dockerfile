@@ -3,7 +3,7 @@ RUN adduser -D -u 10001 lab && mkdir /logs /judge /audit /runs && chown lab /log
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
-COPY proxy.py runner.py ctl.py models.py red.py traffic.py match.py ./
+COPY proxy.py runner.py ctl.py models.py red.py blue.py traffic.py match.py score.py replay.py reference_blues.py ./
 COPY prompts ./prompts
 COPY shop ./shop
 USER lab

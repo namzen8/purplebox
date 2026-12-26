@@ -5,8 +5,12 @@
 !ctl.py
 !models.py
 !red.py
+!blue.py
 !traffic.py
 !match.py
+!score.py
+!replay.py
+!reference_blues.py
 !prompts
 !shop
 shop/__pycache__

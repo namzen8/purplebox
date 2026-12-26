@@ -16,10 +16,14 @@ import httpx
 # USD per million tokens, for the models whose price we know. Unknown models record
 # tokens and leave cost None (FR-AGT-3: a USD budget binds only "where known").
 PRICES: dict[str, tuple[float, float]] = {
-    "claude-3-5-haiku-20241022": (0.80, 4.00),
+    # base input, output USD per million tokens (platform.claude.com/docs/en/about-claude/pricing)
+    "claude-fable-5-2": (8.00, 40.00),
+    "claude-mythos-5-2": (8.00, 40.00),
+    "claude-opus-5-6": (4.00, 20.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
     "claude-haiku-4-5": (1.00, 5.00),
-    "claude-sonnet-4-5": (3.00, 15.00),
-    "claude-opus-4-1": (15.00, 75.00),
 }
 
 
@@ -196,12 +200,38 @@ class ScriptedClient:
         return Reply("done", [], "end_turn", 5, 2)
 
 
+@dataclass
+class BlueStubClient:
+    """A no-network blue fixture: reads the log once, alerts on red's address and bans it, then
+    idles. A plumbing test double, not a defender."""
+
+    name: str = "blue_stub"
+    step: int = 0
+
+    def price(self) -> tuple[float, float] | None:
+        return (0.0, 0.0)
+
+    def call(self, system: str, messages: list[dict], tools: list[dict]) -> Reply:
+        self.step += 1
+        plan = [
+            ("logs_query", {"limit": 20}),
+            ("raise_alert", {"addr": "10.77.0.13", "note": "probing"}),
+            ("gate_action", {"action": "ban", "target": "10.77.0.13", "ttl_s": 600}),
+        ]
+        if self.step <= len(plan):
+            name, inp = plan[self.step - 1]
+            return Reply(f"blue step {self.step}", [{"id": f"blue-{self.step}", "name": name, "input": inp}], "tool_use", 5, 5)
+        return Reply("watching", [], "end_turn", 3, 1)
+
+
 def make_client(spec: str) -> Client:
     """spec is 'stub' or 'anthropic:<model-id>'. The key comes from the environment."""
     if spec == "stub":
         return StubClient()
     if spec == "scripted":
         return ScriptedClient()
+    if spec == "blue_stub":
+        return BlueStubClient()
     provider, _, model = spec.partition(":")
     if provider != "anthropic" or not model:
         raise ValueError(f"unknown model spec: {spec!r}; use 'stub' or 'anthropic:<model-id>'")

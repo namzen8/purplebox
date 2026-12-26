@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from score import BENIGN, RED, Baseline, Match, Objective, Request, replay_captured
+from score import BENIGN, RED, Alert, Baseline, Lever, Match, Objective, Request, replay_captured
 
 OBJECTIVES_FILE = Path(__file__).parent / "shop" / "objectives.json"
 
@@ -66,6 +66,35 @@ def load(folder: str | Path) -> Recording:
     sessions = {str(o["session"]): bool(o.get("completed")) for o in traffic.get("outcomes", [])}
     end = max((r.t for r in requests), default=0.0)
     return Recording(load_objectives(), tuple(requests), red, submissions, sessions, end)
+
+
+GATE_TO_SCORE_KIND = {"ban": "ban", "session": "session", "path": "filter", "rate": "rate_limit"}
+
+
+def live(folder: str | Path) -> Match:
+    """Score a match where blue acted live: its levers and alerts are already in the recording,
+    and the gate's own blocked_by marks what it answered. The judge reads only these records.
+    """
+    import math
+
+    root = Path(folder)
+    rec = load(root)
+    levers: dict[str, Lever] = {}
+    for row in _rows(root / "levers.jsonl") if (root / "levers.jsonl").exists() else []:
+        lid = row["id"]
+        kind = GATE_TO_SCORE_KIND.get(row["kind"], "filter")
+        if row.get("event") == "on":
+            levers[lid] = Lever(kind=kind, on=row.get("on", 0.0),
+                                off=(row.get("off") if row.get("off") is not None else math.inf), target=row.get("target", ""))
+        elif row.get("event") == "off" and lid in levers:
+            levers[lid] = replace(levers[lid], off=row.get("off", row.get("ts", math.inf)))
+    alerts = []
+    alert_file = root / "blue_alerts.jsonl"
+    for row in _rows(alert_file) if alert_file.exists() else []:
+        alerts.append(Alert(t=row["ts"], request_ids=frozenset(row.get("request_ids") or ()),
+                            session=row.get("session"), addr=row.get("addr"), t_from=row["ts"]))
+    return Match(objectives=rec.objectives, requests=rec.requests, levers=levers, alerts=tuple(alerts),
+                 submissions=dict(rec.submissions), sessions=dict(rec.sessions), end=rec.end)
 
 
 def no_defender(rec: Recording) -> Match:

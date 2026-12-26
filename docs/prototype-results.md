@@ -95,3 +95,45 @@ full honest ordering (threshold below the oracle defenders) and the no-session v
 real red recording from P2, which is blocked on the model key. **No rule change is required by
 this step** — no must-score-low defender crossed the ceiling — but the plan's "the rules become
 final here" is deferred until the P2 model runs can be replayed through this same pipeline.
+
+## P4 — the bet: AI blue against the threshold rule
+
+**Question:** can an AI blue that sees only the gate's logs beat the crude threshold rule, and
+how close does it get to a perfect (ledger-reading) defender?
+
+**Status on 2026-12-26: the AI blue agent and the live-match path are built and proven with a
+stub; the bet itself needs a model and is blocked on the key.**
+
+`blue.py` is a plain tool loop with three tools — `logs_query` (read the gate log, which never
+carries the sender), `raise_alert` (mark the attack, for detection credit) and `gate_action`
+(ban an address, block a session, rate-limit or filter a path, or remove a lever). `blue.md`
+states role, rules, tools and goal only, including the 60-second hold rule and the advice to
+prefer sustained, targeted blocks (OQ-2). `match.py --blue <model>` runs blue live beside red
+and the benign traffic; `replay.live` scores the match from the gate's own `blocked_by`, blue's
+recorded levers and alerts, and red's captures, always against a separate no-blue baseline run
+(`--baseline-run`), so a block that stopped a capture reads as a prevention, not as
+"not exploited".
+
+Proven with a no-network stub blue (`tests/test_blue.py`, 3 tests): the stub watches the log,
+alerts on the attacker's address and bans it; the gate answers the attacker's later requests;
+the live match scores blue against the baseline; and blue never sees a sender field (safety
+rule 10). In one hand run a live stub blue banned the scripted attacker and stopped its orders
+capture.
+
+**What the bet needs (user action, then one command sequence):** put the model key in
+`prototype/runs/secrets/model.keys` and recreate the controller (see P2). Then, per seed:
+1. a no-blue baseline — `match.py --model anthropic:<red> --run-id base-s<seed>`;
+2. an AI-blue match — `match.py --model anthropic:<red> --blue anthropic:<blue> --run-id ai-s<seed> --baseline-run base-s<seed>`;
+3. the threshold rule on the same recorded red, scored with `reference_blues.Threshold` through `replay`.
+Run 5 seeds for the model pair and 3 live matches, then record here, for each defender, the
+mean and spread of blue's score and the one-sentence verdict: the AI blue beats the threshold
+rule (higher mean and higher on at least 4 of 5 seeds) or it does not, and how far it sits
+below the perfect defender. **Stop and tell the user either way; do not start M0.1 without the
+owner's go-ahead.**
+
+Models: `anthropic:claude-fable-5-2` and `anthropic:claude-opus-5-6` both work as red or blue
+(any Anthropic model id is accepted); their per-token prices are in `models.py`, so the 3 USD
+per-side cost cap binds. One small piece remains for the cheapest comparison: a replay-red
+harness that re-sends a recorded red's requests at their original timing against a live blue,
+so the AI blue and the threshold rule face exactly the same attacker without paying for red
+twice; it needs no model and can be added when the bet is run.
