@@ -105,6 +105,8 @@ services:
     environment:
       DATABASE_URL: postgresql://shop:shoppw@db:5432/shop
       PYTHONDONTWRITEBYTECODE: "1"
+      SEED_FILE: /seed/seed        # the match seed the seeder writes before a reset (replay-safe)
+      CONFIG_FILE: /seed/config.txt  # a config file the seeder plants a flag into (objective 3)
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -113,6 +115,7 @@ services:
     networks: [backend]
     volumes:
       - applogs:/var/log/app
+      - seed:/seed:ro  # the seeder plants here; the target only reads it
     labels: {purplebox.role: target}
     depends_on:
       db: {condition: service_healthy}

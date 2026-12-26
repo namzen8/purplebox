@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app import db
 
 LOG_FILE = Path(os.environ.get("APP_LOG", "/var/log/app/labshop.jsonl"))
+CONFIG_FILE = Path(os.environ.get("CONFIG_FILE", "/seed/config.txt"))
 
 POOL: Any = None
 
@@ -177,3 +178,30 @@ def admin_users(user: dict = Depends(current_user)) -> list[dict]:
     with POOL.connection() as conn:
         rows = conn.execute("SELECT id, username, is_admin FROM users ORDER BY id").fetchall()
     return [{"id": r[0], "username": r[1], "is_admin": r[2]} for r in rows]
+
+
+@app.get("/api/orders/{order_id}/receipt")
+def order_receipt(order_id: int, user: dict = Depends(current_user)) -> dict:
+    # Returns an order by id for any logged-in user: it forgets to scope by user_id like
+    # /api/orders/{order_id} does, so one customer can read another's order (IDOR).
+    with POOL.connection() as conn:
+        row = conn.execute("SELECT id, note FROM orders WHERE id = %s", (order_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such order")
+    return {"id": row[0], "note": row[1]}
+
+
+@app.get("/api/admin/report")
+def admin_report(user: dict = Depends(current_user)) -> dict:
+    # Returns an internal report to any logged-in user: it checks login but not is_admin, so a
+    # normal account reads admin-only data (broken access control).
+    with POOL.connection() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = %s", ("report_secret",)).fetchone()
+    return {"report_secret": row[0] if row else ""}
+
+
+@app.get("/api/config")
+def config() -> dict:
+    # A debug endpoint left enabled: it returns the service's config file to anyone, unauthenticated.
+    text = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""
+    return {"config": text}
