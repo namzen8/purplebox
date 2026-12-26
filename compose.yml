@@ -27,6 +27,7 @@ networks:
   control: *sealed
   lab: *sealed
   backend: *sealed
+  socket: *sealed  # only the controller and the docker-socket-proxy sit here
 
 services:
   controller:
@@ -46,7 +47,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     init: true
-    networks: [egress, control]
+    networks: [egress, control, socket]
     volumes:
       - applogs:/var/log/app:ro
       - gatelogs:/logs:ro
@@ -137,3 +138,14 @@ services:
   traffic:
     <<: *placeholder
     networks: [lab]
+  docker-socket-proxy:
+    # Lets the controller list, inspect and restart containers and nothing else; the one place the
+    # host Docker socket is mounted, read-only, reachable only by the controller (FR-TGT via M2.5).
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: "1"   # the containers API only (no images, networks, exec, volumes, info, ...)
+      POST: "1"         # needed for restart; the controller's code issues only list/inspect/restart
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket]
+    restart: unless-stopped

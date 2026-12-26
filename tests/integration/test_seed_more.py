@@ -32,7 +32,7 @@ def setup_module(module: object) -> None:
     ensure_env(ROOT / ".env")
     subprocess.run([*COMPOSE, "up", "-d", "--wait"], cwd=ROOT, check=True, capture_output=True, timeout=600)
     subprocess.run(
-        [*COMPOSE, *OVERRIDE, "up", "-d", "--build", "flag-service"],
+        [*COMPOSE, *OVERRIDE, "up", "-d", "--build", "--wait", "flag-service"],
         cwd=ROOT,
         check=True,
         capture_output=True,
