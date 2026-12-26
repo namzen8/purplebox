@@ -132,10 +132,10 @@ Rules for the prototype:
 - **Depends on:** none.
 - **Files:** `pyproject.toml`, `uv.lock`, `purplebox/__init__.py`, `tests/unit/test_smoke.py`, `.gitignore`, `.python-version`.
 - **Checklist**
-  - [ ] Python 3.12, dependencies managed with uv; `uv.lock` holds a hash for every package (NFR-SEC-5).
-  - [ ] ruff (lint and format), mypy (strict for `purplebox/core`), pytest and pytest-asyncio configured in `pyproject.toml`.
-  - [ ] `.gitignore` includes `runs/`, `.env`, `data/`, `__pycache__/`, `dashboard/node_modules/`.
-  - [ ] One smoke test imports `purplebox` and checks `__version__`.
+  - [x] Python 3.12, dependencies managed with uv; `uv.lock` holds a hash for every package (NFR-SEC-5).
+  - [x] ruff (lint and format), mypy (strict for `purplebox/core`), pytest and pytest-asyncio configured in `pyproject.toml`.
+  - [x] `.gitignore` includes `runs/`, `.env`, `data/`, `__pycache__/`, `dashboard/node_modules/`.
+  - [x] One smoke test imports `purplebox` and checks `__version__`.
 - **Verify**
   ```bash
   uv sync && uv run pytest -q
@@ -143,6 +143,7 @@ Rules for the prototype:
   uv run mypy purplebox
   ```
   Expected: `1 passed`; ruff prints `All checks passed!` and no files to reformat; mypy prints `Success: no issues found`.
+- 2026-12-26: done. Root `pyproject.toml` (hatchling, Python 3.12, uv hashed lock), `purplebox/__init__.py` with `__version__`, `tests/unit/test_smoke.py`. ruff (line 120, E/F/I/UP/B/SIM/C4) and mypy both scope out `prototype`, `plans` and `docs` so the product gate covers only the package and its tests; mypy is strict on `purplebox.core`. Verify: pytest 1 passed, ruff check and format clean, mypy clean.
 
 ### M0.2 CLI skeleton
 - **Goal:** the `purplebox` command exists with every subcommand from REQUIREMENTS section 8, each saying "not implemented".
