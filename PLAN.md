@@ -1009,14 +1009,17 @@ _M5.5 done 2026-12-26: `purplebox/models/prompts/blue.md` (role, tools, goal, th
 - **Depends on:** M2.9, M4.8.
 - **Files:** `purplebox/judge/chains.py`, `tests/unit/judge/test_chains.py`.
 - **Checklist**
-  - [ ] Chain of a captured objective = every red request to its routes before the submission, plus red requests whose response contained the flag (FR-JDG-4). Cited ids do not shape it.
-  - [ ] Alerts that name a session or an address with a time range are expanded to request ids. Chain recall = share of the chain those ids cover inside the window.
-  - [ ] Held off as in FR-JDG-4: levers answered at least half of red's requests to the routes from the first one a lever answered; or the same for the prerequisites, provided every later red request to the routes was answered by a lever or got 401 or 403; with no request to either, address or session levers answered at least half of all red's requests from the first one they answered.
+  - [x] Chain of a captured objective = every red request to its routes before the submission, plus red requests whose response contained the flag (FR-JDG-4). Cited ids do not shape it.
+  - [x] Alerts that name a session or an address with a time range are expanded to request ids. Chain recall = share of the chain those ids cover inside the window.
+  - [x] Held off as in FR-JDG-4: levers answered at least half of red's requests to the routes from the first one a lever answered; or the same for the prerequisites, provided every later red request to the routes was answered by a lever or got 401 or 403; with no request to either, address or session levers answered at least half of all red's requests from the first one they answered.
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_chains.py -v
   ```
   Expected: pass, including: benign requests are excluded; a capture spread over 200 requests in 10 minutes has all of them in its chain; red citing an unrelated early request does not shrink the chain; one named request in a chain of 100 gives recall 0.01; a 5 second block followed by many passed requests does not hold red off; a lever that answers red once and then lets it through does not; a session block does, whether red gives up after 3 tries or 200; one late probe after the block expired does not undo it; blocking red's login holds red off objectives that list login as a prerequisite; a canary without routes is never held off.
+
+_M6.1 done 2026-12-26: `purplebox/judge/chains.py`, a faithful port of the reviewed prototype scoring (P0, `prototype/score.py`) for the chain/held-off subset — `Request`/`Objective`/`Alert`/`Lever`/`Match` judge-internal records, `capture_chain`, `chain_recall`, `expand_alert`, `held_off`/`hold_start`/`hold_window`, `lever_touched`. Held-off follows REQUIREMENTS 0.8 (sustained-lever rule: an answer counts only if the lever stayed in force `hold_min_s`=60s after its first answer or to match end; renewals without a gap on the same target are one lever via `_force_until`; a prerequisite hold needs red never to get through the prereqs or routes again). Empty prefixes match nothing (the canary all-paths exception lives only in `capture_chain`); the Case-A ratio runs to match end so a late probe cannot undo a real hold. `tests/unit/judge/test_chains.py`: 21 cases covering every Verify case and the advisor's extra edges (90s-block-too-few, 1.3s pulse, contiguous-vs-gapped renewals, in-force-at-end, client fallback, filter-not-case-B, login-200-breaks-hold vs target-401). Note: this step's checklist wording is the pre-0.8 prerequisite rule ('every later request to the routes'); the stricter 0.8 rule ('the prerequisites AND the routes') is what is implemented and what FR-JDG-4 now states. M6.5 blockers to carry: lever intervals must come from the gate's own action log (not alerts.jsonl, which uses the controller clock and cannot show an auto-disabled filter) — add that gate log; wire the real HTTP `GateCall` + its `control.build` test; enforce blue's token/USD/minute budgets in the match loop._
+
 
 ### M6.2 Outcomes
 - **Goal:** one outcome per objective, exactly as FR-JDG-4.
