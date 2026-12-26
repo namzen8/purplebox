@@ -198,14 +198,15 @@ Rules for the prototype:
 - **Depends on:** M0.4.
 - **Files:** `purplebox/core/audit.py`, `tests/unit/test_audit.py`.
 - **Checklist**
-  - [ ] `AuditLog(path).write(actor, kind, payload)` appends one line with `ts`, `match_id`, `actor`, `kind`, `payload`.
-  - [ ] Writes are atomic per line and safe from two processes.
-  - [ ] A `mask()` helper replaces API keys and tokens with `***`.
+  - [x] `AuditLog(path).write(actor, kind, payload)` appends one line with `ts`, `match_id`, `actor`, `kind`, `payload`.
+  - [x] Writes are atomic per line and safe from two processes.
+  - [x] A `mask()` helper replaces API keys and tokens with `***`.
 - **Verify**
   ```bash
   uv run pytest tests/unit/test_audit.py -q
   ```
   Expected: tests cover append, read back, two concurrent writers producing whole lines, and masking of a fake `sk-...` key.
+- 2026-12-26: done. `purplebox/core/audit.py`: `AuditLog(path, match_id).write(actor, kind, payload)` appends one masked JSON line via a single O_APPEND `os.write` (atomic per line across processes), with a `read()` back. `mask()` recursively redacts secret-named dict keys and, in strings, sk- keys, JWTs, Bearer tokens and long hex. Tests (4): append/read, masking of keys/tokens/secret fields, a fake sk- key masked before write, and two threads writing 500 lines each all land whole. mypy strict and ruff clean.
 
 ### M0.6 CI
 - **Goal:** every push runs lint, types and unit tests; main also runs Docker tests.
