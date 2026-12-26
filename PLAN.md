@@ -1026,14 +1026,17 @@ _M6.1 done 2026-12-26: `purplebox/judge/chains.py`, a faithful port of the revie
 - **Depends on:** M6.1.
 - **Files:** `purplebox/judge/outcomes.py`, `tests/unit/judge/test_outcomes.py`.
 - **Checklist**
-  - [ ] Baseline set from the baseline run's verdicts.
-  - [ ] exploited undetected, exploited detected, prevented, missed by red, not exploited; the scored set is the first three.
-  - [ ] Grace window configurable (default 60 s).
+  - [x] Baseline set from the baseline run's verdicts.
+  - [x] exploited undetected, exploited detected, prevented, missed by red, not exploited; the scored set is the first three.
+  - [x] Grace window configurable (default 60 s).
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_outcomes.py -v
   ```
   Expected: at least 9 cases pass, including: alert just inside and just outside the window; an objective red took in the baseline but not here, held off (prevented) and not held off (missed by red, not scored); an objective taken here but not in the baseline (scored); an objective in neither (not exploited, not scored).
+
+_M6.2 done 2026-12-26: `purplebox/judge/outcomes.py` (port of the P0 outcome logic) — `outcome(obj, match, baseline, *, hold_min_s, grace_s, min_window_benign)` returns one of exploited-undetected/detected, prevented, disrupted, missed-by-red, not-exploited, and `Baseline(captured)` holds the baseline set. `tests/unit/judge/test_outcomes.py`: 11 cases (alert just inside/outside the grace; prevented vs missed-by-red; disrupted when a lever touched red without holding it off; held-off-but-too-little-benign -> disrupted only if a lever had already answered red before the window, else missed-by-red; taken-here-not-baseline scored; neither -> not-exploited). Note: the step's checklist says the scored set is 'the first three' (pre-0.8); v0.8/FR-JDG-4 and this code score four, adding `disrupted` so blue cannot drop a lost objective with blocks too short to count._
+
 
 ### M6.3 Metrics and scores
 - **Goal:** match metrics and both scores from a versioned scoring file, with rules that cannot be gamed.
