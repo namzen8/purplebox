@@ -664,14 +664,15 @@ Rules for the prototype:
 - **Depends on:** M3.1, M0.4.
 - **Files:** `purplebox/agents/runtime.py`, `purplebox/agents/tools.py`, `tests/unit/agents/test_runtime.py`.
 - **Checklist**
-  - [ ] Tool registry with pydantic input and output per tool.
-  - [ ] Invalid tool input returns an error message to the agent and is logged; the loop continues.
-  - [ ] A scripted fake model for tests.
+  - [x] Tool registry with pydantic input and output per tool.
+  - [x] Invalid tool input returns an error message to the agent and is logged; the loop continues.
+  - [x] A scripted fake model for tests.
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents/test_runtime.py -v
   ```
   Expected: pass for: one valid call, one invalid call followed by recovery, agent stopping on its own.
+- 2026-12-26: done. `purplebox/agents/tools.py`: a `Tool` (name, description, pydantic input and output models, run) and a `ToolRegistry`; `schema()` exposes each tool's input JSON schema to the model, and `invoke(name, arguments)` returns `(ok, result)` -- a bad name, non-JSON arguments, or schema-invalid input returns `ok=False` with a readable error and never reaches the tool (safety rule 8), while a valid call's output is validated against the tool's output model. `purplebox/agents/runtime.py`: `run_agent(model, system, goal, registry, max_turns=40)` is the observe-act-read loop -- it threads OpenAI-shaped assistant/tool messages, records one `AgentStep` per tool call (ok + result), and stops with reason `done` when the model stops calling tools or `max_turns` at the cap (full budgets and stop reasons are M3.4). 4 tests in `tests/unit/agents/test_runtime.py` driven by a scripted fake model cover a valid call, an invalid call then recovery, an unknown tool, and the agent stopping on its own. 125 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M3.4 Budgets and stop reasons
 - **Goal:** each budget ends the agent's play cleanly, and a provider block is never mistaken for one.

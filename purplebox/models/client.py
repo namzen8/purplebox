@@ -82,6 +82,7 @@ def model_string(config: ModelConfig) -> str:
 
 @dataclass(frozen=True)
 class ToolCall:
+    id: str
     name: str
     arguments: str
 
@@ -93,12 +94,14 @@ class ModelReply:
 
 
 def _tool_call(raw: Any) -> ToolCall:
+    call_id = raw.get("id", "") if isinstance(raw, dict) else getattr(raw, "id", "")
     fn = getattr(raw, "function", None)
     if fn is None and isinstance(raw, dict):
         fn = raw.get("function")
     if isinstance(fn, dict):
-        return ToolCall(name=str(fn.get("name", "")), arguments=str(fn.get("arguments", "")))
-    return ToolCall(name=str(getattr(fn, "name", "") or ""), arguments=str(getattr(fn, "arguments", "") or ""))
+        return ToolCall(id=str(call_id or ""), name=str(fn.get("name", "")), arguments=str(fn.get("arguments", "")))
+    name, args = getattr(fn, "name", "") or "", getattr(fn, "arguments", "") or ""
+    return ToolCall(id=str(call_id or ""), name=str(name), arguments=str(args))
 
 
 def normalize(response: Any) -> ModelReply:
