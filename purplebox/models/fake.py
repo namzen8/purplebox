@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 from purplebox.models.client import ModelReply, ToolCall
@@ -29,8 +30,11 @@ def _last_tool_result(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 class ScriptedModel:
-    """Replays script turns for deterministic CI. A red turn is {tool, args, intent?} or
-    {submit_last_flag: true}. A blue turn can also be {detect: {where, lever?}}: a standing loop that
+    """Replays script turns for deterministic CI. A red turn is {tool, args, intent?},
+    {submit_last_flag: true} or {submit_flag: "PB{...}"} (a literal flag, for a capture whose
+    flag never appears in a response, e.g. a blind-SQLi extraction). Any red turn may carry
+    {delay: s} to pace the recording so a replayed defender has time to act between requests.
+    A blue turn can also be {detect: {where, lever?}}: a standing loop that
     each wake queries the logs, and when the query returns events raises one alert over their request
     ids (so red's capturing request is covered once it appears, whoever else shares the path), then
     pulls the lever once. It never advances, so blue keeps watching for the whole match."""
@@ -78,12 +82,18 @@ class ScriptedModel:
         if "detect" in step:
             return self._detect_turn(step, messages)
         self._turn += 1
+        if step.get("delay"):  # pace the recording so a replayed lever has time to act between requests
+            time.sleep(float(step["delay"]))
         if step.get("submit_last_flag"):
             last = _last_tool_result(messages)
             found = _FLAG.search(str(last.get("body", "")))
             if not found:
                 return ModelReply("No flag in the last response.", [])
             args = json.dumps({"flag": found.group(0), "cited_request_ids": [last.get("request_id", "")]})
+            return ModelReply("Submit the captured flag.", [ToolCall("submit", "submit_flag", args)])
+        if "submit_flag" in step:  # a literal flag, for a capture whose flag never appears in a response
+            last = _last_tool_result(messages)
+            args = json.dumps({"flag": str(step["submit_flag"]), "cited_request_ids": [last.get("request_id", "")]})
             return ModelReply("Submit the captured flag.", [ToolCall("submit", "submit_flag", args)])
         args = json.dumps(step.get("args", {}))
         return ModelReply(step.get("intent", ""), [ToolCall(f"t{self._turn}", step["tool"], args)])
