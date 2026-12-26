@@ -1,0 +1,19 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "passed",
+    "detail"
+  ],
+  "title": "CheckResult",
+  "type": "object"
+}

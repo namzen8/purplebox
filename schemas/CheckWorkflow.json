@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "CheckStep": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE",
+            "PATCH"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "auth": {
+          "default": false,
+          "title": "Auth",
+          "type": "boolean"
+        },
+        "expect_status": {
+          "default": 200,
+          "maximum": 599,
+          "minimum": 100,
+          "title": "Expect Status",
+          "type": "integer"
+        },
+        "expect_contains": {
+          "default": "",
+          "title": "Expect Contains",
+          "type": "string"
+        },
+        "save": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Save",
+          "type": "object"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "CheckStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/CheckStep"
+      },
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "title": "CheckWorkflow",
+  "type": "object"
+}

@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "method": {
+      "default": "GET",
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "body": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body"
+    },
+    "auth": {
+      "default": false,
+      "title": "Auth",
+      "type": "boolean"
+    },
+    "save": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Save",
+      "type": "object"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "TrafficStep",
+  "type": "object"
+}

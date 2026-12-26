@@ -4,16 +4,15 @@
   the FROM lines of any Dockerfile a service builds).
 - build: the sealed lab comes up and the target is healthy, with no internet.
 - game: a reset clears the datastore so the previous run's flags are gone; every objective's flag is
-  planted and read back through the seeder; and each routed objective's reachability capture earns a
+  planted and read back through the seeder; each routed objective's reachability capture earns a
   verified flag using only requests inside that objective's declared routes and prerequisites; for a
-  replay_safe target, the recorded requests resent verbatim after a reset reproduce the same answers.
+  replay_safe target, the recorded requests resent verbatim after a reset reproduce the same answers;
+  and the benign traffic profile reaches every objective route with a 2xx while the normal-user check
+  completes a full legitimate workflow (so closing a route for everyone would cost availability).
 
 The lab's built-in target is the service named "target" (labshop). Any other target is swapped in
 with a generated compose override (its app service placed on the backend network and labelled, the
 gate pointed at it); the default lab is restored afterwards.
-
-Deferred (named in PLAN.md M2.10a): the normal-user check and the test that benign traffic touches
-every objective's routes land in M4.6.
 """
 
 from __future__ import annotations
@@ -31,6 +30,7 @@ from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlS
 from purplebox.judge.verify import verify_submission
 from purplebox.targets.flags import flags_for
 from purplebox.targets.loader import TargetError, _compose_path, load_target
+from purplebox.traffic.coverage import uncovered_routes
 
 LIVE_SEED = 1
 OLD_SEED = 2
@@ -429,13 +429,46 @@ def _reset_services(target: Target, target_dir: Path) -> list[str]:
     return list((target_compose.get("services") or {}).keys())
 
 
+def check_benign(cmd: list[str], target: Target, target_dir: Path, cwd: Path) -> StageResult:
+    """Run the benign profile once and the normal-user check once in the (idle) traffic container.
+
+    Every objective route must be reached with a 2xx by legitimate benign use, and a normal user must
+    be able to complete the whole workflow. The live seed is already planted, so the leaky routes
+    return their contents to a benign client as they do in a real match (FR-TRF-1, FR-TRF-3)."""
+    traffic_path = target_dir / "traffic.yml"
+    check_path = target_dir / "check.yml"
+    if not traffic_path.exists() or not check_path.exists():
+        return StageResult("game", False, f"{target.name!r} ships no benign traffic.yml and check.yml")
+    cfg = {
+        "mode": "once",
+        "seed": LIVE_SEED,
+        "base_url": "http://gate:8080",
+        "profile": yaml.safe_load(traffic_path.read_text()),
+        "check": yaml.safe_load(check_path.read_text()),
+    }
+    done = _exec(cmd, "traffic", ["python3", "-m", "purplebox.traffic.runner"], cwd, stdin=json.dumps(cfg), timeout=180)
+    tail = done.stdout.strip().splitlines()
+    if not tail:
+        return StageResult("game", False, f"the benign profile could not run: {done.stderr.strip()[-200:]}")
+    result = json.loads(tail[-1])
+    missing = uncovered_routes(target.objectives, result["requests"])
+    if missing:
+        return StageResult("game", False, f"benign traffic never reaches these objective routes with a 2xx: {missing}")
+    if not result["check"]["passed"]:
+        return StageResult("game", False, f"the normal-user check failed: {result['check']['detail']}")
+    return StageResult("game", True, "benign traffic covers every objective route and the normal-user check passed")
+
+
 def check_game(cmd: list[str], target: Target, target_dir: Path, cwd: Path) -> StageResult:
     root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())  # SQL flags are planted into the lab's own database
     services = _reset_services(target, target_dir)
     reset = check_reset(cmd, target, services, root, cwd)
     if not reset.ok:
         return reset
-    return check_capture(cmd, target, services, root, target_dir, cwd)
+    capture = check_capture(cmd, target, services, root, target_dir, cwd)
+    if not capture.ok:
+        return capture
+    return check_benign(cmd, target, target_dir, cwd)
 
 
 # --- driver --------------------------------------------------------------------------------------

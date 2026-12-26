@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "SessionTemplate": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Weight",
+          "type": "integer"
+        },
+        "choices": {
+          "additionalProperties": {
+            "items": {},
+            "type": "array"
+          },
+          "title": "Choices",
+          "type": "object"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/TrafficStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "steps"
+      ],
+      "title": "SessionTemplate",
+      "type": "object"
+    },
+    "TrafficStep": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE",
+            "PATCH"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "auth": {
+          "default": false,
+          "title": "Auth",
+          "type": "boolean"
+        },
+        "save": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Save",
+          "type": "object"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "TrafficStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/SessionTemplate"
+      },
+      "minItems": 1,
+      "title": "Sessions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "sessions"
+  ],
+  "title": "TrafficProfile",
+  "type": "object"
+}

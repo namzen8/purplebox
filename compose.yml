@@ -22,6 +22,7 @@ volumes:
   gatelogs: {}  # the gate's access log; the controller reads it (this Docker Desktop shares no host paths)
   seed: {}      # flags the seeder plants for file hooks; targets mount it read-only
   judgelogs: {} # the gate's judge-only flag-capture log; the controller reads it, blue never does
+  trafficlogs: {} # the traffic generator's session and normal-user-check records; the judge reads them (FR-TRF-3)
 
 networks:
   egress: {}          # normal bridge: only the controller reaches the internet
@@ -53,6 +54,7 @@ services:
       - applogs:/var/log/app:ro
       - gatelogs:/logs:ro
       - judgelogs:/judge:ro  # the judge reads flag captures; blue's log tools are never given this
+      - trafficlogs:/trafficlog:ro  # the judge reads which benign sessions ended and the check results (FR-TRF-3)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7777/health')"]
       interval: 3s
@@ -155,8 +157,19 @@ services:
     volumes:
       - seed:/seed  # flags for file hooks; a target that uses a file hook mounts this read-only
   traffic:
-    <<: *placeholder
+    build: {context: ., dockerfile: docker/traffic.Dockerfile}
+    image: purplebox-traffic:dev
+    # A benign user: sits on lab only, holds no control token, reaches only the gate like red does.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
     networks: [lab]
+    volumes:
+      - trafficlogs:/trafficlog
+    depends_on:
+      gate: {condition: service_started}
   docker-socket-proxy:
     # Lets the controller list, inspect and restart containers and nothing else; the one place the
     # host Docker socket is mounted, read-only, reachable only by the controller (FR-TGT via M2.5).

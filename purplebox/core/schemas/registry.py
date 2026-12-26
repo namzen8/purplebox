@@ -8,9 +8,9 @@ from types import ModuleType
 
 from pydantic import BaseModel
 
-from purplebox.core.schemas import config, match, target
+from purplebox.core.schemas import config, match, target, traffic
 
-_MODULES: tuple[ModuleType, ...] = (config, target, match)
+_MODULES: tuple[ModuleType, ...] = (config, target, match, traffic)
 
 
 def model_registry() -> dict[str, type[BaseModel]]:

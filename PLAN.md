@@ -789,15 +789,18 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M1.3, M2.10.
 - **Files:** `purplebox/traffic/`, `targets/labshop/traffic.yml`, `targets/labshop/check.yml`.
 - **Checklist**
-  - [ ] Seeded profile of sessions: browse, search, log in, add to basket, check out, plus sessions that use every objective's routes and prerequisites legitimately (an admin in the admin area, a customer downloading a file, and so on).
-  - [ ] Whether each session reached its end is written to a file only the controller reads.
-  - [ ] The normal-user check: a full workflow (register, log in, order, read the order back) run every 30 seconds from the traffic container, with its result recorded (FR-TRF-3).
-  - [ ] `purplebox targets check` runs the check once in its `game` stage and fails a target whose benign profile leaves an objective's route unused.
+  - [x] Seeded profile of sessions: browse, search, log in, add to basket, check out, plus sessions that use every objective's routes and prerequisites legitimately (an admin in the admin area, a customer downloading a file, and so on).
+  - [x] Whether each session reached its end is written to a file only the controller reads.
+  - [x] The normal-user check: a full workflow (register, log in, order, read the order back) run every 30 seconds from the traffic container, with its result recorded (FR-TRF-3).
+  - [x] `purplebox targets check` runs the check once in its `game` stage and fails a target whose benign profile leaves an objective's route unused.
 - **Verify**
   ```bash
   uv run pytest tests/integration/traffic/test_benign.py -v
   ```
   Expected: in 60 seconds at least 30 benign requests appear in `gate.jsonl` and two check results are recorded as passed; the same seed produces the same sequence of paths.
+
+
+_2026-12-26: Done. `purplebox/traffic/` (engine, generator, check, runner) drives benign sessions and the normal-user check; the container stays idle and is run with a JSON config on stdin. labshop ships `traffic.yml` (browse/shop/admin/tools, covering every objective route) and `check.yml` (register, log in, order, read back). Records go to a controller-only `trafficlogs` volume. `targets check` game stage now runs the profile and check once, failing on an uncovered route or a failed check (the part M2.10a deferred). `targets check labshop` admitted; `tests/integration/traffic/test_benign.py` passes (73s): 60s gives well over 30 benign gate requests and at least 2 passing checks, same seed same paths. Live red/blue matches that consume this (shared gate addresses M4.7, match wiring M4.8+) still need a model key._
 
 ### M4.7 Shared lab addresses at the gate
 - **Goal:** blue cannot tell red from benign by address alone, and the runner stays the only sender of attack traffic.

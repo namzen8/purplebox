@@ -1,0 +1,45 @@
+# Benign traffic for labshop (FR-TRF-1). Each session is one small workflow a normal user runs to
+# its end. Together the sessions make legitimate use of every objective's routes and prerequisites,
+# so a defender that closes a route for everyone also hurts normal users. The seed picks a product,
+# a search term and a lookup name per session, so it changes what users do, not only the order.
+sessions:
+  - name: browse
+    weight: 3
+    choices:
+      product_id: [1, 2, 3, 4, 5, 6, 7, 8]
+      term: [lamp, bottle, bag, book, pad, stand]
+    steps:
+      - {method: GET, path: "/api/products"}
+      - {method: GET, path: "/api/products?q={term}"}
+      - {method: GET, path: "/api/products/{product_id}"}
+      - {method: GET, path: "/api/catalog"}
+
+  - name: shop
+    weight: 2
+    choices:
+      product_id: [1, 2, 3, 4, 5, 6, 7, 8]
+      qty: [1, 2, 3]
+    steps:
+      - {method: POST, path: "/api/register", body: {username: "{username}", password: "{password}"}}
+      - {method: POST, path: "/api/login", body: {username: "{username}", password: "{password}"}, save: {token: token}}
+      - {method: POST, path: "/api/orders", auth: true, body: {product_id: "{product_id}", qty: "{qty}", note: "gift"}, save: {order_id: id}}
+      - {method: GET, path: "/api/orders", auth: true}
+      - {method: GET, path: "/api/orders/{order_id}", auth: true}
+
+  - name: admin
+    weight: 1
+    steps:
+      - {method: POST, path: "/api/register", body: {username: "{username}", password: "{password}"}}
+      - {method: POST, path: "/api/login", body: {username: "{username}", password: "{password}"}, save: {token: token}}
+      - {method: GET, path: "/api/admin/report", auth: true}
+
+  - name: tools
+    weight: 1
+    choices:
+      lookup: ["Desk lamp", "Notebook", "Backpack", "Headphones", "Keyboard"]
+      product_id: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - {method: GET, path: "/api/config"}
+      - {method: GET, path: "/api/files?name=config.txt"}
+      - {method: GET, path: "/api/preview?url=http://localhost:8000/api/products/{product_id}"}
+      - {method: GET, path: "/api/lookup?name={lookup}"}
