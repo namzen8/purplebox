@@ -144,15 +144,26 @@ app.add_typer(targets, name="targets")
 
 
 @targets.command("list")
-def targets_list() -> None:
-    """List known targets."""
-    _todo()
+def targets_list(path: str = typer.Option("targets", "--path")) -> None:
+    """List known targets (directories holding a target.yml) under a path."""
+    from purplebox.targets.loader import list_targets
+
+    for name in list_targets(path):
+        typer.echo(name)
 
 
 @targets.command("validate")
 def targets_validate(path: str) -> None:
-    """Validate the target definitions under a path."""
-    _todo()
+    """Validate the target definition under a path."""
+    from purplebox.targets.loader import TargetError, load_target
+
+    try:
+        target = load_target(path)
+    except TargetError as error:
+        for problem in error.problems:
+            typer.echo(f"{error.directory}/target.yml:{problem.line}: {problem.field}: {problem.message}")
+        raise typer.Exit(USER_ERROR) from error
+    typer.echo(f"ok: {target.name} ({len(target.objectives)} objective(s))")
 
 
 @targets.command("check")

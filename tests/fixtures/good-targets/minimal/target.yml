@@ -1,0 +1,10 @@
+name: minimal
+brief: A tiny target used to test the loader.
+service: web
+port: 8000
+objectives:
+  - id: secret-file
+    seed:
+      type: file
+      service: web
+      path: /srv/secret.txt

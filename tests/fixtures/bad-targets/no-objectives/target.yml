@@ -1,0 +1,4 @@
+name: broken
+brief: This target declares no objectives.
+service: web
+port: 8000
