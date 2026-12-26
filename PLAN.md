@@ -694,13 +694,14 @@ Rules for the prototype:
 - **Depends on:** M3.3.
 - **Files:** `purplebox/agents/steps.py`, `purplebox/agents/notes.py`.
 - **Checklist**
-  - [ ] `steps.jsonl` line per turn with side, turn, intent, tool, input, result summary, tokens, ms (FR-AGT-4).
-  - [ ] `notes` tool: write and read, per agent, per match, empty at match start.
+  - [x] `steps.jsonl` line per turn with side, turn, intent, tool, input, result summary, tokens, ms (FR-AGT-4).
+  - [x] `notes` tool: write and read, per agent, per match, empty at match start.
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents -q
   ```
   Expected: pass; a test validates every line of a fake run's `steps.jsonl` against the `Step` schema.
+- 2026-12-26: done. `purplebox/agents/steps.py`: `StepLog(path, match_id, side).append(...)` writes one `Step` (match schema) per turn as an atomic JSON line -- side, turn, intent, tool, input, a size-bounded `summarize`d result, tokens, ms -- so a match replays turn by turn (FR-AGT-4). `purplebox/agents/notes.py`: a `Notebook` made fresh per agent per match (empty at start) exposes `note_write`/`note_read` as typed tools, so notes never carry across matches or between red and blue. Tests: `test_steps.py` drives a fake run, writes its steps, and validates every `steps.jsonl` line with `Step.model_validate_json` (plus a truncation test); `test_notes.py` checks empty-at-start, write/read, per-notebook independence, and that `note_write` rejects a missing `text`. 137 unit tests pass; ruff + `mypy purplebox` clean.
 
 ---
 
