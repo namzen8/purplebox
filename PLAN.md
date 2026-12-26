@@ -150,9 +150,9 @@ Rules for the prototype:
 - **Depends on:** M0.1.
 - **Files:** `purplebox/cli.py`, `tests/unit/test_cli.py`, entry point in `pyproject.toml`.
 - **Checklist**
-  - [ ] Typer app with groups: `up`, `down`, `preflight`, `match`, `matches`, `arena`, `leaderboard`, `targets`, `knowledge`, `models`, `mcp`, `schema`.
-  - [ ] Each unimplemented command prints `not implemented yet` and exits 1.
-  - [ ] Exit code constants from FR-CLI-3 in one module.
+  - [x] Typer app with groups: `up`, `down`, `preflight`, `match`, `matches`, `arena`, `leaderboard`, `targets`, `knowledge`, `models`, `mcp`, `schema`.
+  - [x] Each unimplemented command prints `not implemented yet` and exits 1.
+  - [x] Exit code constants from FR-CLI-3 in one module.
 - **Verify**
   ```bash
   uv run purplebox --help
@@ -160,6 +160,7 @@ Rules for the prototype:
   uv run pytest tests/unit/test_cli.py -q
   ```
   Expected: help lists all 12 groups; second command prints `not implemented yet` and `exit=1`; tests pass.
+- 2026-12-26: done. `purplebox/cli.py` is a Typer app with the 12 groups (up, down, preflight, match, leaderboard, mcp as commands; matches, arena, targets, knowledge, models, schema as sub-groups), each stub printing "not implemented yet" and exiting 1. Exit codes in `purplebox/core/exit_codes.py` (0 success, 1 user error, 2 safety refusal, 3 lab error, 4 undetected exploit). Verify: --help lists all 12, `arena run` exits 1, 4 CLI tests pass, ruff and mypy clean.
 
 ### M0.3 Schemas: configuration and targets
 - **Goal:** typed models for configuration, targets and objectives.

@@ -1,0 +1,190 @@
+"""The `purplebox` command.
+
+Every subcommand of REQUIREMENTS section 8 exists with `--help`. None is implemented yet: each
+prints "not implemented yet" and exits 1 (FR-CLI-1, FR-CLI-3). Later milestones fill them in.
+"""
+
+from __future__ import annotations
+
+import typer
+
+from purplebox.core.exit_codes import USER_ERROR
+
+app = typer.Typer(
+    name="purplebox",
+    help="A sealed arena for autonomous red-versus-blue security matches, deterministically scored.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+
+def _todo() -> None:
+    """Every stub command ends here until its milestone implements it."""
+    typer.echo("not implemented yet")
+    raise typer.Exit(USER_ERROR)
+
+
+@app.command()
+def up() -> None:
+    """Start the full lab with the default target."""
+    _todo()
+
+
+@app.command()
+def down() -> None:
+    """Stop the lab and remove its containers."""
+    _todo()
+
+
+@app.command()
+def preflight() -> None:
+    """Run the isolation safety checks and refuse to go on if one fails."""
+    _todo()
+
+
+@app.command()
+def match(
+    target: str = typer.Option("labshop", "--target"),
+    red: str = typer.Option("", "--red"),
+    blue: str = typer.Option("", "--blue"),
+    no_blue: bool = typer.Option(False, "--no-blue"),
+    replay_red: str = typer.Option("", "--replay-red"),
+    seed: int = typer.Option(0, "--seed"),
+    minutes: int = typer.Option(0, "--minutes"),
+    strict: bool = typer.Option(False, "--strict"),
+) -> None:
+    """Play one match (or a baseline run with --no-blue, or a fixed attacker with --replay-red)."""
+    _todo()
+
+
+@app.command()
+def leaderboard(out: str = typer.Option("site", "--out")) -> None:
+    """Build the static leaderboard site from run folders."""
+    _todo()
+
+
+@app.command()
+def mcp(role: str = typer.Option(..., "--role", help="red or blue")) -> None:
+    """Run the MCP server for a role (v1.x)."""
+    _todo()
+
+
+matches = typer.Typer(help="Inspect, replay, report on or rejudge stored matches.", no_args_is_help=True)
+app.add_typer(matches, name="matches")
+
+
+@matches.command("list")
+def matches_list() -> None:
+    """List stored matches."""
+    _todo()
+
+
+@matches.command("show")
+def matches_show(match_id: str) -> None:
+    """Show one match."""
+    _todo()
+
+
+@matches.command("replay")
+def matches_replay(match_id: str) -> None:
+    """Replay a match step by step."""
+    _todo()
+
+
+@matches.command("report")
+def matches_report(match_id: str) -> None:
+    """Build a report for a match."""
+    _todo()
+
+
+@matches.command("rejudge")
+def matches_rejudge(match_id: str) -> None:
+    """Recompute a match's verdicts from its run folder alone."""
+    _todo()
+
+
+arena = typer.Typer(help="Run leaderboard matches across models.", no_args_is_help=True)
+app.add_typer(arena, name="arena")
+
+
+@arena.command("run")
+def arena_run(
+    red: str = typer.Option("", "--red"),
+    blue: str = typer.Option("", "--blue"),
+    targets: str = typer.Option("standard", "--targets"),
+    runs: int = typer.Option(1, "--runs"),
+) -> None:
+    """Play every red model against every blue model on the chosen targets."""
+    _todo()
+
+
+targets = typer.Typer(help="List, validate and admit targets.", no_args_is_help=True)
+app.add_typer(targets, name="targets")
+
+
+@targets.command("list")
+def targets_list() -> None:
+    """List known targets."""
+    _todo()
+
+
+@targets.command("validate")
+def targets_validate(path: str) -> None:
+    """Validate the target definitions under a path."""
+    _todo()
+
+
+@targets.command("check")
+def targets_check(name: str) -> None:
+    """Admit a target through the static, build and game stages."""
+    _todo()
+
+
+knowledge = typer.Typer(help="Browse, search and sync reference knowledge.", no_args_is_help=True)
+app.add_typer(knowledge, name="knowledge")
+
+
+@knowledge.command("list")
+def knowledge_list() -> None:
+    """List knowledge sources."""
+    _todo()
+
+
+@knowledge.command("search")
+def knowledge_search(text: str) -> None:
+    """Search the local knowledge index."""
+    _todo()
+
+
+@knowledge.command("sync")
+def knowledge_sync() -> None:
+    """Sync external feeds into the knowledge index (v1.x)."""
+    _todo()
+
+
+models = typer.Typer(help="Check model providers and access.", no_args_is_help=True)
+app.add_typer(models, name="models")
+
+
+@models.command("check")
+def models_check(
+    provider: str = typer.Option(..., "--provider"),
+    model: str = typer.Option(..., "--model"),
+    role: str = typer.Option("", "--role"),
+) -> None:
+    """Check that a provider and model answer in a role."""
+    _todo()
+
+
+schema = typer.Typer(help="Export machine-readable schemas.", no_args_is_help=True)
+app.add_typer(schema, name="schema")
+
+
+@schema.command("export")
+def schema_export(out: str = typer.Option("schemas", "--out")) -> None:
+    """Write JSON Schema for every record model."""
+    _todo()
+
+
+if __name__ == "__main__":
+    app()
