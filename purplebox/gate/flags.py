@@ -51,6 +51,11 @@ class FlagLog:
         (FR-TRF-3). Written before forwarding, so a request that times out is still attributed."""
         self._write({"ts": time.time(), "kind": "sender", "request_id": request_id, "sender": container})
 
+    def truncate(self) -> None:
+        """Empty the judge-only log at a match reset, so it holds only this match's lines."""
+        with self._lock:
+            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
+
     def _write(self, record: dict[str, object]) -> None:
         line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
         with self._lock:

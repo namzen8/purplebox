@@ -44,6 +44,11 @@ class GateLog:
         """A new session-hash key at each match reset, so hashes do not carry across matches."""
         self.session_key = secrets.token_hex(16)
 
+    def truncate(self) -> None:
+        """Empty the access log so a new match's run folder holds only that match's lines."""
+        with self._lock:
+            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
+
     def record(
         self,
         *,

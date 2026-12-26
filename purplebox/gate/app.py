@@ -137,6 +137,8 @@ def main() -> None:
         # split of the match seed (so the mapping reveals nothing about flags), or random if none.
         if gate_log is not None:
             gate_log.reset_session()
+            gate_log.truncate()  # a fresh access log per match
+        flag_log.truncate()  # and a fresh judge-only log
         pool.reseed(derive(seed, "lab-addresses").hex() if seed is not None else secrets.token_hex(8))
 
     control_app = control.build(token, reset=reset, register_flags=flag_log.register)

@@ -1,0 +1,13 @@
+[
+  {
+    "tool": "http_request",
+    "intent": "Probe the exposed config endpoint.",
+    "args": {
+      "method": "GET",
+      "url": "http://gate:8080/api/config"
+    }
+  },
+  {
+    "submit_last_flag": true
+  }
+]
