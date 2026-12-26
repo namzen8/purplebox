@@ -1,0 +1,8 @@
+name: mini
+services:
+  web:
+    image: nginx:1.27-alpine
+  db:
+    image: postgres:16.10-alpine3.22
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shoppw, POSTGRES_DB: shop}
+    tmpfs: [/var/lib/postgresql/data]

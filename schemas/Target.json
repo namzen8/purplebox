@@ -244,6 +244,11 @@
           "minLength": 1,
           "title": "Statement",
           "type": "string"
+        },
+        "read_back": {
+          "default": "",
+          "title": "Read Back",
+          "type": "string"
         }
       },
       "required": [

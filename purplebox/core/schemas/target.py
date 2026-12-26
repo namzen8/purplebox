@@ -17,6 +17,7 @@ class SqlSeed(BaseModel):
     type: Literal["sql"] = "sql"
     service: str = Field(min_length=1)
     statement: str = Field(min_length=1)  # must contain {{flag}} where the flag is planted
+    read_back: str = ""  # optional SELECT for read-back; the flag must appear in a returned cell
 
 
 class FileSeed(BaseModel):

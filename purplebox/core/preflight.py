@@ -112,6 +112,8 @@ FORBIDDEN_CHECKS: list[Check] = [
     Check("target", "1.1.1.1", 80, BLOCKED, "target cannot reach a public IP"),
     Check("target", "example.com", 80, BLOCKED, "target cannot reach a public hostname"),
     Check("traffic", "1.1.1.1", 80, BLOCKED, "traffic cannot reach a public IP"),
+    Check("seeder", "1.1.1.1", 80, BLOCKED, "seeder cannot reach a public IP"),
+    Check("seeder", "example.com", 80, BLOCKED, "seeder cannot reach a public hostname"),
 ]
 
 # Positive controls: the lab is actually up and the probe actually works. Without these, a
