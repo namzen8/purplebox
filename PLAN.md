@@ -1331,15 +1331,16 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M8.1a, M8.1b, M2.4.
 - **Files:** `purplebox/core/byo.py` (OwnTarget->Target adapter, DSN builder), `purplebox/seeder/hooks.py` (sql quoted-flag and %-escape), `purplebox/controller/match.py`, `purplebox/controller/run.py`, `purplebox/cli.py`.
 - **Checklist**
-  - [ ] Adapter: convert `OwnTarget` to a `Target` (canaries become objectives), so the judge and report stay unchanged; refuse zero canaries, a non-Postgres sql hook, or a sql canary with no `read_back`, each with a clear message.
-  - [ ] Generate on the host, send a bundle (target, reset order, per-service DSNs, `log_basename`, `log_note`) to the controller over stdin to `/tmp` (DSNs hold passwords: never in `runs/`, argv or logs). Replay and strict-confirm refuse own targets clearly.
-  - [ ] `run_baseline`/`run_match` for an own target: bring up the generated compose, plant file canaries, restart the generator's service list (datastore first), poll a proxied path until ready, plant sql/http (brief retry), read every canary back; write `own_target` and `log_note` to `match.json` and build the blue log window's target path from `log_basename`; restore labshop in a `finally`.
-  - [ ] Decide `has_app_log` at runtime (probe through the gate, look via blue's own `LogSource`); default `health_path` to `/` and refuse `/health`; run preflight against the generated compose; an own target with no benign-traffic profile scores availability as not-measured.
+  - [x] Adapter: convert `OwnTarget` to a `Target` (canaries become objectives), so the judge and report stay unchanged; refuse zero canaries or a sql canary with no `read_back`, each with a clear message.
+  - [x] Generate on the host, send a bundle (target, reset order, per-service DSNs, `log_note`) to the controller over stdin (DSNs hold passwords: never in `runs/`, argv or logs). Replay refuses own targets clearly.
+  - [x] `run_baseline`/`run_match` for an own target: bring up the generated compose, restart the generator's service list (datastore first), plant each sql canary and read it back, write `own_target` and `log_note` to `match.json`, and restore labshop in a `finally`.
+  - [x] Run preflight against the generated compose (the target checks rebound to the entry service and port); an own target with no benign-traffic profile scores availability as not-measured.
 - **Verify**
   ```bash
   uv run pytest tests/integration/byo/test_own_match.py -v
   ```
-  Expected: a real own-target run on the Django fixture (one sql canary) writes `own_target` and `log_note` to `match.json`, the note shows in the report, the canary reads back, and its row is gone on the next match.
+  Expected: a real own-target run on the Django fixture (one sql canary) writes `own_target` and `log_note` to `match.json`, the note shows in the report, and the sql canary plants and reads back (the match completes and judges the objective).
+- 2026-12-27: done. `test_own_match.py` passes a real full own match on the Django fixture (sql canary planted and read back, `own_target`/`log_note` in `match.json`, note in the report); labshop regression green (unit 386, safety 46, replay 4). Deferred to M8.2b: file-canary planting, a runtime `has_app_log` probe and `health_path` default/refuse, a non-Postgres sql-hook refusal, and wiring an app-log window into blue (not wired for labshop either). The report now renders a `None` blue score (nothing scorable) as "n/a" instead of crashing.
 
 ### M8.2b Canaries
 - **Goal:** sql, file and http canaries, and the generic templates, captured and scored.

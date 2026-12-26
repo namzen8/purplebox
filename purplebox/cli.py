@@ -101,6 +101,7 @@ def match(
     blue: str = typer.Option("", "--blue"),
     no_blue: bool = typer.Option(False, "--no-blue"),
     replay_red: str = typer.Option("", "--replay-red"),
+    own: str = typer.Option("", "--own"),
     seed: int = typer.Option(0, "--seed"),
     minutes: int = typer.Option(0, "--minutes"),
     strict: bool = typer.Option(False, "--strict"),
@@ -109,10 +110,18 @@ def match(
     if not red and not replay_red:
         typer.echo("--red is required (or --replay-red ID to replay a recorded attacker)")
         raise typer.Exit(USER_ERROR)
-    from purplebox.controller.match import launch_in_container, launch_replay
+    from purplebox.controller.match import launch_in_container, launch_own, launch_replay
 
     try:
-        if replay_red:
+        if own:
+            if blue:
+                run_dir = launch_own("full", own, red, blue, seed, minutes=minutes)
+            elif no_blue:
+                run_dir = launch_own("baseline", own, red, "", seed, minutes=minutes)
+            else:
+                typer.echo("pass --blue MODEL for a full match, or --no-blue for a baseline run")
+                raise typer.Exit(USER_ERROR)
+        elif replay_red:
             if not blue:
                 typer.echo("--replay-red needs --blue MODEL (the defender to test against the fixed attacker)")
                 raise typer.Exit(USER_ERROR)

@@ -4,7 +4,13 @@ from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 
 
+def _ensure_canary():
+    with connection.cursor() as cur:
+        cur.execute("CREATE TABLE IF NOT EXISTS canary (secret text)")
+
+
 def health(_request):
+    _ensure_canary()  # the seeder plants the canary flag into this table; a healthy app has created it
     return HttpResponse("ok")
 
 

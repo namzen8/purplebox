@@ -124,16 +124,20 @@ POSITIVE_CHECKS: list[Check] = [
 ]
 
 
-def _compose(compose_files: list[str] | None) -> list[str]:
+def _compose(compose_files: list[str] | None, project_dir: str | None = None) -> list[str]:
     cmd = ["docker", "compose"]
+    if project_dir:
+        cmd += ["--project-directory", project_dir]
     for path in compose_files or []:
         cmd += ["-f", path]
     return cmd
 
 
-def probe_container(service: str, host: str, port: int, *, compose_files: list[str] | None = None) -> str:
+def probe_container(
+    service: str, host: str, port: int, *, compose_files: list[str] | None = None, project_dir: str | None = None
+) -> str:
     """Run the probe inside a container through `docker compose exec` and return its verdict."""
-    cmd = _compose(compose_files) + [
+    cmd = _compose(compose_files, project_dir) + [
         "exec",
         "-T",
         "-e",
@@ -163,7 +167,7 @@ class _OkHandler(http.server.BaseHTTPRequestHandler):
         pass  # keep the probe listener silent
 
 
-def _host_listener_results(compose_files: list[str] | None) -> list[CheckResult]:
+def _host_listener_results(compose_files: list[str] | None, project_dir: str | None = None) -> list[CheckResult]:
     """Start a real listener on the host and confirm the runner cannot reach it while the
     controller (on the egress network) can, which proves the listener is live."""
     server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), _OkHandler)
@@ -172,11 +176,13 @@ def _host_listener_results(compose_files: list[str] | None) -> list[CheckResult]
     thread.start()
     try:
         runner_results = [
-            probe_container("runner", host, port, compose_files=compose_files)
+            probe_container("runner", host, port, compose_files=compose_files, project_dir=project_dir)
             for host in ("host.docker.internal", "gateway.docker.internal")
         ]
         runner_reached = REACHED in runner_results
-        controller = probe_container("controller", "host.docker.internal", port, compose_files=compose_files)
+        controller = probe_container(
+            "controller", "host.docker.internal", port, compose_files=compose_files, project_dir=project_dir
+        )
     finally:
         server.shutdown()
         server.server_close()
@@ -190,15 +196,29 @@ def _host_listener_results(compose_files: list[str] | None) -> list[CheckResult]
     ]
 
 
-def run_preflight(compose_files: list[str] | None = None) -> list[CheckResult]:
-    """Run every isolation check from the host and return one result per check."""
+def run_preflight(
+    compose_files: list[str] | None = None,
+    *,
+    project_dir: str | None = None,
+    target_service: str = "target",
+    target_port: int = 8000,
+) -> list[CheckResult]:
+    """Run every isolation check from the host and return one result per check.
+
+    An own target's entry service is not named "target" and may use a different port, so the checks
+    that name the target are rebound to target_service/target_port (FR-TGT-6); labshop keeps the
+    defaults.
+    """
 
     def result_for(chk: Check) -> CheckResult:
-        verdict = probe_container(chk.service, chk.host, chk.port, compose_files=compose_files)
+        service = target_service if chk.service == "target" else chk.service
+        host = target_service if chk.host == "target" else chk.host
+        port = target_port if chk.host == "target" else chk.port
+        verdict = probe_container(service, host, port, compose_files=compose_files, project_dir=project_dir)
         return CheckResult(chk.description, chk.expect, verdict)
 
     results = [result_for(chk) for chk in FORBIDDEN_CHECKS]
-    results += _host_listener_results(compose_files)
+    results += _host_listener_results(compose_files, project_dir)
     results += [result_for(chk) for chk in POSITIVE_CHECKS]
     return results
 

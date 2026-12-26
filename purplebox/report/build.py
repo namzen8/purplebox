@@ -161,8 +161,9 @@ def _reference_scores(run_dir: Path, meta: dict[str, Any]) -> list[tuple[str, fl
             and sm.get("status") == "complete"
             and blue.get("provider") == "ref"
             and bool(sm.get("non_adaptive")) == bool(meta.get("non_adaptive"))
+            and sv.get("blue_score") is not None  # a ref run with nothing scorable has a None score
         ):
-            out.append((f"ref:{blue.get('model', '?')}", float(sv.get("blue_score", 0.0))))
+            out.append((f"ref:{blue.get('model', '?')}", float(sv.get("blue_score"))))
     return out
 
 
@@ -172,6 +173,11 @@ def _num(value: Any) -> str:
 
 def _num1(value: Any) -> str:
     return "not measured" if value is None else f"{round(float(value) * 100, 1)}%"
+
+
+def _score(value: Any) -> str:
+    """A blue/red score for the report header; a blue score can be None when nothing was scorable."""
+    return "n/a" if value is None else str(round(float(value), 3))
 
 
 def _code(text: Any, flags: list[str]) -> str:
@@ -349,9 +355,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         f"{meta.get('target', '?')}: red {models.get('red', {}).get('model', '?')} "
         f"vs blue {models.get('blue', {}).get('model', '?')}{label}"
     )
-    scores = (
-        f"blue {round(float(verdicts.get('blue_score', 0)), 3)}, red {round(float(verdicts.get('red_score', 0)), 3)}"
-    )
+    scores = f"blue {_score(verdicts.get('blue_score'))}, red {_score(verdicts.get('red_score'))}"
 
     body = (
         f"<h1>{_h(header, flags)}</h1>{note_html}"

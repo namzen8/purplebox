@@ -18,6 +18,7 @@ import fcntl
 import json
 import os
 import signal
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +61,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration-s", dest="duration_s", type=float, default=None)  # internal: fast runs
     parser.add_argument("--match-id", dest="match_id", default=None)  # API pre-creates the folder and passes it
     parser.add_argument("--replay-red", dest="replay_red", default="")  # recording id for replay mode (M6.9)
+    parser.add_argument("--own-bundle", dest="own_bundle", default="")  # own target: OwnSpec JSON, stdin "-" or a path
     args = parser.parse_args(argv)
+
+    own = None
+    if args.own_bundle:
+        from purplebox.controller.own import from_json
+
+        own = from_json(sys.stdin.read() if args.own_bundle == "-" else Path(args.own_bundle).read_text())
 
     try:
         lock_fd = matchlock.acquire(args.match_id)
@@ -80,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
                 minutes=args.minutes,
                 duration_s=args.duration_s,
                 match_id=args.match_id,
+                own=own,
             )
         else:  # "full" or "replay"; replay_red is empty for a live match
             run_dir = run_match(
@@ -91,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
                 duration_s=args.duration_s,
                 match_id=args.match_id,
                 replay_of=args.replay_red,
+                own=own,
             )
     except Exception as error:  # noqa: BLE001 - any failure writes a terminal status so a watcher never hangs
         if args.match_id:

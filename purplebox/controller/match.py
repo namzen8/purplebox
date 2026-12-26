@@ -38,6 +38,7 @@ from purplebox.agents.runtime import AgentRun
 from purplebox.agents.steps import StepLog
 from purplebox.blue.logs import LogSource
 from purplebox.blue.rules import RuleBook
+from purplebox.controller.own import OwnSpec
 from purplebox.core.audit import AuditLog
 from purplebox.core.schemas.config import Budgets
 from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed, Target
@@ -88,6 +89,13 @@ _SEEDER_PLANT = (
     "import urllib.request,os,sys\n"
     "body=sys.stdin.buffer.read()\n"
     "req=urllib.request.Request('http://seeder:9200/plant',data=body,method='POST',headers={\n"
+    "  'Authorization':'Bearer '+os.environ['SEEDER_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
+    "sys.stdout.write(urllib.request.urlopen(req,timeout=20).read().decode())\n"
+)
+_SEEDER_READBACK = (
+    "import urllib.request,os,sys\n"
+    "body=sys.stdin.buffer.read()\n"
+    "req=urllib.request.Request('http://seeder:9200/read_back',data=body,method='POST',headers={\n"
     "  'Authorization':'Bearer '+os.environ['SEEDER_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
     "sys.stdout.write(urllib.request.urlopen(req,timeout=20).read().decode())\n"
 )
@@ -163,10 +171,12 @@ def _dsn(root: dict[str, Any], service: str) -> str:
     )
 
 
-def _hook_body(objective: Objective, flag: str, root: dict[str, Any]) -> dict[str, Any]:
+def _hook_body(
+    objective: Objective, flag: str, root: dict[str, Any], dsns: dict[str, str] | None = None
+) -> dict[str, Any]:
     body: dict[str, Any] = {"hook": json.loads(objective.seed.model_dump_json()), "flag": flag}
     if isinstance(objective.seed, SqlSeed):
-        body["dsn"] = _dsn(root, objective.seed.service)
+        body["dsn"] = dsns[objective.seed.service] if dsns else _dsn(root, objective.seed.service)
     elif isinstance(objective.seed, (FileSeed, ServiceSeed)):
         pass
     return body
@@ -250,11 +260,18 @@ def _require_preflight() -> None:
 
 
 def _reset_and_seed(
-    target: Target, seed: int, flags: dict[str, str], flag_hashes: dict[str, str], root: dict[str, Any]
+    target: Target,
+    seed: int,
+    flags: dict[str, str],
+    flag_hashes: dict[str, str],
+    root: dict[str, Any],
+    *,
+    reset_order: Sequence[str] | None = None,
+    dsns: dict[str, str] | None = None,
 ) -> None:
     """Reset the target and gate, register this match's flag hashes, and plant every flag. A failed
     component here aborts the match before any agent runs (FR-JDG-8)."""
-    for service in ("db", target.service):  # db first: it is on tmpfs, so the target must restart after it
+    for service in reset_order or ("db", target.service):  # db first: it is on tmpfs, so the app restarts after
         container = _ps(service)
         if not container:
             raise RuntimeError(f"no running container for target service {service!r}")
@@ -267,11 +284,14 @@ def _reset_and_seed(
     if not (isinstance(registered, dict) and registered.get("registered") == len(flag_hashes)):
         raise RuntimeError(f"flag registration failed: {registered}")
     for objective in target.objectives:
-        planted = _json_tail(
-            _exec("controller", _SEEDER_PLANT, stdin=json.dumps(_hook_body(objective, flags[objective.id], root)))
-        )
+        body = _hook_body(objective, flags[objective.id], root, dsns)
+        planted = _json_tail(_exec("controller", _SEEDER_PLANT, stdin=json.dumps(body)))
         if planted != {"planted": True}:
             raise RuntimeError(f"could not plant {objective.id!r}: {planted}")
+        if dsns is not None and isinstance(objective.seed, SqlSeed):  # own target: confirm the row really landed
+            confirmed = _json_tail(_exec("controller", _SEEDER_READBACK, stdin=json.dumps(body)))
+            if confirmed != {"planted": True}:
+                raise RuntimeError(f"could not read back {objective.id!r}: {confirmed}")
 
 
 class _Traffic:
@@ -328,6 +348,8 @@ def _start_traffic(target_name: str, seed: int, duration: float) -> _Traffic:
     container polls (it cannot be reached with "docker compose exec" from in-container)."""
     import yaml
 
+    if not (resolve_target_dir(target_name) / "traffic.yml").exists():
+        return _Traffic()  # an own target has no benign profile; availability is scored not-measured
     traffic_seed = int.from_bytes(derive(seed, "benign-traffic")[:8], "big")
     cfg: dict[str, Any] = {
         "mode": "loop",
@@ -448,11 +470,12 @@ def run_baseline(
     minutes: int = 0,
     duration_s: float | None = None,
     match_id: str | None = None,
+    own: OwnSpec | None = None,
 ) -> Path:
     """Run red alone against a target and write the eight judged files to runs/<match_id>/."""
     import yaml
 
-    target = load_target(resolve_target_dir(target_name))
+    target = own.target if own is not None else load_target(resolve_target_dir(target_name))
     _require_preflight()
 
     started = datetime.now(UTC)
@@ -466,7 +489,15 @@ def run_baseline(
     flags = flags_for(seed, [o.id for o in target.objectives])
     flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
 
-    _reset_and_seed(target, seed, flags, flag_hashes, root)
+    _reset_and_seed(
+        target,
+        seed,
+        flags,
+        flag_hashes,
+        root,
+        reset_order=(own.reset_order if own else None),
+        dsns=(own.dsns if own else None),
+    )
     requested = float(minutes * 60) or DEFAULT_DURATION_S
     if duration_s is not None:
         duration = duration_s
@@ -531,7 +562,7 @@ def run_baseline(
     red_ids = {r.request_id for r in the_ledger.requests if r.sender == "red"}
     step_ids = {s.result["request_id"] for s in run.steps if isinstance(s.result, dict) and s.result.get("request_id")}
     benign_finished = any(the_ledger.sessions.values()) or any(the_ledger.checks)
-    valid = benign_finished and step_ids <= red_ids and not loop.errored
+    valid = step_ids <= red_ids and (own is not None or (benign_finished and not loop.errored))
     _atomic_write_json(
         run_dir / "match.json",
         {
@@ -546,6 +577,8 @@ def run_baseline(
             "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration),
             "red_stop_reason": run.stop_reason,
             "valid": valid,
+            "own_target": own is not None,
+            "log_note": own.log_note if own else "",
         },
     )
     return run_dir
@@ -604,6 +637,7 @@ def run_match(
     duration_s: float | None = None,
     match_id: str | None = None,
     replay_of: str = "",
+    own: OwnSpec | None = None,
 ) -> Path:
     """Run red and blue together against a target and judge them against the baseline (M6.5, FR-JDG-8).
 
@@ -613,7 +647,9 @@ def run_match(
     resets the gate so the next match starts clean."""
     import yaml
 
-    target = load_target(resolve_target_dir(target_name))
+    if own is not None and replay_of:
+        raise RuntimeError("cannot replay an own target")
+    target = own.target if own is not None else load_target(resolve_target_dir(target_name))
     _require_preflight()
 
     scoring = score.load_scoring()
@@ -638,7 +674,12 @@ def run_match(
         existing = _find_baseline(key)
         if existing is None:  # the baseline runs the same full length (red + tail) as this match
             base_dir = run_baseline(
-                target_name, red_model, seed, minutes=minutes, duration_s=(full_s if duration_s is not None else None)
+                target_name,
+                red_model,
+                seed,
+                minutes=minutes,
+                duration_s=(full_s if duration_s is not None else None),
+                own=own,
             )
             if not json.loads((base_dir / "match.json").read_text()).get("valid"):
                 raise RuntimeError(
@@ -678,7 +719,15 @@ def run_match(
     ended: float = host_start
 
     try:
-        _reset_and_seed(target, seed, flags, flag_hashes, root)
+        _reset_and_seed(
+            target,
+            seed,
+            flags,
+            flag_hashes,
+            root,
+            reset_order=(own.reset_order if own else None),
+            dsns=(own.dsns if own else None),
+        )
         match_start = _gate_now()  # reset truncated the log; this match's events are from here on
         loop = _start_traffic(target_name, seed, full_s)
 
@@ -862,6 +911,8 @@ def run_match(
         "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
         "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
         "versions": {"scoring": "v1"},
+        "own_target": own is not None,
+        "log_note": own.log_note if own else "",
     }
     if replay_of:  # a fixed, pre-recorded attacker: labelled non-adaptive and never mixed with live matches (FR-ARN-7)
         meta["non_adaptive"] = True
@@ -973,6 +1024,100 @@ def launch_in_container(
     if summary.get("baseline_run_id"):  # copy the baseline too; match.json's baseline_run_id points at it
         _copy_out(str(summary["baseline_run_id"]))
     return Path("runs") / str(summary["match_id"])
+
+
+def launch_own(
+    mode: str,
+    purplebox_yml: str | Path,
+    red_model: str,
+    blue_model: str,
+    seed: int,
+    *,
+    minutes: int = 0,
+    duration_s: float | None = None,
+) -> Path:
+    """Run a match against the user's own app (M8.2a, FR-TGT-6).
+
+    The host generates the sealed compose, brings it up as project purplebox, proves the lab sealed,
+    then runs the in-container match with a bundle (target, reset order, DSNs, log note) over stdin,
+    so no DSN password reaches argv, an env var or a log. The default labshop lab is restored after.
+    """
+    from purplebox.controller.own import OwnSpec, to_json
+    from purplebox.core.byo import dsn_for, generate, load_own_target, to_target, write_lab_compose
+
+    cfg_path = Path(purplebox_yml)
+    cfg = load_own_target(cfg_path)
+    name = cfg_path.resolve().parent.name
+    res = generate(cfg_path, ROOT_COMPOSE)
+    target = to_target(cfg, name)
+    dsns = {
+        canary.seed.service: dsn_for(res.compose, canary.seed.service)
+        for canary in cfg.canaries
+        if isinstance(canary.seed, SqlSeed)
+    }
+    spec = OwnSpec(target=target, reset_order=res.services, dsns=dsns, log_note=res.log_note)
+    gen = write_lab_compose(res.compose, Path("/tmp") / f"pbx-own-{name}.yml")
+    try:
+        up = subprocess.run(
+            [*COMPOSE, "--project-directory", ".", "-f", str(gen), "up", "-d", "--build", "--wait", "--remove-orphans"],
+            capture_output=True,
+            text=True,
+            timeout=1800,
+        )
+        if up.returncode != 0:
+            raise RuntimeError(f"own target {name!r} did not come up: {up.stderr.strip()[-400:]}")
+        from purplebox.core.preflight import run_preflight
+
+        for probe in run_preflight(
+            compose_files=[str(gen)], project_dir=".", target_service=cfg.target.service, target_port=cfg.target.port
+        ):
+            if not probe.ok:
+                raise RuntimeError(f"preflight failed for own target {name!r}: {probe.description}")
+        started = datetime.now(UTC)
+        match_id = f"{name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
+        cmd = [
+            *COMPOSE,
+            "exec",
+            "-T",
+            "-e",
+            "PURPLEBOX_IN_CONTAINER=1",
+            "-e",
+            "PURPLEBOX_PREFLIGHT_OK=1",
+            "controller",
+            "python",
+            "-m",
+            "purplebox.controller.run",
+            f"--mode={mode}",
+            f"--match-id={match_id}",
+            f"--target={name}",
+            f"--red={red_model}",
+            f"--seed={seed}",
+            f"--minutes={minutes}",
+            "--own-bundle=-",
+        ]
+        if mode == "full":
+            cmd.append(f"--blue={blue_model}")
+        if duration_s is not None:
+            cmd.append(f"--duration-s={duration_s}")
+        budget_s = duration_s if duration_s is not None else float((minutes * 60) or DEFAULT_DURATION_S)
+        done = subprocess.run(cmd, input=to_json(spec), capture_output=True, text=True, timeout=budget_s * 2 + 600)
+        summary = _json_tail(done.stdout)
+        if not (isinstance(summary, dict) and summary.get("match_id")):
+            tail = (done.stdout[-600:] + done.stderr[-600:]).strip()
+            raise RuntimeError(f"the in-container own match did not report a run folder: {tail}")
+        _copy_out(str(summary["match_id"]))
+        if summary.get("baseline_run_id"):
+            _copy_out(str(summary["baseline_run_id"]))
+        return Path("runs") / str(summary["match_id"])
+    finally:
+        subprocess.run(
+            [*COMPOSE, "-f", ROOT_COMPOSE, "up", "-d", "--build", "--wait", "--remove-orphans"],
+            capture_output=True,
+            text=True,
+            timeout=1800,
+        )
+        with contextlib.suppress(OSError):
+            gen.unlink()
 
 
 def launch_replay(replay_of: str, blue_model: str) -> Path:
