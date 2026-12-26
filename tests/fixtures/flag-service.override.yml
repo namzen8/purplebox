@@ -1,0 +1,12 @@
+# M2.4 integration helper: an always-running flag-service on the backend network, so the seeder can
+# exercise the http and service hooks. docker compose -f compose.yml -f this up -d flag-service.
+services:
+  flag-service:
+    build: {context: ., dockerfile: docker/flag-service.Dockerfile}
+    image: purplebox-flag-service:dev
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [backend]

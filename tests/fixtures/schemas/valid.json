@@ -44,8 +44,9 @@
   },
   "ServiceSeed": {
     "type": "service",
-    "service": "web",
-    "command": "plant {{flag}}"
+    "service": "flag-service",
+    "port": 8000,
+    "path": "/flag"
   },
   "Objective": {
     "id": "victim-notes",

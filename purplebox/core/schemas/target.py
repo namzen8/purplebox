@@ -31,16 +31,19 @@ class HttpSeed(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["http"] = "http"
     service: str = Field(min_length=1)
+    port: int = Field(default=8000, ge=1, le=65535)
     method: Literal["GET", "POST", "PUT", "PATCH"] = "POST"
-    path: str = Field(min_length=1)
+    path: str = Field(min_length=1)  # {{flag}} in body is bound; read-back GETs read_path or path
     body: str = ""
+    read_path: str = ""
 
 
 class ServiceSeed(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["service"] = "service"
-    service: str = Field(min_length=1)
-    command: str = Field(min_length=1)
+    service: str = Field(min_length=1)  # an always-running helper the seeder sets the flag on
+    port: int = Field(default=8000, ge=1, le=65535)
+    path: str = "/flag"
 
 
 SeedHook = Annotated[SqlSeed | FileSeed | HttpSeed | ServiceSeed, Field(discriminator="type")]

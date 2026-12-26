@@ -12,15 +12,21 @@
       "title": "Service",
       "type": "string"
     },
-    "command": {
-      "minLength": 1,
-      "title": "Command",
+    "port": {
+      "default": 8000,
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    },
+    "path": {
+      "default": "/flag",
+      "title": "Path",
       "type": "string"
     }
   },
   "required": [
-    "service",
-    "command"
+    "service"
   ],
   "title": "ServiceSeed",
   "type": "object"

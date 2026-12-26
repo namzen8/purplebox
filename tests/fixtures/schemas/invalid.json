@@ -23,8 +23,7 @@
     "service": "web"
   },
   "ServiceSeed": {
-    "type": "service",
-    "service": "web"
+    "type": "service"
   },
   "Objective": {
     "id": "o1",

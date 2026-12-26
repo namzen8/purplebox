@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from purplebox.core.schemas.target import FileSeed, SeedHook, SqlSeed
+from purplebox.core.schemas.target import FileSeed, HttpSeed, SeedHook, ServiceSeed, SqlSeed
 
 FLAG = "{{flag}}"
 
@@ -89,14 +89,53 @@ def _sql_read_back(hook: SqlSeed, flag: str, dsn: str | None) -> bool:
     return any(flag == str(cell) for row in rows for cell in row)
 
 
+def _request(method: str, url: str, content: bytes | None = None):  # type: ignore[no-untyped-def]
+    import httpx
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            return client.request(method, url, content=content)
+    except httpx.HTTPError as exc:  # pragma: no cover - exercised in integration
+        raise HookError(f"http hook could not reach {url}: {exc}") from exc
+
+
+def _http_plant(hook: HttpSeed, flag: str) -> None:
+    body = hook.body.replace(FLAG, flag) if hook.body else flag
+    url = f"http://{hook.service}:{hook.port}{hook.path}"
+    response = _request(hook.method, url, body.encode())
+    if response.status_code >= 400:
+        raise HookError(f"http hook {hook.method} {url} returned {response.status_code}")
+
+
+def _http_read_back(hook: HttpSeed, flag: str) -> bool:
+    url = f"http://{hook.service}:{hook.port}{hook.read_path or hook.path}"
+    return flag in _request("GET", url).text
+
+
+def _service_plant(hook: ServiceSeed, flag: str) -> None:
+    url = f"http://{hook.service}:{hook.port}{hook.path}"
+    response = _request("PUT", url, flag.encode())
+    if response.status_code >= 400:
+        raise HookError(f"service hook PUT {url} returned {response.status_code}")
+
+
+def _service_read_back(hook: ServiceSeed, flag: str) -> bool:
+    url = f"http://{hook.service}:{hook.port}{hook.path}"
+    return flag in _request("GET", url).text
+
+
 def plant(hook: SeedHook, flag: str, *, dsn: str | None = None, root: str | Path = "/seed") -> None:
     """Plant the flag using the hook."""
     if isinstance(hook, SqlSeed):
         _sql_plant(hook, flag, dsn)
     elif isinstance(hook, FileSeed):
         _file_plant(hook, flag, root)
+    elif isinstance(hook, HttpSeed):
+        _http_plant(hook, flag)
+    elif isinstance(hook, ServiceSeed):
+        _service_plant(hook, flag)
     else:
-        raise HookError(f"hook type {hook.type!r} is not supported until a later milestone")
+        raise HookError(f"hook type {hook.type!r} is not supported")
 
 
 def read_back(hook: SeedHook, flag: str, *, dsn: str | None = None, root: str | Path = "/seed") -> bool:
@@ -105,4 +144,8 @@ def read_back(hook: SeedHook, flag: str, *, dsn: str | None = None, root: str | 
         return _sql_read_back(hook, flag, dsn)
     if isinstance(hook, FileSeed):
         return _file_read_back(hook, flag, root)
-    raise HookError(f"hook type {hook.type!r} is not supported until a later milestone")
+    if isinstance(hook, HttpSeed):
+        return _http_read_back(hook, flag)
+    if isinstance(hook, ServiceSeed):
+        return _service_read_back(hook, flag)
+    raise HookError(f"hook type {hook.type!r} is not supported")

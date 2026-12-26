@@ -12,6 +12,13 @@
       "title": "Service",
       "type": "string"
     },
+    "port": {
+      "default": 8000,
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    },
     "method": {
       "default": "POST",
       "enum": [
@@ -31,6 +38,11 @@
     "body": {
       "default": "",
       "title": "Body",
+      "type": "string"
+    },
+    "read_path": {
+      "default": "",
+      "title": "Read Path",
       "type": "string"
     }
   },
