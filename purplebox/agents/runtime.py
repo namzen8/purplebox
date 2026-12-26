@@ -12,8 +12,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from purplebox.agents.budget import PROVIDER_BLOCKED, BudgetTracker, check_stop
 from purplebox.agents.tools import ToolRegistry
-from purplebox.models.client import ModelReply
+from purplebox.models.client import ModelReply, is_policy_block, looks_like_refusal
 
 
 class Model(Protocol):
@@ -56,22 +57,51 @@ def _input_dict(arguments: str) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {"_value": parsed}
 
 
-def run_agent(model: Model, system: str, goal: str, registry: ToolRegistry, *, max_turns: int = 40) -> AgentRun:
+def run_agent(
+    model: Model,
+    system: str,
+    goal: str,
+    registry: ToolRegistry,
+    *,
+    max_turns: int = 40,
+    budget: BudgetTracker | None = None,
+) -> AgentRun:
+    """The loop ends when the model stops calling tools ("done"), the turn cap is hit ("max_turns"),
+    or, when a budget is given, a budget/refusal/provider-block stop fires (FR-AGT-3). A provider
+    safety block raised by the model is reported as provider_blocked, never re-raised, so one blocked
+    call does not crash a match."""
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system},
         {"role": "user", "content": goal},
     ]
     steps: list[AgentStep] = []
     final_text = ""
+    stop_reason = "max_turns"
     for turn in range(max_turns):
-        reply = model.call(messages, tools=registry.schema())
+        if budget is not None:
+            reason = check_stop(budget)
+            if reason is not None:  # a spent budget or a run of refusals ends the agent before this turn
+                stop_reason = reason
+                break
+            budget.record_turn()
+        try:
+            reply = model.call(messages, tools=registry.schema())
+        except Exception as error:  # noqa: BLE001 - a provider safety block ends red's play, not the match
+            if budget is not None and is_policy_block(error):
+                return AgentRun(steps, PROVIDER_BLOCKED, final_text)
+            raise
+        if budget is not None:
+            budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
+            budget.note_refusal() if looks_like_refusal(reply.text) else budget.note_acceptance()
         final_text = reply.text
         messages.append(_assistant_message(reply))
         if not reply.tool_calls:
             return AgentRun(steps, "done", final_text)
         for call in reply.tool_calls:
+            if budget is not None:
+                budget.record_tool_call()
             ts = time.time()
             ok, result = registry.invoke(call.name, call.arguments)
             messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)})
             steps.append(AgentStep(turn, reply.text, call.name, _input_dict(call.arguments), result, ok, ts))
-    return AgentRun(steps, "max_turns", final_text)
+    return AgentRun(steps, stop_reason, final_text)

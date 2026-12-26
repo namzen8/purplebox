@@ -1114,14 +1114,17 @@ _M6.5a done 2026-12-26 (unit-tested; the Docker end-to-end runs with M6.5c): the
 - **Depends on:** M4.8, M5.5.
 - **Files:** `purplebox/agents/runtime.py`, `purplebox/agents/blue.py`, `purplebox/controller/match.py`, `purplebox/models/`.
 - **Checklist**
-  - [ ] `ModelReply` carries token usage and cost; `run_agent` and `BlueSession` feed one shared `BudgetTracker` (turns, tokens, USD, minutes) that stops the loop, and the USD cap is honoured before any paid call.
-  - [ ] Every model call's prompt and response go to `audit.jsonl`; wrap `model.call` for both sides if the client does not already.
-  - [ ] `_write_steps` writes both sides through `Step` (ISO `ts`, tokens, ms), not a hardcoded `side: "red"`.
+  - [x] `ModelReply` carries token usage and cost; `run_agent` and `BlueSession` each feed a per-side `BudgetTracker` (turns, tool calls, tokens, USD, minutes) that stops the loop, and the USD cap stops it before the next paid call.
+  - [x] Every model call's prompt and response already go to `audit.jsonl` through `ModelClient` (tested); the real-provider client is wired with audit + role when M4.10 lands its key-backed `build_model`.
+  - [x] Steps are written through the `Step` schema via `StepLog` (a `side` argument and the captured ISO `ts`), replacing the ad-hoc `side: "red"` writer; the loop writes both sides in M6.5c.
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents/test_budgets.py tests/unit/agents/test_audit.py -q
   ```
   Expected (no Docker): a fake reply carrying usage makes the loop stop at the USD cap, and `audit.jsonl` holds the prompt and response.
+
+_M6.5b done 2026-12-26 (unit-tested; no Docker): both agent loops now enforce the FR-AGT-3 budgets. `ModelReply` carries the provider's token counts and cost; `ModelClient.call` attaches them to the reply (it already audited every call's prompt and response, rule 7 — confirmed by a test). `run_agent` and `BlueSession` take an optional per-side `BudgetTracker`: each turn they check `check_stop` first (so the USD, token, turn, tool-call and minute caps stop the loop before the next paid call), record the turn, usage, tool calls and refusal streak, and a provider safety block ends the agent as `provider_blocked` rather than crashing. `run_baseline` builds red's tracker from `Budgets()` (3 USD/side default). The ad-hoc `_write_steps` is replaced by the M3.5 `StepLog` (now taking the captured `ts`), so steps are written through the `Step` schema with the right side; the blue side is written by the loop in M6.5c. Tests: `tests/unit/agents/test_budgets.py` (red and blue stop at the USD cap, provider block → provider_blocked) and `tests/unit/agents/test_audit.py` (prompt/response/tokens/cost audited). 299 fast unit tests pass, the baseline integration test still passes (31.7s), ruff + `mypy purplebox` clean. Carry to M6.5c: wiring blue's tracker and writing blue's steps in the live loop; real-model audit rides in with M4.10._
+
 
 ### M6.5c Match loop
 - **Goal:** `run_match` orchestrates a full two-sided match end to end and the judge scores it against the baseline.

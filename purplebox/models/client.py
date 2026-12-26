@@ -8,7 +8,7 @@ completion call is injected so tests run without a live provider.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 from purplebox.core.schemas.config import ModelConfig
@@ -91,6 +91,8 @@ class ToolCall:
 class ModelReply:
     text: str
     tool_calls: list[ToolCall]
+    tokens: dict[str, int] = field(default_factory=dict)  # prompt/completion/total, when the provider reports them
+    cost_usd: float | None = None  # the provider's own cost for this call, when it reports one
 
 
 def _tool_call(raw: Any) -> ToolCall:
@@ -152,7 +154,9 @@ class ModelClient:
         started = time.monotonic()
         response = self.completion(**kwargs)
         latency_ms = round((time.monotonic() - started) * 1000, 1)
-        reply = normalize(response)
+        base = normalize(response)
+        tokens, cost = _usage(response), _cost(response)
+        reply = ModelReply(base.text, base.tool_calls, tokens, cost)
         if self.audit is not None:
             self.audit.write(
                 self.role or "model",
@@ -162,8 +166,8 @@ class ModelClient:
                     "model": self.config.model,
                     "prompt": messages,
                     "response": {"text": reply.text, "tool_calls": [tc.name for tc in reply.tool_calls]},
-                    "tokens": _usage(response),
-                    "cost_usd": _cost(response),
+                    "tokens": tokens,
+                    "cost_usd": cost,
                     "latency_ms": latency_ms,
                 },
             )

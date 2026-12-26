@@ -40,9 +40,10 @@ class StepLog:
         result: dict[str, Any],
         tokens: int = 0,
         ms: int = 0,
+        ts: datetime | None = None,
     ) -> Step:
         step = Step(
-            ts=datetime.now(UTC),
+            ts=ts or datetime.now(UTC),
             match_id=self.match_id,
             side=self.side,
             turn=turn,

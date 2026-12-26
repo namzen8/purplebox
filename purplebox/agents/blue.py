@@ -10,6 +10,7 @@ decides everything (FR-BLUE-4). The driver wakes blue when new log events exist,
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -25,6 +26,7 @@ from purplebox.agents.blue_tools import (
     raise_alert_tool,
     write_rule_tool,
 )
+from purplebox.agents.budget import BudgetTracker, check_stop
 from purplebox.agents.notes import Notebook
 from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict
 from purplebox.agents.tools import ToolRegistry
@@ -33,6 +35,7 @@ from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.target import Target
 from purplebox.knowledge.index import DEFAULT_ROOT
 from purplebox.knowledge.tool import knowledge_search_tool
+from purplebox.models.client import looks_like_refusal
 
 PROMPT_PATH = Path(__file__).parent.parent / "models" / "prompts" / "blue.md"
 MIN_WAKE_S = 5.0
@@ -95,7 +98,9 @@ class BlueSession:
     system: str
     max_turns: int = 400  # FR-BLUE-3: a high cap; tokens, cost and time normally end blue's play
     per_wake_turns: int = 12
+    budget: BudgetTracker | None = None  # the match loop's FR-AGT-3 budgets; stops blue when spent
     turns: int = 0
+    stop_reason: str = ""  # set when a budget/refusal/turn cap ends blue's play, so the driver stops
     messages: list[dict[str, Any]] = field(default_factory=list)
     steps: list[AgentStep] = field(default_factory=list)  # every tool call, for the audit log (safety rule 7)
 
@@ -108,19 +113,34 @@ class BlueSession:
         used = 0
         for _ in range(self.per_wake_turns):
             if self.turns >= self.max_turns:
+                self.stop_reason = self.stop_reason or "max_turns"
                 break
+            if self.budget is not None:
+                reason = check_stop(self.budget)
+                if reason is not None:  # a spent budget or a run of refusals ends blue's play
+                    self.stop_reason = reason
+                    break
+                self.budget.record_turn()
             reply = self.model.call(self.messages, tools=self.registry.schema())
             self.turns += 1
             used += 1
+            if self.budget is not None:
+                self.budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
+                self.budget.note_refusal() if looks_like_refusal(reply.text) else self.budget.note_acceptance()
             self.messages.append(_assistant_message(reply))
             if not reply.tool_calls:
                 break
             for call in reply.tool_calls:
+                if self.budget is not None:
+                    self.budget.record_tool_call()
+                ts = time.time()
                 ok, result = self.registry.invoke(call.name, call.arguments)
                 self.messages.append(
                     {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)}
                 )
-                self.steps.append(AgentStep(self.turns, reply.text, call.name, _input_dict(call.arguments), result, ok))
+                self.steps.append(
+                    AgentStep(self.turns, reply.text, call.name, _input_dict(call.arguments), result, ok, ts)
+                )
         return used
 
 
@@ -142,8 +162,8 @@ def drive_blue(
     watermark = source.size()
     wakes = 0
     while clock() < deadline:
-        if session.turns >= session.max_turns:
-            break  # the turn budget is spent; the match loop (M6.5) owns the other FR-AGT-3 budgets
+        if session.stop_reason or session.turns >= session.max_turns:
+            break  # blue stopped on a budget, a run of refusals or the turn cap (FR-AGT-3)
         current = source.size()  # read once, so events logged during the wake are seen on the next tick
         pending = current - watermark
         if should_wake(clock(), last_wake, pending, min_interval_s=min_interval_s, max_interval_s=max_interval_s):

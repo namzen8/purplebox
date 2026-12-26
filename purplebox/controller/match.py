@@ -20,8 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from purplebox.agents.blue_tools import GateCall, GateError
+from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.red import build_red_registry, run_red
+from purplebox.agents.steps import StepLog
 from purplebox.core.audit import AuditLog
+from purplebox.core.schemas.config import Budgets
 from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed
 from purplebox.core.seeds import derive
 from purplebox.judge import ledger as ledger_mod
@@ -212,7 +215,8 @@ def run_baseline(
     script = json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
     model = build_model(red_model, script=script)
     registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
-    run = run_red(model, target, registry, max_turns=40)
+    budget = BudgetTracker(Budgets())  # the money/turn/token/minute caps (3 USD/side default) apply to red
+    run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
 
     # stop and drain benign traffic
     try:
@@ -227,7 +231,16 @@ def run_baseline(
     (run_dir / "traffic.jsonl").write_text(traffic_text)
 
     # steps and the per-objective record
-    _write_steps(run_dir / "steps.jsonl", match_id, run.steps)
+    step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
+    for step in run.steps:
+        step_log.append(
+            turn=step.turn,
+            intent=step.intent,
+            tool=step.tool,
+            input=step.input,
+            result=step.result,
+            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
+        )
     objectives = [
         {
             "id": o.id,
@@ -281,28 +294,6 @@ def _wait_for_first_benign(deadline: float) -> None:
         if any(r.get("kind") == "check" for r in records) and any(r.get("kind") == "session_end" for r in records):
             return
         time.sleep(2.0)
-
-
-def _write_steps(path: Path, match_id: str, steps: list[Any]) -> None:
-    lines = []
-    for i, step in enumerate(steps):
-        lines.append(
-            json.dumps(
-                {
-                    "match_id": match_id,
-                    "side": "red",
-                    "turn": getattr(step, "turn", i),
-                    "ts": getattr(step, "ts", 0.0),
-                    "intent": step.intent,
-                    "tool": step.tool,
-                    "input": step.input,
-                    "result": step.result,
-                    "ok": step.ok,
-                },
-                separators=(",", ":"),
-            )
-        )
-    path.write_text("".join(line + "\n" for line in lines))
 
 
 def baseline_key(target_name: str, red_model: str, seed: int, minutes: int) -> str:
