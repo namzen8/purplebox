@@ -48,6 +48,9 @@ def test_apply_save_pulls_fields_into_variables() -> None:
     assert variables == {"token": "abc", "order_id": 7}
 
 
+_ORDER_NOTE: dict[str, str] = {}
+
+
 def _labshop_handler(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path == "/api/register":
@@ -55,11 +58,11 @@ def _labshop_handler(request: httpx.Request) -> httpx.Response:
     if path == "/api/login":
         return httpx.Response(200, json={"token": "TOK"})
     if path == "/api/orders" and request.method == "POST":
-        body = json.loads(request.content)
-        return httpx.Response(201, json={"id": 11, "note": body["note"]})
+        _ORDER_NOTE["note"] = json.loads(request.content)["note"]  # echo it back on read-back
+        return httpx.Response(201, json={"id": 11, "note": _ORDER_NOTE["note"]})
     if path == "/api/orders/11":
         assert request.headers.get("authorization") == "Bearer TOK"
-        return httpx.Response(200, json={"id": 11, "note": "check-nonce42"})
+        return httpx.Response(200, json={"id": 11, "note": _ORDER_NOTE.get("note", "")})
     return httpx.Response(404)
 
 
@@ -69,7 +72,6 @@ CHECK = CheckWorkflow.model_validate(yaml.safe_load(Path("targets/labshop/check.
 @pytest.mark.asyncio
 async def test_run_check_passes_a_full_workflow() -> None:
     async with httpx.AsyncClient(transport=httpx.MockTransport(_labshop_handler)) as client:
-        # the mock order returns a fixed note, so align the nonce the body is built from
         result = await run_check(client, "http://gate:8080", CHECK, "nonce42")
     assert result.passed, result.detail
 

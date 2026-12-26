@@ -55,7 +55,9 @@ class PeerResolver:
             role = self._table.get(peer)
             if role is None:
                 self._resolve()  # a restart may have changed the address since we last looked
-                role = self._table.get(peer, "other")
+                role = self._table.get(peer)
+            if role is None:
+                return "other"  # not cached: a later resolve (or the header fallback) can still classify it
             self._peers[peer] = role
             return role
 
@@ -109,8 +111,17 @@ class ClientPool:
             return self._benign[client_id]
 
     def classify(self, peer: str, client_header: str) -> tuple[str, str]:
-        """(sender, src_ip): the true sending container and the lab address to log for this request."""
+        """(sender, src_ip): the true sending container and the lab address to log for this request.
+
+        The sender comes from the network peer. If the peer does not resolve (a DNS quirk, a restart),
+        the internal header is a safe fallback: red cannot forge it, because the runner strips any copy
+        in red's tool input and sets its own, so a request can never claim to be a benign user falsely."""
         role = self._resolver.role(peer)
+        if role == "other":
+            if client_header == "runner":
+                role = "runner"
+            elif client_header.startswith("traffic/"):
+                role = "traffic"
         if role == "runner":
             return "runner", self.red_address
         if role == "traffic":

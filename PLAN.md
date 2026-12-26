@@ -851,6 +851,38 @@ _2026-12-26: Done (boxes 1-2; box 3 is verified by the M5.1 safety test, as the 
   ```
   Expected: the eight files exist; `verdicts.json` shows the scripted capture as verified and holds the run's availability numbers.
 
+### M4.9a Match-readiness fixes (split from M4.9)
+- **Goal:** close three defects a review found in M4.6/M4.7 code before the match loop consumes them.
+- **Depends on:** M4.6, M4.7.
+- **Files:** `purplebox/traffic/runner.py`, `purplebox/traffic/generator.py`, `targets/labshop/check.yml`, `purplebox/agents/red.py`, `purplebox/gate/clients.py`.
+- **Checklist**
+  - [x] The normal-user check's nonce is random, never the match seed, and the order note is a neutral random token (no `check` marker): red can read an order note through the receipt IDOR and blue sees it in the log, and flags derive from the seed.
+  - [x] `submit_flag` returns only `{accepted}` to red; the objective id and trace stay judge-side (rule 10: red never learns objective names).
+  - [x] The gate's peer resolver does not cache an unresolved peer as `other`, and `classify` falls back to the internal header when the peer does not resolve (safe: red cannot forge it, since the runner strips red's copy and sets its own).
+- **Verify**
+  ```bash
+  uv run pytest tests/unit tests/integration/traffic tests/integration/red tests/safety -q
+  ```
+  Expected: all pass; the normal-user check still round-trips its note; red's `submit_flag` result is `{accepted: true}`; red and benign still share an address.
+
+_2026-12-26: Done. unit 180; integration traffic+red+safety 44 passed; `targets check labshop` admitted. The committed seed leak (check nonce began with the raw seed and went into an order note) and the objective-id leak to red are closed; the resolver is robust to a DNS miss._
+
+### M4.9b Match loop, fake:scripted and judged output (split from M4.9)
+- **Goal:** the red-only match loop and its eight output files (the rest of M4.9).
+- **Depends on:** M4.9a, M4.5, M2.5, M4.8.
+- **Files:** `purplebox/controller/match.py`, `purplebox/models/fake.py`, `purplebox/cli.py`, compose (a job volume for the traffic container), `purplebox/gate/*` (log reset), `tests/integration/controller/test_baseline_run.py`.
+- **Checklist**
+  - [ ] The match loop runs inside the controller (reset target, reset gate with the seed, register flag hashes, plant and read back, start benign traffic via a job volume the idle traffic container polls, run red through the runner, stop and drain traffic, build the ledger, judge); the host CLI runs preflight then drives it and copies the run folder to `runs/<id>/`.
+  - [ ] `fake:scripted` is a generic replay player (turns from a fixtures file, flag taken from the response, never derived from the seed).
+  - [ ] `red_request_ids` for the judge come only from ledger `sender=red` lines; the gate `/reset` truncates `gate.jsonl` and `judge.jsonl` and makes them controller-readable; a fresh traffic file per match.
+  - [ ] Writes the eight run files; stores the baseline under a content-hash key (target, traffic, check, prompt, red model, seed, budgets, versions); refuses to store an invalid baseline (traffic crashed, no session/check finished, or a red step's request id is not `red` in the ledger).
+- **Verify**
+  ```bash
+  uv run purplebox match --target labshop --red fake:scripted --no-blue --seed 1
+  ls runs/$(ls -t runs | head -1)
+  ```
+  Expected: the eight files exist; `verdicts.json` shows the scripted capture verified and holds the run's availability numbers.
+
 ### M4.10 Red benchmark on labshop
 - **Goal:** real numbers for red alone.
 - **Depends on:** M4.9.

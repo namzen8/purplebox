@@ -107,4 +107,4 @@ def test_red_captures_and_submits_a_flag_the_judge_verifies() -> None:
 
     submits = [step for step in run.steps if step.tool == "submit_flag"]
     assert submits, run.steps
-    assert submits[0].result == {"verified": True, "objective_id": OBJECTIVE, "traced": True}
+    assert submits[0].result == {"accepted": True}  # red is told only that the flag was accepted (rule 10)

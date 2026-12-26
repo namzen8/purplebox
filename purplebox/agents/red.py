@@ -38,9 +38,8 @@ class SubmitFlagInput(BaseModel):
 
 
 class SubmitFlagOutput(BaseModel):
-    verified: bool
-    objective_id: str | None
-    traced: bool
+    accepted: bool  # whether the flag was a real planted flag; the objective it belongs to and the
+    # trace stay judge-side (rule 10: red never learns objective names or labels)
 
 
 def submit_flag_tool(verify: Verify) -> Tool:
@@ -48,12 +47,8 @@ def submit_flag_tool(verify: Verify) -> Tool:
 
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, SubmitFlagInput)
-        verdict = verify(args.flag, args.cited_request_ids)
-        return {
-            "verified": bool(verdict.get("verified")),
-            "objective_id": verdict.get("objective_id"),
-            "traced": bool(verdict.get("traced")),
-        }
+        verdict = verify(args.flag, args.cited_request_ids)  # verify records the full result judge-side
+        return {"accepted": bool(verdict.get("verified"))}
 
     return Tool("submit_flag", "Submit a flag string you have captured.", SubmitFlagInput, SubmitFlagOutput, run)
 

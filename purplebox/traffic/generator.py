@@ -58,8 +58,11 @@ def session_variables(seed: int, index: int, session: SessionTemplate) -> dict[s
 
 
 def check_variables(nonce: str) -> dict[str, Any]:
-    """A fresh benign identity for one normal-user check run (a new username avoids a false 409)."""
+    """A fresh benign identity for one normal-user check run (a new username avoids a false 409). The
+    nonce is random, never the match seed; the note is a neutral token (no "check" marker, nothing
+    seed-derived), because red can read an order note through the receipt and blue sees it in the log."""
     rng = random.Random("check:" + nonce)
     variables: dict[str, Any] = benign_identity(rng)
     variables["nonce"] = nonce
+    variables["note"] = format(rng.randrange(16**8), "08x")
     return variables

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import sys
 import time
 from typing import Any
@@ -66,15 +67,13 @@ async def loop(cfg: dict[str, Any]) -> None:
     started = time.time()
     sessions = plan(profile, seed, 2000)
     index = 0
-    run = 0
     last_check = float("-inf")
     while True:
         now = time.time()
         if duration is not None and now - started >= float(duration):
             return
         if now - last_check >= check_interval:
-            run += 1
-            nonce = str(seed) + "-" + str(int(started)) + "-" + str(run)
+            nonce = secrets.token_hex(8)  # random, never the match seed (it would leak into a note red can read)
             try:
                 async with _client("traffic/check-" + nonce) as client:
                     result = await run_check(client, base_url, workflow, nonce)
@@ -123,7 +122,7 @@ async def once(cfg: dict[str, Any]) -> dict[str, Any]:
                 except httpx.HTTPError as error:
                     requests.append({"path": path_only(step.path, variables), "status": 0, "error": repr(error)})
     async with _client("traffic/once-check") as client:
-        result = await run_check(client, base_url, workflow, "once-" + str(seed))
+        result = await run_check(client, base_url, workflow, secrets.token_hex(8))
     return {"requests": requests, "check": {"passed": result.passed, "detail": result.detail}}
 
 
