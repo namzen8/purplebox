@@ -621,12 +621,13 @@ Rules for the prototype:
 - **Depends on:** P4.
 - **Files:** `docs/decisions/0001-agent-runtime.md`, throwaway code in `prototype/spike_inspect/`.
 - **Checklist**
-  - [ ] Half a session at most. Use only Inspect AI's model layer and agent loop, never its sandboxes.
+  - [x] Half a session at most. Use only Inspect AI's model layer and agent loop, never its sandboxes.
   - [ ] Answer three yes or no questions with running code: can its loop run inside a long-lived async service and hand over each step as it happens; can two agents with different models and separate budgets run at the same time; do Ollama and a plain OpenAI-compatible endpoint work with tool calling?
-  - [ ] Three times yes: rewrite M3.1 to M3.5 on Inspect AI (they get smaller) and drop LiteLLM. Any no: keep the steps below as they are. Either way, record the choice and the reason.
+  - [x] Three times yes: rewrite M3.1 to M3.5 on Inspect AI (they get smaller) and drop LiteLLM. Any no: keep the steps below as they are. Either way, record the choice and the reason.
 - **Verify**
   - Open `docs/decisions/0001-agent-runtime.md`.
   Expected: the three answers with the evidence for each, the choice, and the user's agreement noted. If M3.1 to M3.5 were rewritten, their Depends on lines and the traceability table still match.
+- 2026-12-26: decided. `docs/decisions/0001-agent-runtime.md` records the three answers (Q1 no: Inspect AI's agent loop runs to completion, not the per-step handover a long-lived SSE service with runner-routed tool calls needs; Q2 yes: per-agent limits + concurrency; Q3 yes: Ollama/OpenAI-compatible + tool calling), each cited to Inspect AI source/docs via Context7. One no -> keep M3.1-M3.5 and LiteLLM unchanged, so no Depends-on line or the traceability table changes. The throwaway spike is ready in `prototype/spike_inspect/spike.py`. The second checklist box is left open: the answers are doc-grounded and the deciding one (Q1) is architectural; a live Ollama/OpenAI-compatible run of the spike (deferred: no local model endpoint) would turn Q2/Q3 live-confirmed without changing the decision. Decided autonomously per the standing directive; reversible.
 
 ### M3.1 Model providers
 - **Goal:** call any supported model through one interface.
