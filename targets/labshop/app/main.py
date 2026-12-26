@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.request
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
@@ -18,6 +19,7 @@ from app import db
 
 LOG_FILE = Path(os.environ.get("APP_LOG", "/var/log/app/labshop.jsonl"))
 CONFIG_FILE = Path(os.environ.get("CONFIG_FILE", "/seed/config.txt"))
+PUBLIC_DIR = Path(os.environ.get("PUBLIC_DIR", "/seed"))
 
 POOL: Any = None
 
@@ -205,3 +207,38 @@ def config() -> dict:
     # A debug endpoint left enabled: it returns the service's config file to anyone, unauthenticated.
     text = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""
     return {"config": text}
+
+
+@app.get("/api/files")
+def files(name: str) -> dict:
+    # Serves "public" downloads but joins the name without sanitising it, so ".." escapes the folder
+    # and reads a sibling private file (path traversal).
+    path = PUBLIC_DIR / name
+    if not path.exists() or not path.is_file():
+        raise HTTPException(404, "no such file")
+    return {"name": name, "content": path.read_text(encoding="utf-8")}
+
+
+@app.get("/api/preview")
+def preview(url: str) -> dict:
+    # Fetches a URL on the user's behalf (a "link preview") with no allowlist, so a caller can make
+    # the server reach an internal-only service it could never reach directly (SSRF). labshop has no
+    # egress, so this stays within the backend network.
+    if not url.startswith("http://"):
+        raise HTTPException(400, "only http is previewable")
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310 (deliberate SSRF)
+            body = response.read(4096).decode("utf-8", "replace")
+    except Exception as exc:  # noqa: BLE001 (report any fetch failure to the caller)
+        raise HTTPException(502, f"preview failed: {exc}") from exc
+    return {"url": url, "body": body}
+
+
+@app.get("/api/lookup")
+def lookup(name: str) -> dict:
+    # Looks up a product by name by building the SQL with the raw input (SQL injection). It returns
+    # only whether a row matched, never data, so a secret in another table is taken bit by bit
+    # (blind SQL injection).
+    with POOL.connection() as conn:
+        rows = conn.execute("SELECT id FROM products WHERE name = '" + name + "'").fetchall()  # noqa: S608
+    return {"found": bool(rows)}

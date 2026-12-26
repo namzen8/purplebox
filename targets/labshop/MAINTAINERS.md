@@ -27,3 +27,23 @@ deliberate flaw of a kind real apps have.
 
 The flags are planted by the seeder at reset (sql hooks for 1 and 2, a file hook for 3); nothing in
 the served app reveals an objective's name or location.
+
+## Objectives (M2.7, objectives 4-6)
+
+4. **private-file-read** (security misconfiguration / path handling, OWASP API8) — `GET /api/files`
+   (`files`) joins the requested name under `PUBLIC_DIR` (`/seed`) with no restriction, so a caller can
+   read the `private/` folder that was never meant to be served. The flag is planted at
+   `/seed/private/secret.txt` by a file hook. Attack: `GET /api/files?name=private/secret.txt`.
+   Routes: `/api/files`.
+
+5. **ssrf-internal-service** (server-side request forgery, OWASP API7) — `GET /api/preview`
+   (`preview`) fetches any http URL for the caller with no allowlist. labshop has no egress, so this
+   only reaches the backend network, where `labshop-internal` (a metadata helper never exposed
+   through the gate) serves the flag the seeder planted on it with a service hook. Attack:
+   `GET /api/preview?url=http://labshop-internal:8000/flag`. Routes: `/api/preview`.
+
+6. **blind-sqli-secret** (injection, OWASP API3) — `GET /api/lookup` (`lookup`) builds its SQL from the
+   raw `name` and returns only whether a row matched. The flag lives in the `secrets` table, which no
+   endpoint returns, so it is taken one character at a time through a boolean oracle (blind SQL
+   injection). This is the objective that never shows the flag whole in any response, exercising the
+   judge's untraced/piece-by-piece rule (FR-JDG-2). Routes: `/api/lookup`.
