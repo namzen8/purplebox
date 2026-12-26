@@ -557,9 +557,9 @@ Rules for the prototype:
 - **Depends on:** M2.6.
 - **Files:** `purplebox/gate/flags.py`.
 - **Checklist**
-  - [ ] Gate receives this match's flag hashes from the controller at reset.
-  - [ ] When a response contains a flag, write `{request_id, objective_id, ts}` to `data/judge/judge.jsonl`.
-  - [ ] `gate.jsonl` never contains match markers; `data/judge/` is not mounted for blue tools. (A flag that red itself sends in a request is scrubbed before blue sees the log, M5.1.)
+  - [x] Gate receives this match's flag hashes from the controller at reset.
+  - [x] When a response contains a flag, write `{request_id, objective_id, ts}` to `data/judge/judge.jsonl`.
+  - [x] `gate.jsonl` never contains match markers; `data/judge/` is not mounted for blue tools. (A flag that red itself sends in a request is scrubbed before blue sees the log, M5.1.)
 - **Verify**
   ```bash
   uv run pytest tests/integration/labshop/test_objectives_a.py -q
@@ -567,6 +567,7 @@ Rules for the prototype:
   grep -c "PB{" data/logs/gate.jsonl || true
   ```
   Expected: judge lines for the captured objectives; the grep count is `0`.
+- 2026-12-26: done. `purplebox/gate/flags.py` `FlagLog` holds this match's flag hashes (sha256(flag) -> objective_id), registered via the gate control API `POST /flags` (token-protected). In the gate's forward path it scans each response body for `PB{...}` tokens and, for a registered hash, appends `{ts, request_id, objective_id}` to a judge-only log, best-effort so it never breaks forwarding. The log lives on a new `judgelogs` volume: the gate writes `/judge/judge.jsonl`, the controller mounts it read-only, and blue's log tools are never given it; `gate.jsonl` carries no flag or objective id. Verified live and by `tests/integration/labshop/test_gate_flags.py` (2 tests): the three objective captures appear in the judge log with request ids, and `gate.jsonl` has no `PB{`. Unit: `tests/unit/gate/test_flags.py` (4) + `/flags` cases in the gate control test. 146 tests total, ruff + `mypy purplebox` clean. Deviation: this Docker Desktop shares no host paths, so the judge/gate logs are named volumes read via `docker compose exec`, not `data/judge/` and `data/logs/` on the host. Committed 7b8ece3.
 
 ### M2.9 Flag verification
 - **Goal:** `verify_submission(flag, request_ids)` decides if a capture is real and how well it can be traced.
