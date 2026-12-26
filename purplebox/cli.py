@@ -215,8 +215,22 @@ def models_check(
     model: str = typer.Option(..., "--model"),
     role: str = typer.Option("", "--role"),
 ) -> None:
-    """Check that a provider and model answer in a role."""
-    _todo()
+    """Check that a provider and model answer, support tool calling, and accept a role (FR-MDL-2/6)."""
+    from purplebox.core.schemas.config import ModelConfig
+    from purplebox.models.client import ModelClient, check_role, check_tool_calling
+
+    client = ModelClient(ModelConfig(provider=provider, model=model))
+    try:
+        tool_calls = check_tool_calling(client)
+    except Exception as error:  # a live provider or network failure
+        typer.echo(f"failed: {error}")
+        raise typer.Exit(USER_ERROR) from error
+    typer.echo(f"ok, tool calling: {'yes' if tool_calls else 'no'}")
+    if role:
+        verdict = check_role(client, role)
+        typer.echo(f"role {role}: {verdict}")
+        if verdict != "accepted":
+            raise typer.Exit(USER_ERROR)
 
 
 schema = typer.Typer(help="Export machine-readable schemas.", no_args_is_help=True)

@@ -634,15 +634,16 @@ Rules for the prototype:
 - **Depends on:** M0.3, M3.0.
 - **Files:** `purplebox/models/client.py`, `purplebox/cli.py`.
 - **Checklist**
-  - [ ] LiteLLM wrapper for Ollama (default), OpenAI-compatible base URL, Anthropic, OpenAI, Gemini.
-  - [ ] `purplebox models check --provider P --model M` sends one tool-calling request and reports whether tool calls work.
-  - [ ] With `--role red` it also sends one harmless lab-style request and reports whether the model accepts the role or the provider blocks it (FR-MDL-6).
+  - [x] LiteLLM wrapper for Ollama (default), OpenAI-compatible base URL, Anthropic, OpenAI, Gemini.
+  - [x] `purplebox models check --provider P --model M` sends one tool-calling request and reports whether tool calls work.
+  - [x] With `--role red` it also sends one harmless lab-style request and reports whether the model accepts the role or the provider blocks it (FR-MDL-6).
 - **Verify**
   ```bash
   uv run pytest tests/unit/models -q
   uv run purplebox models check --provider ollama --model <a local model>
   ```
   Expected: unit tests (with a fake provider) pass; the check prints `ok, tool calling: yes` or a clear reason it failed.
+- 2026-12-26: done. `purplebox/models/client.py`: a `ModelClient` over LiteLLM with an injectable completion seam; `model_string` maps provider (ollama default, openai-compatible, anthropic, openai, gemini) to the LiteLLM model string, keys and any OpenAI-compatible base URL coming from the env/.env (FR-MDL-4). `normalize` turns an OpenAI-shaped response (object or dict) into `ModelReply(text, tool_calls)`. `check_tool_calling` asks the model to call an `add` tool and reports whether it did (FR-MDL-2); `check_role` sends a harmless lab-style request and returns accepted/refused/provider_blocked (FR-MDL-6, via `looks_like_refusal`/`is_policy_block`). `purplebox models check --provider P --model M [--role red]` wires these and exits 1 with a clear reason on failure. 7 unit tests in `tests/unit/models/test_client.py` with a fake provider pass (119 unit total); ruff + `mypy purplebox` clean. Deferred (no local model endpoint): a live `--provider ollama` success; with no Ollama the check prints `failed: litellm.APIConnectionError ... Connection refused` and exits 1 as intended.
 
 ### M3.2 Model call auditing and key masking
 - **Goal:** every model call is audited and no key ever leaks.
