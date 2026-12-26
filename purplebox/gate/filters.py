@@ -32,13 +32,19 @@ class FilterRule:
     pattern: regex.Pattern[str] | None = None  # compiled with the regex engine, run with a timeout
 
 
+class RegexTimeout(Exception):
+    """A filter's regex went past its time budget. answer() disables the filter so a catastrophic
+    pattern costs the gate one 0.1s hit, not 0.1s on every request that follows."""
+
+
 def _regex_matches(pattern: regex.Pattern[str], subject: str) -> bool:
     # The regex engine enforces a real per-call deadline. A stdlib re match in a thread could not be
-    # stopped and would hold the GIL, freezing the gate for every client. A timeout is no match, so a
-    # catastrophic pattern cannot block traffic.
+    # stopped and would hold the GIL, freezing the gate for every client.
     try:
         return pattern.search(subject, timeout=_REGEX_TIMEOUT_S) is not None
-    except (TimeoutError, regex.error):
+    except TimeoutError as error:
+        raise RegexTimeout from error
+    except regex.error:
         return False
 
 
@@ -47,6 +53,7 @@ class FilterBook:
         self._lock = threading.Lock()
         self._rules: dict[str, FilterRule] = {}
         self._ids = itertools.count(1)
+        self._disabled: set[str] = set()  # filters whose regex timed out once; never run again
 
     def add(self, field: str, operator: str, value: str, *, ttl_s: float | None = None) -> FilterRule:
         if operator not in _OPERATORS:
@@ -82,13 +89,21 @@ class FilterBook:
     def active(self, now: float | None = None) -> list[FilterRule]:
         now = now if now is not None else time.time()
         with self._lock:
-            return [r for r in self._rules.values() if r.expiry is None or r.expiry > now]
+            return [
+                r for r in self._rules.values() if (r.expiry is None or r.expiry > now) and r.id not in self._disabled
+            ]
 
     def answer(self, fields: dict[str, Any], now: float | None = None) -> tuple[str, int] | None:
         """The (rule id, 403) of the first active rule that matches this request, or None to forward."""
         for rule in self.active(now):
             subject = str(fields.get(rule.field, ""))[:_MAX_SUBJECT]
-            if _matches(rule, subject):
+            try:
+                hit = _matches(rule, subject)
+            except RegexTimeout:
+                with self._lock:
+                    self._disabled.add(rule.id)  # one bad pattern is dropped, not retried per request
+                continue
+            if hit:
                 return rule.id, 403
         return None
 

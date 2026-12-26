@@ -54,3 +54,19 @@ def _now() -> float:
     import time
 
     return time.time()
+
+
+def test_a_catastrophic_regex_filter_is_disabled_after_one_timeout() -> None:
+    import time
+
+    from purplebox.gate.filters import FilterBook
+
+    book = FilterBook()
+    book.add("path", "regex", r"(a|a)*$")
+    fields = {"path": "a" * 45 + "!"}
+    start = time.monotonic()
+    assert book.answer(fields) is None  # a timeout forwards (no block) rather than freezing the gate
+    assert time.monotonic() - start < 1.0  # bounded by the 0.1s per-call budget
+    assert book.active() == []  # the filter is disabled, so it is not run again
+    start = time.monotonic()
+    assert book.answer(fields) is None and time.monotonic() - start < 0.05  # not re-run per request

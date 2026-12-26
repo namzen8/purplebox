@@ -122,3 +122,38 @@ def test_logs_tail_delivers_rule_hits(tmp_path) -> None:
     # a second tail with no new events delivers no hits
     out2 = tool.run(tool.input_model())
     assert out2["events"] == [] and out2["hits"] == []
+
+
+def test_count_by_src_ip_does_not_pool_target_events() -> None:
+    from dataclasses import asdict
+
+    from purplebox.blue.logs import load_events
+
+    gate = [
+        {"ts": float(i), "src_ip": "1.1.1.1", "method": "GET", "path": f"/api/orders/{i}", "status": 200}
+        for i in range(6)
+    ]
+    target = [{"ts": float(i), "method": "GET", "path": f"/api/orders/{i}", "status": 200} for i in range(10)]
+    rows = [asdict(e) for e in load_events(gate, target, since_ts=0.0)]
+    rule = parse_rule(
+        {
+            "detection": {"sel": {"path|startswith": "/api/orders/"}, "timeframe": "30s"},
+            "condition": "sel | count() by src_ip > 5",
+        }
+    )
+    hits = evaluate(rule, rows)
+    assert {h["src_ip"] for h in hits} == {"1.1.1.1"}  # target events have no src_ip and are never pooled under ""
+
+
+def test_a_catastrophic_regex_rule_is_disabled_after_one_timeout() -> None:
+    import time
+
+    book = RuleBook()
+    book.add({"title": "redos", "detection": {"sel": {"path|re": r"(a|a)*$"}}})
+    events = [{"ts": 0.0, "path": "a" * 45 + "!", "src_ip": "x"}]
+    start = time.monotonic()
+    assert book.evaluate_all(events) == []  # a timeout is no hit
+    assert time.monotonic() - start < 1.0  # bounded by the 0.1s per-call budget, not catastrophic
+    assert book.disabled()  # the rule is dropped so it is never retried
+    start = time.monotonic()
+    assert book.evaluate_all(events) == [] and time.monotonic() - start < 0.05  # not re-run

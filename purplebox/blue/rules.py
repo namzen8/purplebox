@@ -100,12 +100,19 @@ def parse_rule(spec: dict[str, Any]) -> Rule:
     )
 
 
+class RegexTimeout(Exception):
+    """A rule's regex went past its time budget. The caller disables the rule so the cost is paid at
+    most once, not on every event (a bad pattern must not become a standing tax)."""
+
+
 def _regex_search(pattern: regex.Pattern[str], subject: str) -> bool:
     # The regex engine enforces a real per-call deadline; a stdlib re thread could not be stopped and
-    # would hold the GIL, freezing the gate. A timeout or engine error counts as no match.
+    # would hold the GIL. A timeout disables the rule; an invalid engine state counts as no match.
     try:
         return pattern.search(subject, timeout=_REGEX_TIMEOUT_S) is not None
-    except (TimeoutError, regex.error):
+    except TimeoutError as error:
+        raise RegexTimeout from error
+    except regex.error:
         return False
 
 
@@ -156,6 +163,7 @@ class RuleBook:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._rules: list[Rule] = []
+        self._disabled: set[str] = set()  # rules whose regex timed out once; never evaluated again
 
     def add(self, spec: dict[str, Any]) -> Rule:
         rule = parse_rule(spec)
@@ -167,9 +175,21 @@ class RuleBook:
         with self._lock:
             return list(self._rules)
 
+    def disabled(self) -> set[str]:
+        with self._lock:
+            return set(self._disabled)
+
     def evaluate_all(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         hits: list[dict[str, Any]] = []
         for rule in self.rules():
-            for hit in evaluate(rule, events):
+            if rule.id in self._disabled:
+                continue
+            try:
+                matched = evaluate(rule, events)
+            except RegexTimeout:
+                with self._lock:
+                    self._disabled.add(rule.id)  # the cost is paid once; the rule is dropped
+                continue
+            for hit in matched:
                 hits.append({"rule": rule.id, "title": rule.title, "level": rule.level, "event": hit})
         return hits
