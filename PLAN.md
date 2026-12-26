@@ -1314,16 +1314,17 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 ### M8.1b Own target override: in the lab
 - **Goal:** bring a generated own target up in the sealed lab, serve it through the gate, and prove the tmpfs rewrite and reset really protect the user's data.
 - **Depends on:** M8.1a.
-- **Files:** `tests/fixtures/byo-django/`, `tests/integration/byo/test_override.py`, `purplebox/controller/match.py` (reset takes a service list; `match.json` gains `own_target` and `log_note`).
+- **Files:** `purplebox/core/byo.py` (`write_lab_compose`), `tests/fixtures/byo-django/`, `tests/fixtures/byo-badbind/`, `tests/fixtures/byo-secret-noconfirm/`, `tests/integration/byo/test_override.py`. The `match.py` reset-list and `match.json` `own_target`/`log_note` wiring move to M8.2 with the own-target match driver; the test drives the real reset module per service over the generator list, which already resets any `purplebox.role=target` container.
 - **Checklist**
-  - [ ] A writer saves the generated compose (mode 0600, outside `runs/`); it comes up with `-p purplebox --project-directory <repo root>` and both the Express and Django fixtures answer through the gate.
-  - [ ] A named volume holding a marker is empty inside the lab (tmpfs), and the real external volume still holds the marker afterwards; a row written during one match is gone after the controller reset.
-  - [ ] The reset restarts every `purplebox.role=target` service (the generator's list), datastore first; the Django fixture names its database `db`.
+  - [x] A writer saves the generated compose (mode 0600, outside `runs/`); it comes up with `-p purplebox --project-directory <repo root>` and both the Express and Django fixtures answer through the gate.
+  - [x] A named volume holding a marker is empty inside the lab (tmpfs), and the real external volume still holds the marker afterwards; a row written during one match is gone after the controller reset.
+  - [x] The reset restarts every `purplebox.role=target` service (the generator's list), datastore first; the Django fixture names its database `db`.
 - **Verify**
   ```bash
   uv run pytest tests/integration/byo/test_override.py -v
   ```
   Expected: both apps answer through the gate; a fixture volume holding a marker file is empty inside the lab, and a row written during one match is gone after the reset; a fixture with a writable bind mount is refused; a fixture with `DB_PASSWORD` and no confirmation is refused.
+- 2026-12-27: done. `test_override.py` 4/4 pass; Express and Django answer through the gate, the marker volume is empty inside the lab while the real external volume keeps it, a row is gone after the controller reset, and the two refusals hold. Lab restored to labshop at teardown.
 
 ### M8.2 Canaries
 - **Goal:** own targets get objectives the judge can check.

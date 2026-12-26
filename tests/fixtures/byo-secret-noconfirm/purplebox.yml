@@ -1,0 +1,7 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 80
+  brief: "a fixture that passes a secret without confirming"
+scope:
+  i_own_this_target: true

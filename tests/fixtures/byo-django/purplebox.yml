@@ -1,0 +1,9 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 8000
+  brief: "a tiny django app"
+  stack: { language: python, framework: django, api: rest }
+scope:
+  i_own_this_target: true
+  secrets_are_lab_only: true

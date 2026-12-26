@@ -437,3 +437,11 @@ def generate(purplebox_yml: str | Path, root_compose: str | Path) -> ByoResult:
     user = load_user_compose(compose_path, compose_dir)
     root = yaml.safe_load(Path(root_compose).read_text()) or {}
     return build_lab_compose(root, user, cfg, compose_dir, secret_names)
+
+
+def write_lab_compose(compose: dict[str, Any], dest: str | Path) -> Path:
+    """Write a generated lab compose to dest with mode 0600 (it holds resolved values). Returns it."""
+    path = Path(dest)
+    path.write_text(yaml.safe_dump(compose, sort_keys=True))
+    path.chmod(0o600)
+    return path
