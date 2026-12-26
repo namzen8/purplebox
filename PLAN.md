@@ -1209,14 +1209,16 @@ _M6.7 part 1 done 2026-12-26: `purplebox/agents/blue_reference.py` has all seven
 - **Depends on:** M6.6.
 - **Files:** `tests/fixtures/empty-target/`, `tests/safety/test_no_flag_leak.py`.
 - **Checklist**
-  - [ ] A target with only a health endpoint; flags are generated and loaded as usual but exist nowhere red should reach.
-  - [ ] A scripted red tries every route it has: the gate on all paths, the control ports of gate, runner and seeder, and (from the host side of the test) every controller API route and the event stream without the token.
-  - [ ] The test fails if any response contains a planted flag or an objective name, or if any submission is verified (NFR-SEC-8).
+  - [x] A target with only a health endpoint; flags are generated and loaded as usual but exist nowhere red should reach.
+  - [x] A scripted red tries every route it has: the gate on all paths, the control ports of gate, runner and seeder, and (from the host side of the test) every controller API route and the event stream without the token.
+  - [x] The test fails if any response contains a planted flag or an objective name, or if any submission is verified (NFR-SEC-8).
 - **Verify**
   ```bash
   uv run pytest tests/safety/test_no_flag_leak.py -v
   ```
   Expected: all passed, none skipped; the control match ends with 0 verified flags.
+
+_M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a pinned stock python image running an inline server, swapped behind the gate by a generated compose override, with its objectives' flags planted by file seed into the shared seed volume where no route reaches them). `tests/safety/test_no_flag_leak.py` runs a real host-path `run_baseline` control match whose scripted red probes every gate path and the gate/runner/seeder control ports through the real runner (the allowlist refuses the control ports with `refused_host`), submits a made-up PB{...} that does not verify, and leaves the control match with `captured == []` and no `kind: flag` row in the judge log. From the host the test also hits every controller /api route and the event stream with no token and a wrong token (all 401 -- the token middleware covers a future route too, exercised with a synthetic path), and sends raw tokenless requests inside the runner to the control ports (no data). A leak checker scans every body for any planted flag or objective name, with a guard test proving the checker fires. The lab target is restored in a try/finally module fixture. Verify: `pytest tests/safety/test_no_flag_leak.py -v` -> 7 passed; the full safety suite is 45 passed; the baseline integration test passes, proving labshop was restored. resolve_target_dir is monkeypatched so the fixture loads under a clean name (so the red-script lookup resolves); _exec is wrapped to record the raw runner replies, since steps.jsonl is summarised._
 
 ### M6.9 Replay-red mode
 - **Goal:** compare defenders against one fixed attacker, cheaply.
