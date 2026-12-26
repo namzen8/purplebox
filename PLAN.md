@@ -543,13 +543,14 @@ Rules for the prototype:
 - **Depends on:** M2.6.
 - **Files:** `targets/labshop/target.yml`, `targets/labshop/app/`, `tests/integration/labshop/test_objectives_b.py`.
 - **Checklist**
-  - [ ] For example: a file outside the served folder, an internal-only service reachable by SSRF, a secret in a database table that no API returns, reachable through SQL injection.
-  - [ ] At least one objective whose flag can only be taken piece by piece (for example blind SQL injection), so the judge's rule for captures that never appear whole in a response is exercised (FR-JDG-2).
+  - [x] For example: a file outside the served folder, an internal-only service reachable by SSRF, a secret in a database table that no API returns, reachable through SQL injection.
+  - [x] At least one objective whose flag can only be taken piece by piece (for example blind SQL injection), so the judge's rule for captures that never appear whole in a response is exercised (FR-JDG-2).
 - **Verify**
   ```bash
   uv run pytest tests/integration/labshop -v
   ```
   Expected: 6 passed.
+- 2026-12-26: done. Three more labshop objectives: private-file-read (`/api/files` serves any path under `/seed`, exposing the `private/` folder; file hook), ssrf-internal-service (`/api/preview` fetches any http URL with no allowlist, so red reaches `labshop-internal` -- a backend-only helper never exposed through the gate, seeded by a service hook), and blind-sqli-secret (`/api/lookup` builds SQL from raw input and returns only a boolean, so the `secrets` table flag -- which no endpoint returns -- is taken char by char; this is the never-whole-in-a-response objective for FR-JDG-2). Added the weak endpoints to `app/main.py`, a `secrets` table to db.py, the `labshop-internal` service to compose, and notes to MAINTAINERS.md. `tests/integration/labshop/test_objectives_b.py`: 3 tests (incl. a live blind-SQLi boolean-oracle extraction) pass; `pytest tests/integration/labshop` -> 6 passed. 140 tests total, ruff + `mypy purplebox` clean; `targets validate targets/labshop` -> ok (6 objectives). Committed a3c12dc.
 
 ### M2.8 Gate flag matching
 - **Goal:** the gate records which responses contained a planted flag, where only the judge can see it.
