@@ -539,7 +539,7 @@ def run_match(
         blue_script = (
             json.loads((BLUE_SCRIPTS / f"{target_name}.json").read_text()) if blue_model == "fake:scripted" else None
         )
-        blue_obj = build_model(blue_model, script=blue_script)
+        blue_obj = build_model(blue_model, script=blue_script, seed=seed)
         blue_alerts = BlueAlertLog(str(run_dir / "alerts.jsonl"), match_id)
         blue_registry = build_blue_registry(
             source, RuleBook(), blue_alerts, gate_call_via_controller(), match_id, knowledge_root=Path("knowledge")

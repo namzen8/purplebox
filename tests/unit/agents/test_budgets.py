@@ -127,3 +127,16 @@ def test_blue_session_handles_a_provider_block() -> None:
     session = BlueSession(model=BlockingModel(), registry=_registry(), system="s", budget=_budget())
     session.wake(1)
     assert session.stop_reason == PROVIDER_BLOCKED
+
+
+def test_a_non_policy_error_in_blue_propagates() -> None:
+    import pytest
+
+    @dataclass
+    class CrashModel:
+        def call(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> ModelReply:
+            raise ValueError("blue crashed")
+
+    session = BlueSession(model=CrashModel(), registry=_registry(), system="s", budget=_budget())
+    with pytest.raises(ValueError, match="blue crashed"):
+        session.wake(1)  # only a provider policy block is caught; a real crash surfaces to run_match

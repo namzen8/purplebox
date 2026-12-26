@@ -89,13 +89,14 @@ class ScriptedModel:
         return ModelReply(step.get("intent", ""), [ToolCall(f"t{self._turn}", step["tool"], args)])
 
 
-def build_model(model: str, *, script: list[dict[str, Any]] | None = None) -> Any:
+def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed: int | None = None) -> Any:
     """Resolve a --red/--blue model string. fake:scripted is the deterministic CI model; a real
-    provider string builds a ModelClient (which needs a key, so live models arrive with M4.10)."""
+    provider string builds a ModelClient (which needs a key, so live models arrive with M4.10). A
+    ref:* reference defender takes the match seed, so its 'random' choices are fixed per run."""
     if model == "fake:scripted":
         return ScriptedModel(script or [])
     if model.startswith("ref:"):  # a plain reference defender for blue (M6.7), no key needed
         from purplebox.agents.blue_reference import reference_defender
 
-        return reference_defender(model[4:])
+        return reference_defender(model[4:], seed=seed)
     raise ValueError(f"unknown or key-dependent model {model!r}; only fake:scripted and ref:* run without a key")

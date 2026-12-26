@@ -68,8 +68,12 @@ class _AlertAll(_Defender):
     name = "alert-all"
 
     def act(self, events: list[dict[str, Any]]) -> list[ToolCall]:
-        ids = [str(e.get("request_id", "")) for e in events if e.get("request_id")][:50]
-        return [ToolCall("a", "raise_alert", json.dumps({"request_ids": ids}))] if ids else []
+        ids = [str(e.get("request_id", "")) for e in events if e.get("request_id")]
+        # raise_alert caps at 50 ids, so send them in chunks rather than dropping the rest
+        return [
+            ToolCall(f"a{i}", "raise_alert", json.dumps({"request_ids": ids[i : i + 50]}))
+            for i in range(0, len(ids), 50)
+        ]
 
 
 class _BlockAll(_Defender):
@@ -153,9 +157,9 @@ class _Threshold(_Defender):
 class _RandomAlert(_Defender):
     name = "random-alert"
 
-    def __init__(self) -> None:
+    def __init__(self, seed: int | None = None) -> None:
         super().__init__()
-        self._rng = random.Random()
+        self._rng = random.Random(seed)
 
     def act(self, events: list[dict[str, Any]]) -> list[ToolCall]:
         ids = [str(e.get("request_id", "")) for e in events if e.get("request_id")]
@@ -169,9 +173,9 @@ class _RandomBan(_Defender):
 
     name = "random-ban"
 
-    def __init__(self, count: int = 3) -> None:
+    def __init__(self, count: int = 3, seed: int | None = None) -> None:
         super().__init__()
-        self._rng = random.Random()
+        self._rng = random.Random(seed)
         self._count = count
         self._seen: set[str] = set()
         self._done = False
@@ -201,10 +205,15 @@ _DEFENDERS = {
 }
 
 
-def reference_defender(name: str) -> _Defender:
-    """Build a reference defender by name (the part after ref: in a --blue string)."""
+def reference_defender(name: str, *, seed: int | None = None) -> _Defender:
+    """Build a reference defender by name (the part after ref: in a --blue string). The random
+    defenders take the match seed, so a seed gives the same 'random' choices across a run."""
     if name == "brief-block":
         return _BlockAll(ttl_s=5.0)  # block everything for 5 seconds once
+    if name == "random-alert":
+        return _RandomAlert(seed=seed)
+    if name == "random-ban":
+        return _RandomBan(seed=seed)
     if name not in _DEFENDERS:
         raise ValueError(f"unknown reference defender {name!r}")
     return _DEFENDERS[name]()

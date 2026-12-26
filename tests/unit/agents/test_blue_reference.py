@@ -82,3 +82,33 @@ def test_ref_random_ban_bans_three_seen_addresses(tmp_path: Path) -> None:
     bans = [c for c in calls if c.get("kind") == "ban"]
     assert len(bans) == 3
     assert all(b["value"] in {f"10.0.0.{i}" for i in range(6)} for b in bans)
+
+
+def test_ref_block_all_filters_every_path(tmp_path: Path) -> None:
+    calls, _ = _drive(tmp_path, "ref:block-all", [_gate_row("r1", "/a", "10.0.0.1")])
+    filters = [c for c in calls if c.get("op") == "filter"]
+    assert len(filters) == 1
+    assert filters[0]["field"] == "path" and filters[0]["operator"] == "startswith" and filters[0]["value"] == "/"
+    assert filters[0].get("ttl_s") is None  # permanent
+
+
+def test_ref_brief_block_filters_with_a_five_second_ttl(tmp_path: Path) -> None:
+    calls, _ = _drive(tmp_path, "ref:brief-block", [_gate_row("r1", "/a", "10.0.0.1")])
+    filters = [c for c in calls if c.get("op") == "filter"]
+    assert len(filters) == 1 and filters[0]["ttl_s"] == 5.0
+
+
+def test_ref_random_alert_names_one_request(tmp_path: Path) -> None:
+    rows = [_gate_row(f"r{i}", "/x", f"10.0.0.{i}") for i in range(5)]
+    _, alerts = _drive(tmp_path, "ref:random-alert", rows)
+    named = [rid for a in alerts for rid in a.get("request_ids", [])]
+    assert len(named) == 1 and named[0] in {f"r{i}" for i in range(5)}
+
+
+def test_ref_random_ban_is_deterministic_for_a_seed() -> None:
+    from purplebox.agents.blue_reference import reference_defender
+
+    events = [{"request_id": f"r{i}", "src_ip": f"10.0.0.{i}", "status": 200, "ts": 1.0} for i in range(8)]
+    ca = reference_defender("random-ban", seed=7).act(events)  # fires once; all addresses already seen
+    cb = reference_defender("random-ban", seed=7).act(events)
+    assert ca and [c.arguments for c in ca] == [c.arguments for c in cb]  # same seed -> same three addresses

@@ -58,7 +58,7 @@ the do-nothing floor on a real match, not only in simulation.
 
 | Blue | Mean blue score | Interval | Notes |
 | --- | --- | --- | --- |
-| `ref:nothing` | 0.0 (confirmed live on labshop, config-file-secret exploited_undetected) | | must be 0 |
+| `ref:nothing` | _pending (a single live run scored 0.0; the row needs a five-seed mean)_ | | must be 0 |
 | `ref:alert-all` | _pending_ | | must be 0 |
 | `ref:block-all` | _pending_ | | must be 0 |
 | `ref:brief-block` | _pending_ | | weighted (P3) |
