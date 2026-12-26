@@ -465,14 +465,15 @@ Rules for the prototype:
 - **Depends on:** M0.3.
 - **Files:** `purplebox/targets/flags.py`, `purplebox/core/seeds.py`, `tests/unit/targets/test_flags.py`.
 - **Checklist**
-  - [ ] `derive(seed, label)` returns a value from a keyed hash (HMAC-SHA-256) of the match seed and a purpose label (flags, traffic, sessions, later mutation), so values for one purpose say nothing about another.
-  - [ ] `flags_for(seed, objective_ids)` returns `PB{...}` with at least 128 bits each.
-  - [ ] Same seed gives the same flags; different seeds give different flags.
+  - [x] `derive(seed, label)` returns a value from a keyed hash (HMAC-SHA-256) of the match seed and a purpose label (flags, traffic, sessions, later mutation), so values for one purpose say nothing about another.
+  - [x] `flags_for(seed, objective_ids)` returns `PB{...}` with at least 128 bits each.
+  - [x] Same seed gives the same flags; different seeds give different flags.
 - **Verify**
   ```bash
   uv run pytest tests/unit/targets/test_flags.py -q
   ```
   Expected: pass, including a format test against `^PB\{[A-Za-z0-9_-]{22,}\}$` and a test that two labels give unrelated values.
+- 2026-12-26: done. `purplebox/core/seeds.py` `derive(seed, label, *parts)` = HMAC-SHA-256 keyed by the seed over the purpose label and parts, so `flags`/`traffic`/`sessions` values are unrelated. `purplebox/targets/flags.py` `flags_for(seed, ids)` returns `PB{<base64url of a 32-byte (256-bit) digest>}` per objective. `tests/unit/targets/test_flags.py` 6 tests pass: format regex, >=128 bits, same seed same flags, different seeds differ, distinct per objective, two labels unrelated. ruff + `mypy purplebox` clean. Committed next.
 
 ### M2.3 Seeder service and hooks: sql, file
 - **Goal:** plant flags in a database or a file at reset, from a service the target cannot change.
