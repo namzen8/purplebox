@@ -650,13 +650,14 @@ Rules for the prototype:
 - **Depends on:** M3.1, M0.5.
 - **Files:** `purplebox/models/client.py`, `tests/unit/models/test_audit.py`.
 - **Checklist**
-  - [ ] Audit line per call: role, provider, model, prompt, response, tokens, cost when known, latency.
-  - [ ] Keys masked everywhere (audit, errors, exceptions).
+  - [x] Audit line per call: role, provider, model, prompt, response, tokens, cost when known, latency.
+  - [x] Keys masked everywhere (audit, errors, exceptions).
 - **Verify**
   ```bash
   uv run pytest tests/unit/models/test_audit.py -q
   ```
   Expected: pass; one test sets a fake key and asserts it appears in no file under the test's run folder.
+- 2026-12-26: done. `ModelClient` gained `role` and an optional `AuditLog`; every call writes one `model_call` line (provider, model, prompt, response text + tool-call names, token counts, cost when the provider reports it, latency) through the audit log, which masks secrets (safety rule 7). Fixed a masking over-match: the secret-key pattern's `token` matched the usage keys `tokens`/`prompt_tokens`; narrowed to `token(?!s)` so real token fields are still masked but token *counts* survive. `tests/unit/models/test_audit.py`: one test checks the audit line's fields; another sets a fake `ANTHROPIC_API_KEY`, sends a prompt that itself carries the key, and asserts the key appears in no file under the run folder. 121 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M3.3 Agent loop
 - **Goal:** a generic observe, act, read loop with typed tools.

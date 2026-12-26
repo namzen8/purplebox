@@ -24,7 +24,7 @@ _PLAIN_PATTERNS = [
 ]
 _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*")  # Authorization: Bearer <token>
 # Dict keys whose value is a secret regardless of its shape.
-_SECRET_KEY = re.compile(r"(?i)(api[_-]?key|token|authorization|password|passwd|secret|private[_-]?key)")
+_SECRET_KEY = re.compile(r"(?i)(api[_-]?key|token(?!s)|authorization|password|passwd|secret|private[_-]?key)")
 
 
 def _mask_str(text: str) -> str:

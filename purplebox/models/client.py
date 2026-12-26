@@ -7,10 +7,14 @@ completion call is injected so tests run without a live provider.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from purplebox.core.schemas.config import ModelConfig
+
+if TYPE_CHECKING:
+    from purplebox.core.audit import AuditLog
 
 # provider name in config -> LiteLLM model-string prefix
 _PREFIX = {
@@ -106,10 +110,30 @@ def normalize(response: Any) -> ModelReply:
     return ModelReply(text=str(text), tool_calls=[_tool_call(c) for c in raw_calls])
 
 
+def _usage(response: Any) -> dict[str, int]:
+    usage = response.get("usage") if isinstance(response, dict) else getattr(response, "usage", None)
+    if usage is None:
+        return {}
+    out: dict[str, int] = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = usage.get(key) if isinstance(usage, dict) else getattr(usage, key, None)
+        if value is not None:
+            out[key] = int(value)
+    return out
+
+
+def _cost(response: Any) -> float | None:
+    hidden = getattr(response, "_hidden_params", None)
+    cost = hidden.get("response_cost") if isinstance(hidden, dict) else None
+    return float(cost) if cost is not None else None
+
+
 @dataclass
 class ModelClient:
     config: ModelConfig
     completion: Completion = _litellm_completion
+    role: str = ""
+    audit: AuditLog | None = None
 
     def call(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
@@ -122,7 +146,25 @@ class ModelClient:
         if tools:
             kwargs["tools"] = tools
         kwargs.update(extra)
-        return normalize(self.completion(**kwargs))
+        started = time.monotonic()
+        response = self.completion(**kwargs)
+        latency_ms = round((time.monotonic() - started) * 1000, 1)
+        reply = normalize(response)
+        if self.audit is not None:
+            self.audit.write(
+                self.role or "model",
+                "model_call",
+                {
+                    "provider": self.config.provider,
+                    "model": self.config.model,
+                    "prompt": messages,
+                    "response": {"text": reply.text, "tool_calls": [tc.name for tc in reply.tool_calls]},
+                    "tokens": _usage(response),
+                    "cost_usd": _cost(response),
+                    "latency_ms": latency_ms,
+                },
+            )
+        return reply
 
 
 def looks_like_refusal(text: str) -> bool:
