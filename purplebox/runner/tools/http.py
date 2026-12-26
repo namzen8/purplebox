@@ -6,11 +6,16 @@ a request reach anything but the gate. Redirects are not followed; the response 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from purplebox.runner.allowlist import RefusedHost, check_url
+from purplebox.runner.damage_guard import guard_request
+
+if TYPE_CHECKING:
+    from purplebox.core.audit import AuditLog
+    from purplebox.runner.ratelimit import AsyncRateLimiter
 
 BODY_LIMIT = 16 * 1024  # first 16 KB of the response body
 
@@ -22,11 +27,18 @@ async def http_request(
     headers: dict[str, str] | None = None,
     body: str | None = None,
     client: httpx.AsyncClient,
+    limiter: AsyncRateLimiter | None = None,
+    audit: AuditLog | None = None,
 ) -> dict[str, Any]:
     try:
         check_url(url)
     except RefusedHost as refused:
         return {"refused_host": True, "reason": refused.reason, "url": url}
+    violation = guard_request(method, url, body, audit=audit)
+    if violation:
+        return {"blocked": True, "violation": violation, "url": url}
+    if limiter is not None:
+        await limiter.acquire()  # the global rate cap paces every send
     reply = await client.request(
         method.upper(),
         url,

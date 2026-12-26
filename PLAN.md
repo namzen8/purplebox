@@ -728,13 +728,14 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M4.1.
 - **Files:** `purplebox/runner/ratelimit.py`, `purplebox/runner/damage_guard.py`.
 - **Checklist**
-  - [ ] Global rate cap (default 10 rps, hard max 50).
-  - [ ] Damage guard blocks the patterns in FR-RUN-3 and logs a violation.
+  - [x] Global rate cap (default 10 rps, hard max 50).
+  - [x] Damage guard blocks the patterns in FR-RUN-3 and logs a violation.
 - **Verify**
   ```bash
   uv run pytest tests/unit/runner/test_damage_guard.py tests/integration/red/test_rate_cap.py -v
   ```
   Expected: 100 requests at default settings take at least 9.5 seconds; a body containing `DROP TABLE users` is blocked with `kind: violation` in the audit log.
+- 2026-12-26: done. `purplebox/runner/ratelimit.py`: one process-global `AsyncRateLimiter` (default 10 rps, clamped to a hard max of 50 that config cannot exceed, NFR-SAFE-4) reserves an evenly spaced slot per send under a lock, so the cap holds across concurrent tool calls. `purplebox/runner/damage_guard.py`: `check_damage`/`guard_request` match the FR-RUN-3 patterns -- SQL DROP/TRUNCATE, DELETE without WHERE, shell delete/download, reverse-shell strings, and bodies over ~1 MB -- and on a hit write a `kind: violation` audit line and return the pattern. `http_request` now runs the guard first (a hit returns `{blocked, violation}` and is never sent), then the limiter, then the send. Tests: `tests/unit/runner/test_damage_guard.py` (3) covers each pattern, confirms safe requests (incl. `DELETE ... WHERE`) pass, and checks a DROP is blocked with a `violation` audit line; `tests/integration/red/test_rate_cap.py` fires 100 concurrent requests and asserts they take >= 9.5s. 142 unit tests pass; ruff + `mypy purplebox` clean. The container passes `audit=None` for now; the match loop wires the real match audit at M6.
 
 ### M4.3 Tool: read_response
 - **Goal:** red can read long responses (for example JavaScript bundles that reveal API paths) without a browser.

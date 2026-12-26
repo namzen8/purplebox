@@ -17,6 +17,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from purplebox.core.preflight import BLOCKED, self_probe
+from purplebox.runner.ratelimit import DEFAULT_RPS, AsyncRateLimiter
 from purplebox.runner.tools.http import http_request
 
 
@@ -25,9 +26,10 @@ class ToolCall(BaseModel):
     tool: str
 
 
-def build(token: str, client: httpx.AsyncClient | None = None) -> FastAPI:
+def build(token: str, client: httpx.AsyncClient | None = None, rps: float = DEFAULT_RPS) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.client = client or httpx.AsyncClient(follow_redirects=False, timeout=15.0)
+    app.state.limiter = AsyncRateLimiter(rps)
 
     def authorize(authorization: str | None) -> None:
         given = (authorization or "").removeprefix("Bearer ").strip()
@@ -46,7 +48,7 @@ def build(token: str, client: httpx.AsyncClient | None = None) -> FastAPI:
         args.pop("tool", None)
         if call.tool == "http_request":
             try:
-                return await http_request(client=app.state.client, **args)
+                return await http_request(client=app.state.client, limiter=app.state.limiter, **args)
             except TypeError as error:  # bad or missing arguments for the tool
                 return {"error": f"invalid http_request input: {error}"}
         return {"error": f"unknown tool: {call.tool!r}"}
@@ -66,7 +68,8 @@ def main() -> None:
     token = os.environ.get("RUNNER_CONTROL_TOKEN")
     if not token:
         sys.exit("runner: RUNNER_CONTROL_TOKEN is not set; run 'purplebox up' first")
-    uvicorn.run(build(token), host="0.0.0.0", port=9100, access_log=False, log_level="warning")
+    rps = float(os.environ.get("RUNNER_RPS", DEFAULT_RPS))
+    uvicorn.run(build(token, rps=rps), host="0.0.0.0", port=9100, access_log=False, log_level="warning")
 
 
 if __name__ == "__main__":
