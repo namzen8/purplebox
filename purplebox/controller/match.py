@@ -285,15 +285,29 @@ def run_baseline(
         scoring = score.load_scoring()
         duration = requested + max(scoring.grace_s, scoring.hold_min_s)
     loop = _start_traffic(target_name, seed, duration)
+    red_s = duration_s if duration_s is not None else requested  # red plays red_s; traffic runs the full duration
+    red_deadline = time.time() + red_s
 
     # run red through the runner, logging every tool call to the audit
     audit = AuditLog(str(run_dir / "audit.jsonl"))
     submissions: list[dict[str, Any]] = []
 
     def send(body: dict[str, Any]) -> dict[str, Any]:
-        result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body)))
-        audit.write("red", "tool_call", {"tool": body.get("tool"), "result_keys": sorted(result or {})})
-        return result or {}
+        if time.time() > red_deadline:
+            return {"error": "the baseline run is over"}
+        result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
+        entry: dict[str, Any] = {
+            "tool": body.get("tool"),
+            "method": body.get("method"),
+            "url": body.get("url"),
+            "status": result.get("status"),
+        }
+        if result.get("violation"):
+            entry["violation"] = result["violation"]  # a damage-guard refusal (safety rules 2 and 7)
+        if result.get("refused_host"):
+            entry["refused_host"] = result.get("reason")
+        audit.write("red", "tool_call", entry)
+        return result
 
     def verify(flag: str, cited: Sequence[str]) -> dict[str, Any]:
         accepted = hashlib.sha256(flag.encode()).hexdigest() in flag_hashes
@@ -303,7 +317,7 @@ def run_baseline(
     script = json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
     model = build_model(red_model, script=script)
     registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
-    budget = BudgetTracker(Budgets())  # the money/turn/token/minute caps (3 USD/side default) apply to red
+    budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))  # money/turn/token caps and red's deadline
     run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
 
     _stop_traffic(loop, duration)
@@ -331,7 +345,8 @@ def run_baseline(
                 "red_model": red_model,
                 "started": started.isoformat(),
                 "duration_s": duration,
-                "baseline_key": baseline_key(target_name, red_model, seed, minutes),
+                "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration),
+                "red_stop_reason": run.stop_reason,
                 "valid": valid,
             },
             indent=2,
@@ -426,12 +441,16 @@ def run_match(
     red_s = duration_s if duration_s is not None else requested
     full_s = red_s + tail
 
-    key = baseline_key(target_name, red_model, seed, minutes)
+    key = baseline_key(target_name, red_model, seed, minutes, duration=full_s)
     base_dir = _find_baseline(key)
     if base_dir is None:  # the baseline runs the same full length (red + tail) as this match
         base_dir = run_baseline(
             target_name, red_model, seed, minutes=minutes, duration_s=(full_s if duration_s is not None else None)
         )
+        if not json.loads((base_dir / "match.json").read_text()).get("valid"):
+            raise RuntimeError(
+                f"baseline {base_dir.name} is not valid (benign traffic or attribution failed); cannot judge against it"
+            )
 
     started = datetime.now(UTC)
     match_id = (
@@ -451,8 +470,8 @@ def run_match(
     failure = ""
     run: AgentRun | None = None
     blue_session: BlueSession | None = None
-    red_budget = BudgetTracker(Budgets())
-    blue_budget = BudgetTracker(Budgets(max_turns=400))
+    red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
+    blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: subprocess.Popen[str] | None = None
     executor: ThreadPoolExecutor | None = None
     mirror_thread: threading.Thread | None = None
@@ -476,8 +495,18 @@ def run_match(
             if time.time() > red_deadline:  # budgets are checked between turns; a tool call can still land late
                 return {"error": "the match is over"}
             result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
+            entry: dict[str, Any] = {
+                "tool": body.get("tool"),
+                "method": body.get("method"),
+                "url": body.get("url"),
+                "status": result.get("status"),
+            }
+            if result.get("violation"):
+                entry["violation"] = result["violation"]  # a damage-guard refusal (safety rules 2 and 7)
+            if result.get("refused_host"):
+                entry["refused_host"] = result.get("reason")
             with audit_lock:
-                audit.write("red", "tool_call", {"tool": body.get("tool"), "result_keys": sorted(result)})
+                audit.write("red", "tool_call", entry)
             if result.get("violation"):
                 violations[0] += 1
             return result
@@ -526,7 +555,7 @@ def run_match(
             run_red, red_obj, target, red_registry, max_turns=red_budget.budgets.max_turns, budget=red_budget
         )
         blue_future = executor.submit(
-            drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=host_start + full_s
+            drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
         )
         run = red_future.result()  # red finishes its play (or raises a component error)
         blue_future.result()  # blue runs the tail past red, then its deadline
@@ -542,8 +571,8 @@ def run_match(
             ended = time.time()
     finally:
         stop.set()
-        if blue_session is not None:
-            blue_session.stop_reason = blue_session.stop_reason or "aborted"
+        if status != "complete" and blue_session is not None:
+            blue_session.stop_reason = blue_session.stop_reason or "aborted"  # only a real abort, not a clean finish
         if executor is not None:
             executor.shutdown(wait=True)
         if mirror_thread is not None:
@@ -649,14 +678,14 @@ def _file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
-def baseline_key(target_name: str, red_model: str, seed: int, minutes: int) -> str:
+def baseline_key(target_name: str, red_model: str, seed: int, minutes: int, *, duration: float) -> str:
     """A content hash of everything that could change a baseline, so a later match reuses it only when
     nothing that shaped it changed: the model, seed and duration, the target and traffic config, red's
     prompt and (for fake:scripted) its script, the budgets, and the scoring rules. Both run_baseline
     and run_match call this the same way, so their keys match. (Image digests are not yet included; a
     code change that must invalidate baselines is covered by the prompt/script/scoring hashes.)"""
     target_dir = resolve_target_dir(target_name)
-    parts = [red_model, str(seed), str(minutes), Budgets().model_dump_json()]
+    parts = [red_model, str(seed), str(minutes), f"dur={round(duration, 3)}", Budgets().model_dump_json()]
     for path in (
         target_dir / "target.yml",
         target_dir / "traffic.yml",

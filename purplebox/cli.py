@@ -91,6 +91,12 @@ def match(
     except RuntimeError as error:
         typer.echo(f"match failed: {error}")
         raise typer.Exit(SAFETY_REFUSAL) from error
+    import json as _json
+
+    status = _json.loads((run_dir / "match.json").read_text()).get("status")
+    if status == "failed":  # a two-sided match that a component failure ended; no verdicts were written
+        typer.echo(f"match failed: {run_dir} (see match.json)")
+        raise typer.Exit(USER_ERROR)
     typer.echo(f"match complete: {run_dir}")
 
 

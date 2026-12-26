@@ -228,10 +228,11 @@ def judge_full(run_dir: str | Path) -> dict[str, Any]:
     match, baseline, cfg = load_match(run_dir)
     result = score.score_match(match, baseline, cfg, violations=int(meta.get("violations", 0)))
     started = _epoch(meta["started"]) if meta.get("started") is not None else None
+    red_ids = {r.id for r in match.requests if r.sender == chains.RED}  # benign also fetches flag routes; red only
     flag_ts = [
         _epoch(r["ts"])
         for r in ledger_mod.read_jsonl(run_dir / "judge.jsonl")
-        if r.get("kind") == "flag" and r.get("ts") is not None
+        if r.get("kind") == "flag" and r.get("ts") is not None and r.get("request_id") in red_ids
     ]
     time_to_first_flag = (min(flag_ts) - started) if (flag_ts and started is not None) else None
     verdicts = [
