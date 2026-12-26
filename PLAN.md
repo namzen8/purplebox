@@ -398,44 +398,47 @@ Rules for the prototype:
 - **Depends on:** M0.3.
 - **Files:** `purplebox/core/safety.py`, `tests/safety/test_target_guard.py`, `tests/fixtures/bad-targets/`.
 - **Checklist**
-  - [ ] Refuse `network_mode: host`, `privileged`, host PID or IPC, extra networks, `extra_hosts`, Docker socket mounts, bind mounts (except read-only ones inside the compose file's folder), public IPs or hostnames, published ports.
-  - [ ] Own targets without `i_own_this_target: true` are refused.
-  - [ ] Each refusal names the field and the reason.
+  - [x] Refuse `network_mode: host`, `privileged`, host PID or IPC, extra networks, `extra_hosts`, Docker socket mounts, bind mounts (except read-only ones inside the compose file's folder), public IPs or hostnames, published ports.
+  - [x] Own targets without `i_own_this_target: true` are refused.
+  - [x] Each refusal names the field and the reason.
 - **Verify**
   ```bash
   uv run pytest tests/safety/test_target_guard.py -v
   ```
   Expected: one test per rule (at least 10), all passed.
+- 2026-12-26: done. `purplebox/core/safety.py` adds `check_target_compose` (returns `Refusal(field, reason)`) and `require_safe_target` (raises `UnsafeTarget`), each refusal naming the field: `network_mode` host/container, `privileged`, `pid`/`ipc` host, declared `networks`, `extra_hosts`, custom `dns`, published `ports`, Docker socket mounts, writable bind mounts, bind mounts outside the compose folder, and any public IP literal anywhere. A read-only bind inside the folder and the shipped `labshop` compose pass. `tests/safety/test_target_guard.py` 17 tests pass; fixtures under `tests/fixtures/bad-targets/*` and `good-targets/ro-bind-inside`. Added `pyyaml` + dev `types-pyyaml`. ruff + `mypy purplebox/core` clean. Committed 915c6be.
 
 ### M1.11 Controller skeleton and dashboard port
 - **Goal:** the controller answers on 127.0.0.1:7777 only.
 - **Depends on:** M1.1.
 - **Files:** `purplebox/controller/app.py`, `docker/controller.Dockerfile`, `compose.yml`.
 - **Checklist**
-  - [ ] FastAPI app with `GET /health`.
-  - [ ] Port published as `127.0.0.1:7777:7777`.
-  - [ ] Controller on `egress` and `control`; `extra_hosts: host.docker.internal:host-gateway` on the controller only.
+  - [x] FastAPI app with `GET /health`.
+  - [x] Port published as `127.0.0.1:7777:7777`.
+  - [x] Controller on `egress` and `control`; `extra_hosts: host.docker.internal:host-gateway` on the controller only.
 - **Verify**
   ```bash
   curl -s http://127.0.0.1:7777/health
   docker port "$(dc ps -q controller)" 7777
   ```
   Expected: `{"status":"ok"}`; port shows `127.0.0.1:7777`.
+- 2026-12-26: done. `purplebox/controller/app.py` (FastAPI, GET /health) and `docker/controller.Dockerfile`; the compose controller is now a built service with `ports: ["127.0.0.1:7777:7777"]`, `extra_hosts: ["host.docker.internal:host-gateway"]`, read_only + cap_drop ALL + no-new-privileges + tmpfs, on `egress` and `control` only, with a python health check. Verified: `curl http://127.0.0.1:7777/health` -> `{"status":"ok"}`; `docker port ... 7777` -> `127.0.0.1:7777`. `tests/unit/controller/test_app.py` passes; 28 safety tests still pass. Committed de0eea7.
 
 ### M1.12 Outbound allowlist for the controller
 - **Goal:** the only container with internet access can reach model providers and nothing else.
 - **Depends on:** M1.11.
 - **Files:** `purplebox/controller/egress.py`, `compose.yml`, `tests/safety/test_egress_allowlist.py`.
 - **Checklist**
-  - [ ] A small forward proxy on `egress` with an allowlist built from the configured providers' hosts; the controller's HTTP clients use it.
-  - [ ] A request to any other host is refused and written to the audit log.
-  - [ ] `host.docker.internal` is allowed only when a local model (Ollama) is configured.
-  - [ ] This guards against mistakes and bad configuration. It is not a sandbox: the controller still sits on `egress`, and its own code is trusted.
+  - [x] A small forward proxy on `egress` with an allowlist built from the configured providers' hosts; the controller's HTTP clients use it.
+  - [x] A request to any other host is refused and written to the audit log.
+  - [x] `host.docker.internal` is allowed only when a local model (Ollama) is configured.
+  - [x] This guards against mistakes and bad configuration. It is not a sandbox: the controller still sits on `egress`, and its own code is trusted.
 - **Verify**
   ```bash
   uv run pytest tests/safety/test_egress_allowlist.py -v
   ```
   Expected: a call to a configured provider host passes; a call to `example.com` is refused with an audit line.
+- 2026-12-26: done. Implemented in-process (the controller's own code is trusted; not a sandbox) as an allowlisting httpx transport in `purplebox/controller/egress.py`: `build_allowlist` from the configured providers' hosts and any OpenAI-compatible base URLs; `AllowlistTransport` refuses a host not on the list, raising `EgressBlocked` and writing `kind: egress_blocked` to the audit log; `make_async_client` wires it into an `httpx.AsyncClient`. `host.docker.internal` is allowed only when `ollama` is configured. `tests/safety/test_egress_allowlist.py` 5 tests pass (provider host via MockTransport allowed; `example.com` refused + audit line; ollama gateway; base-url host; no gateway without ollama). Deviation: `compose.yml` needed no change -- the controller is already the only `egress` member. ruff + `mypy purplebox` clean. Committed c69c3b2.
 
 ---
 
