@@ -141,3 +141,10 @@ def test_fix_list_only_for_own_target(tmp_path: Path) -> None:
 def test_base_rate_keeps_one_decimal(tmp_path: Path) -> None:
     md = build_report(_folder(tmp_path, base_rate=0.0038))[1].read_text()
     assert "0.4%" in md  # a sub-1% base rate must not round to 0%
+
+
+def test_log_note_appears_for_own_target(tmp_path: Path) -> None:
+    md = build_report(_folder(tmp_path, log_note="'web' declares no log file; blue sees the gate log only"))[
+        1
+    ].read_text()
+    assert "Target log" in md and "gate log only" in md

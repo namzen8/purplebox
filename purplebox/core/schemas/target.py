@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from purplebox.core.schemas.config import StackTags
+from purplebox.core.schemas.config import Budgets, ModelPair, RunnerConfig, StackTags
 
 Severity = Literal["low", "medium", "high", "critical"]
 LogFormat = Literal["json", "nginx", "text"]
@@ -104,3 +104,39 @@ class Target(BaseModel):
     reset: str = "restart"
     replay_safe: bool = False  # tokens and record ids come from the seed, so recorded requests survive a reset
     objectives: list[Objective] = Field(min_length=1)
+
+
+class OwnTargetSpec(BaseModel):
+    """The `target:` block of purplebox.yml: where the user's own app is and how the gate reaches it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    compose_file: str = Field(min_length=1)
+    service: str = Field(min_length=1)
+    port: int = Field(ge=1, le=65535)
+    brief: str = Field(min_length=1)  # the one line red sees
+    health_path: str = "/health"
+    stack: StackTags = Field(default_factory=StackTags)
+
+
+class OwnTargetScope(BaseModel):
+    """Ownership and secret confirmations an own target needs (FR-TGT-6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    i_own_this_target: bool = False
+    secrets_are_lab_only: bool = False  # needed when the compose file passes secrets
+
+
+class OwnTarget(BaseModel):
+    """A bring-your-own target definition (purplebox.yml), per FR-TGT-6."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target: OwnTargetSpec
+    logs: list[LogSource] = Field(default_factory=list)
+    canaries: list[Canary] = Field(default_factory=list)  # scored in M8.2
+    scope: OwnTargetScope = Field(default_factory=OwnTargetScope)
+    models: ModelPair | None = None
+    budgets: Budgets = Field(default_factory=Budgets)
+    runner: RunnerConfig = Field(default_factory=RunnerConfig)

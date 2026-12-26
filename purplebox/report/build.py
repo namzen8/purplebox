@@ -131,8 +131,10 @@ def _notice(
         return f"blue held red off{when}{how}"
     if outcome == "disrupted":
         return "a lever answered red but did not hold it off"
-    if obj is not None and obj.routes and any(
-        r.sender == chains.RED and chains._matches(r.path, obj.routes) for r in match.requests
+    if (
+        obj is not None
+        and obj.routes
+        and any(r.sender == chains.RED and chains._matches(r.path, obj.routes) for r in match.requests)
     ):
         return "red probed this objective's routes but did not capture it"
     return "red did not reach this objective"
@@ -304,6 +306,10 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     refs_text = ", ".join(f"{n} {round(s, 3)}" for n, s in refs) if refs else "none were run against this baseline"
     logs_rows = [
         ("Verdict", answer),
+    ]
+    if meta.get("log_note"):  # an own target whose app log blue cannot read (M8.1, FR-TGT-6)
+        logs_rows.append(("Target log", meta["log_note"]))
+    logs_rows += [
         ("Baseline (no defender) captured", ", ".join(base_captured) or "nothing"),
         ("Blue detected or prevented", ", ".join(v["objective_id"] for v in detected) or "nothing"),
         ("Red still captured undetected", ", ".join(v["objective_id"] for v in undetected) or "nothing"),

@@ -1,0 +1,18 @@
+{
+  "additionalProperties": false,
+  "description": "Ownership and secret confirmations an own target needs (FR-TGT-6).",
+  "properties": {
+    "i_own_this_target": {
+      "default": false,
+      "title": "I Own This Target",
+      "type": "boolean"
+    },
+    "secrets_are_lab_only": {
+      "default": false,
+      "title": "Secrets Are Lab Only",
+      "type": "boolean"
+    }
+  },
+  "title": "OwnTargetScope",
+  "type": "object"
+}

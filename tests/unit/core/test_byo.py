@@ -1,0 +1,196 @@
+"""Pure-generator tests for the bring-your-own target override (M8.1, FR-TGT-6)."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from purplebox.core.byo import build_lab_compose, scan_secrets
+from purplebox.core.safety import UnsafeTarget
+from purplebox.core.schemas.target import OwnTarget
+
+ROOT = yaml.safe_load((Path(__file__).resolve().parents[3] / "compose.yml").read_text())
+
+
+def _cfg(**over):
+    data = {
+        "target": {"compose_file": "docker-compose.yml", "service": "web", "port": 3000, "brief": "an app"},
+        "scope": {"i_own_this_target": True},
+        "logs": [{"service": "web", "format": "json", "path": "/var/log/app/app.jsonl"}],
+    }
+    data.update(over)
+    return OwnTarget.model_validate(data)
+
+
+def _user(**services):
+    return {"services": services}
+
+
+def _web(**extra):
+    base = {"image": "node:20.11-alpine", "depends_on": {"db": {"condition": "service_started"}}}
+    base.update(extra)
+    return base
+
+
+def _db(**extra):
+    base = {
+        "image": "postgres:16.10-alpine",
+        "volumes": [{"type": "volume", "source": "pgdata", "target": "/var/lib/postgresql/data"}],
+    }
+    base.update(extra)
+    return base
+
+
+def _build(cfg, user, secrets=()):
+    return build_lab_compose(ROOT, user, cfg, Path("/tmp/byo"), list(secrets))
+
+
+def test_happy_path_services_on_backend_labelled_no_ports():
+    res = _build(_cfg(), _user(web=_web(), db=_db()))
+    svcs = res.compose["services"]
+    assert "target" not in svcs and "labshop-internal" not in svcs
+    for name in ("web", "db"):
+        assert svcs[name]["networks"] == ["backend"]
+        assert svcs[name]["labels"]["purplebox.role"] == "target"
+        assert "ports" not in svcs[name]
+    assert svcs["gate"]["environment"]["TARGET_URL"] == "http://web:3000"
+    assert svcs["gate"]["depends_on"] == {"web": {"condition": "service_started"}}
+    assert res.services == ["db", "web"]  # datastore resets first
+    assert res.has_app_log and res.log_note == "" and res.log_basename == "app.jsonl"
+
+
+def test_named_volume_becomes_tmpfs_and_log_volume_mounted():
+    res = _build(_cfg(), _user(web=_web(), db=_db()))
+    db_vols = res.compose["services"]["db"]["volumes"]
+    assert {"type": "tmpfs", "target": "/var/lib/postgresql/data"} in db_vols
+    web_vols = res.compose["services"]["web"]["volumes"]
+    assert {"type": "volume", "source": "applogs", "target": "/var/log/app"} in web_vols
+
+
+def test_ports_networks_extra_hosts_are_stripped():
+    web = _web(ports=["3000:3000"], networks=["frontend"], extra_hosts=["evil:1.2.3.4"])
+    res = _build(_cfg(), _user(web=web, db=_db()))
+    out = res.compose["services"]["web"]
+    assert "ports" not in out and out["networks"] == ["backend"] and "extra_hosts" not in out
+
+
+def test_reserved_service_name_refused():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(
+            _cfg(target={"compose_file": "docker-compose.yml", "service": "web", "port": 3000, "brief": "x"}),
+            _user(web=_web(), gate={"image": "nginx:1.27"}),
+        )
+    assert any("reserved" in r.reason for r in exc.value.refusals)
+
+
+def test_unknown_key_refused_by_name():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=_web(network_mode="host"), db=_db()))
+    assert any("network_mode" in r.field for r in exc.value.refusals)
+
+
+def test_writable_and_socket_and_outside_binds_refused_readonly_inside_kept():
+    web = _web(volumes=["/etc/evil:/data"])  # absolute, writable -> refused
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=web, db=_db()))
+    assert any("writable bind" in r.reason for r in exc.value.refusals)
+
+    sock = _web(volumes=["/var/run/docker.sock:/sock:ro"])
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=sock, db=_db()))
+    assert any("Docker socket" in r.reason for r in exc.value.refusals)
+
+    inside = _web(volumes=["./seed:/seed:ro"])
+    res = _build(_cfg(), _user(web=inside, db=_db()))
+    expected_bind = {"type": "bind", "source": "./seed", "target": "/seed", "read_only": True}
+    assert expected_bind in res.compose["services"]["web"]["volumes"]
+
+
+def test_shared_named_volume_refused():
+    web = _web(volumes=[{"type": "volume", "source": "shared", "target": "/a"}])
+    db = _db(volumes=[{"type": "volume", "source": "shared", "target": "/b"}])
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=web, db=db))
+    assert any("shared between services" in r.reason for r in exc.value.refusals)
+
+
+def test_i_own_required():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(scope={"i_own_this_target": False}), _user(web=_web(), db=_db()))
+    assert any(r.field == "i_own_this_target" for r in exc.value.refusals)
+
+
+def test_secrets_refused_without_confirmation_then_allowed():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=_web(), db=_db()), secrets=["DB_PASSWORD", "env_file"])
+    msg = exc.value.refusals[0].reason
+    assert "DB_PASSWORD" in msg and "env_file" in msg
+    res = _build(
+        _cfg(scope={"i_own_this_target": True, "secrets_are_lab_only": True}),
+        _user(web=_web(), db=_db()),
+        secrets=["DB_PASSWORD"],
+    )
+    assert "web" in res.compose["services"]
+
+
+def test_log_at_root_and_collision_refused():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(logs=[{"service": "web", "format": "json", "path": "/app.jsonl"}]), _user(web=_web(), db=_db()))
+    assert any("directory to mount" in r.reason for r in exc.value.refusals)
+
+    cfg = _cfg(
+        logs=[
+            {"service": "web", "format": "json", "path": "/var/log/app/x.jsonl"},
+            {"service": "db", "format": "json", "path": "/var/log/app/x.jsonl"},
+        ]
+    )
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(cfg, _user(web=_web(), db=_db()))
+    assert any("collides" in r.reason for r in exc.value.refusals)
+
+
+def test_report_note_when_no_log_or_wrong_format():
+    res = _build(_cfg(logs=[]), _user(web=_web(), db=_db()))
+    assert not res.has_app_log and "gate log only" in res.log_note
+
+    res = _build(
+        _cfg(logs=[{"service": "web", "format": "nginx", "path": "/var/log/app/a.log"}]), _user(web=_web(), db=_db())
+    )
+    assert not res.has_app_log and "gate log only" in res.log_note
+
+
+def test_scan_secrets_reads_raw_yaml():
+    raw = """
+services:
+  web:
+    image: node:20
+    env_file: .env
+    environment:
+      DB_PASSWORD: hunter2
+      PORT: "3000"
+      API_TOKEN: abc
+"""
+    found = scan_secrets(raw)
+    assert "env_file" in found and "DB_PASSWORD" in found and "API_TOKEN" in found
+    assert "PORT" not in found
+
+
+def test_scan_secrets_catches_word_segments_and_build_args():
+    raw = """
+services:
+  web:
+    image: node:20
+    environment:
+      STRIPE_KEY: sk_live
+      APP_KEY: base64:x
+      DB_PASS: hunter2
+      HOSTNAME: web
+    build:
+      context: .
+      args:
+        GITHUB_TOKEN: ghp_x
+        PUBLIC_URL: http://x
+"""
+    found = scan_secrets(raw)
+    assert {"STRIPE_KEY", "APP_KEY", "DB_PASS", "GITHUB_TOKEN"} <= set(found)
+    assert "HOSTNAME" not in found and "PUBLIC_URL" not in found

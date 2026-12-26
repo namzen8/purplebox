@@ -1293,19 +1293,37 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 
 ## M8. Your own app
 
-### M8.1 Own target override
-- **Goal:** run any compose app safely in the lab, without touching the user's real data.
+### M8.1a Own target override: generator
+- **Goal:** from `purplebox.yml`, generate a sealed-lab compose for the user's own app and prove it is valid and sealed, without touching the user's real data.
 - **Depends on:** M1.10, M2.1, M2.5, M7.1.
-- **Files:** `purplebox/core/byo.py`, `tests/fixtures/byo-express/`, `tests/fixtures/byo-django/`.
+- **Files:** `purplebox/core/byo.py`, `purplebox/core/schemas/target.py`, `purplebox/report/build.py`, `tests/fixtures/byo-express/`.
 - **Checklist**
-  - [ ] From `purplebox.yml`, generate an override: services on `backend` only, no host ports, no extra networks or hosts, target label.
-  - [ ] Every named volume is put on temporary lab storage, so it starts empty and a restart clears it. `purplebox.yml` names a log file per service; the override mounts the shared log volume there. With no log file, blue gets the gate log only and the report says so. Bind mounts are refused, except read-only ones inside the compose file's folder.
-  - [ ] If the compose file passes secrets (`env_file`, or variable names that look like keys, tokens or passwords), refuse to start without `secrets_are_lab_only: true` and list the names found.
+  - [x] From `purplebox.yml`, generate a complete compose (not an overlay): services on `backend` only, no host ports, no extra networks or hosts, every service labelled `purplebox.role=target`, the gate pointed at the entry service.
+  - [x] Load the user compose through `docker compose config` with a minimal environment, so a lab control token can never resolve into a user value (hard rule 9).
+  - [x] Every named or anonymous volume becomes a per-service tmpfs at its destination; a bind mount is refused unless read-only inside the compose folder; a named volume shared by two services is refused.
+  - [x] `purplebox.yml` names a log file per service; the override mounts the shared log volume at the file's directory. With no readable (JSON) log, blue gets the gate log only and the report says so (`meta["log_note"]`).
+  - [x] If the compose passes secrets (`env_file`, or variable names that look like keys, tokens or passwords, including build args), refuse without `secrets_are_lab_only: true` and list the names found.
+  - [x] An allowlist of service keys; `network_mode`, `privileged`, host pid/ipc, `dns`, `devices`, `cap_add`, `volumes_from`, `secrets`, `configs`, an unsafe `security_opt` or `build` option are refused by name.
+- **Verify**
+  ```bash
+  uv run pytest tests/unit/core/test_byo.py tests/integration/byo/test_generate.py -v
+  ```
+  Expected: the pure generator strips and refuses as above; `generate()` on the Express fixture produces a compose that passes `docker compose config -q`; a user reference to a lab token resolves to nothing.
+- 2026-12-27: done. Generator, schema (`OwnTarget`/`OwnTargetSpec`/`OwnTargetScope`), report `log_note` row, Express fixture and 16 tests (13 unit + 3 loader) in place; `docker compose config -q` on the generated Express compose passes.
+
+### M8.1b Own target override: in the lab
+- **Goal:** bring a generated own target up in the sealed lab, serve it through the gate, and prove the tmpfs rewrite and reset really protect the user's data.
+- **Depends on:** M8.1a.
+- **Files:** `tests/fixtures/byo-django/`, `tests/integration/byo/test_override.py`, `purplebox/controller/match.py` (reset takes a service list; `match.json` gains `own_target` and `log_note`).
+- **Checklist**
+  - [ ] A writer saves the generated compose (mode 0600, outside `runs/`); it comes up with `-p purplebox --project-directory <repo root>` and both the Express and Django fixtures answer through the gate.
+  - [ ] A named volume holding a marker is empty inside the lab (tmpfs), and the real external volume still holds the marker afterwards; a row written during one match is gone after the controller reset.
+  - [ ] The reset restarts every `purplebox.role=target` service (the generator's list), datastore first; the Django fixture names its database `db`.
 - **Verify**
   ```bash
   uv run pytest tests/integration/byo/test_override.py -v
   ```
-  Expected: generated compose files for both fixtures pass the target guard, and both apps answer through the gate; a fixture volume holding a marker file is empty inside the lab, and a row written during one match is gone after the reset; a fixture with a writable bind mount is refused; a fixture with `DB_PASSWORD` and no confirmation is refused.
+  Expected: both apps answer through the gate; a fixture volume holding a marker file is empty inside the lab, and a row written during one match is gone after the reset; a fixture with a writable bind mount is refused; a fixture with `DB_PASSWORD` and no confirmation is refused.
 
 ### M8.2 Canaries
 - **Goal:** own targets get objectives the judge can check.
