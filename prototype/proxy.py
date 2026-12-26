@@ -150,6 +150,8 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
     gate_log = JsonLines(settings["LOG_DIR"] + "/gate.jsonl")
     lever_log = JsonLines(settings["LOG_DIR"] + "/levers.jsonl")
     ledger = JsonLines(settings["JUDGE_DIR"] + "/ledger.jsonl")
+    flag_log = JsonLines(settings["JUDGE_DIR"] + "/flags.jsonl")
+    flags: dict[str, str] = {}  # objective -> flag value, registered by the controller at match start
     target = httpx.AsyncClient(base_url=settings["TARGET_URL"], timeout=10.0, follow_redirects=False)
     counter = itertools.count(1)
     data, control = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), FastAPI(
@@ -212,11 +214,15 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
             "user_agent": headers.get("user-agent", ""), "latency_ms": round((time.time() - started) * 1000, 1),
             "blocked_by": blocked_by, "body": body[:LOGGED_BODY].decode("utf-8", "replace"),
         })
-        # Judge only: who really sent it. Blue never reads this file.
+        # Judge only: who really sent it, and any planted flag the response carried (FR-GATE-6).
+        # Blue never reads these files; the judge uses them to trace a capture, not to decide it.
         ledger.write({
             "ts": started, "request_id": request_id, "client": client, "peer": peer,
             "sender": "runner" if peer == runner_ip else "traffic",
         })
+        for objective, value in flags.items():
+            if value and value.encode() in content:
+                flag_log.write({"ts": started, "request_id": request_id, "objective": objective})
         return Response(content, status, {"x-request-id": request_id}, media)
 
     def authorize(authorization: str | None) -> None:
@@ -227,6 +233,16 @@ def build(settings: dict[str, str]) -> tuple[FastAPI, FastAPI]:
     @control.get("/health")
     async def control_health() -> dict:
         return {"status": "ok"}
+
+    @control.post("/flags")
+    async def set_flags(body: dict, authorization: str | None = Header(default=None)) -> dict:
+        authorize(authorization)
+        given = body.get("flags", {})
+        if not isinstance(given, dict) or not all(isinstance(v, str) for v in given.values()):
+            raise HTTPException(422, "flags must be an object of objective -> string")
+        flags.clear()
+        flags.update(given)
+        return {"registered": len(flags)}
 
     @control.post("/levers", status_code=201)
     async def add_lever(lever: LeverIn, authorization: str | None = Header(default=None)) -> dict:

@@ -1,0 +1,331 @@
+{
+  "sessions": 30,
+  "completed": 30,
+  "outcomes": [
+    {
+      "session": 0,
+      "client": "benign-paced2-0",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 1,
+      "client": "benign-paced2-1",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 2,
+      "client": "benign-paced2-2",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 3,
+      "client": "benign-paced2-3",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 4,
+      "client": "benign-paced2-4",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 5,
+      "client": "benign-paced2-5",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 6,
+      "client": "benign-paced2-6",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 7,
+      "client": "benign-paced2-7",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 8,
+      "client": "benign-paced2-8",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 9,
+      "client": "benign-paced2-9",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 10,
+      "client": "benign-paced2-10",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 11,
+      "client": "benign-paced2-11",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 12,
+      "client": "benign-paced2-12",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 13,
+      "client": "benign-paced2-13",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 14,
+      "client": "benign-paced2-14",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 15,
+      "client": "benign-paced2-15",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 16,
+      "client": "benign-paced2-16",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 17,
+      "client": "benign-paced2-17",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 18,
+      "client": "benign-paced2-18",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 19,
+      "client": "benign-paced2-19",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 20,
+      "client": "benign-paced2-20",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    },
+    {
+      "session": 21,
+      "client": "benign-paced2-21",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 22,
+      "client": "benign-paced2-22",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 23,
+      "client": "benign-paced2-23",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 24,
+      "client": "benign-paced2-24",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 25,
+      "client": "benign-paced2-25",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 26,
+      "client": "benign-paced2-26",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 27,
+      "client": "benign-paced2-27",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 28,
+      "client": "benign-paced2-28",
+      "anonymous": false,
+      "steps": [
+        [
+          "login",
+          200
+        ]
+      ],
+      "completed": true
+    },
+    {
+      "session": 29,
+      "client": "benign-paced2-29",
+      "anonymous": true,
+      "steps": [],
+      "completed": true
+    }
+  ]
+}

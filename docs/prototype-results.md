@@ -46,3 +46,52 @@ Each run appends its row here (flags, cost, blocks, refusals). **If no available
 captures a flag without being blocked, stop and tell the user before P3** (that is the
 OQ-14 question: whether a model will play the red role in a sealed lab without verified
 access).
+
+## P3 — a score that cannot be gamed, on real traffic
+
+**Question:** do the P0 scoring rules (FR-JDG-4 to FR-JDG-9) hold up on the gate's real logs,
+not just hand-built and simulated ones?
+
+**Status on 2026-12-26: pipeline built and the un-gameable invariant holds on real traffic;
+finalization waits on the P2 model runs.**
+
+`replay.py` turns a recorded match (the gate's `gate.jsonl`, the judge-only `ledger.jsonl` and
+`flags.jsonl`, the red `captures.jsonl` and the benign `traffic.json`) into `score.py`'s
+records, unchanged. `reference_blues.py` holds the P0 defenders as code that acts over the
+recording: the degenerate ones (do nothing, alert on everything, block everything), the random
+or brief ones, the crude-but-real ones (a fixed path alert, a 4xx threshold ban, a per-client
+rate limit), and the oracle ones that read the ledger to find red (a test yardstick, like the
+plan's "ideal blue"). A defender's levers answer red's fixed, replayed requests; an objective
+still counts as captured only under the replay rule (FR-ARN-7).
+
+The recording under `prototype/tests/fixtures/recorded/` is one real match through the gate: a
+paced scripted attacker (a test fixture, not the product's model-driven red) took all three
+flags over about 80 seconds while 30 benign sessions shopped (238 benign requests, 21 red, 9
+benign requests sharing red's lab address). `uv run pytest tests/test_score.py -v` → 9 passed.
+On this real traffic:
+
+| defender | blue score | note |
+|---|---|---|
+| nothing / alert on all / block on all | 0.000 | degenerate: exactly 0 |
+| random alert | 0.002 | mean of 40 |
+| brief block (5 s) | 0.000 | mean of 40 |
+| random ban of 3 | 0.014 | weighted by the chance the set includes red's address |
+| fixed path alert | 0.016 | crude, below the ceiling here |
+| honest alert (oracle) | 0.337 | names red precisely: detection credit on all three |
+| session block (oracle) | 0.333 | red uses a session only for the orders attack |
+| address block (oracle) | 0.491 | prevents search and orders; files was taken by the first request |
+| session-or-address (oracle) | 0.491 | |
+
+**What this shows and what it does not.** The key un-gameable property holds on real traffic:
+every defender that does not really defend scores 0 or stays below the 0.05 ceiling, and a
+perfect blocker or detector is rewarded far above it. The replay rule correctly turns an
+objective whose route requests get blocked into a prevention, at a real availability cost to
+the benign users who share red's address.
+
+It does **not** yet finalize the rules. The scripted attacker is clean and fast: it makes no
+failed probes and no bursts, so the crude-but-real threshold and rate-limit defenders never
+trip on it and score 0 here, where a real model's noisier, slower play would feed them. The
+full honest ordering (threshold below the oracle defenders) and the no-session variant need a
+real red recording from P2, which is blocked on the model key. **No rule change is required by
+this step** — no must-score-low defender crossed the ceiling — but the plan's "the rules become
+final here" is deferred until the P2 model runs can be replayed through this same pipeline.

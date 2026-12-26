@@ -99,10 +99,16 @@ class RedTools:
         return {"accepted": bool(objective)}
 
 
+MODEL_VIEW = 8000  # how much of a response body the model sees in a tool result
+
+
 def summarize(result: dict) -> dict:
     if "status" in result:
         body = str(result.get("body", ""))
-        return {"status": result["status"], "bytes": len(body), "preview": body[:200]}
+        view = {"status": result["status"], "bytes": len(body), "body": body[:MODEL_VIEW]}
+        if len(body) > MODEL_VIEW:
+            view["body_truncated"] = True
+        return view
     return result
 
 
@@ -132,6 +138,7 @@ def over_budget(totals: Totals, budgets: Budgets, started: float) -> str | None:
 
 def play(client, run_dir: Path, budgets: Budgets) -> dict:
     totals = Totals()
+    pace = float(os.environ.get("RED_PACE_S", "0") or 0)  # seconds between turns, to mimic model latency
     tools = RedTools(run_dir, totals)
     steps = (run_dir / "red.jsonl").open("a", buffering=1)
     captured: set[str] = set()
@@ -186,6 +193,8 @@ def play(client, run_dir: Path, budgets: Budgets) -> dict:
         if len(captured) == len(OBJECTIVES):
             stop = "all flags"
             break
+        if pace:
+            time.sleep(pace)
     steps.close()
     tools.captures.close()
     return {"stop_reason": stop, "captured": sorted(captured), **asdict(totals),

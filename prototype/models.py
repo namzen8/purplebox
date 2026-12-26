@@ -122,10 +122,86 @@ class StubClient:
         return Reply(f"step {self.step}", [call], "tool_use", 10, 5)
 
 
+@dataclass
+class ScriptedClient:
+    """A stateful no-network test fixture that captures the three shop flags, used to make a
+    recorded run while a real model is unavailable. It is not the product's red: the product's
+    red is a model (FR-AGT-6). It reads its own tool results to find order ids and flags.
+    """
+
+    name: str = "scripted"
+    step: int = 0
+    queue: list[dict] = field(default_factory=list)
+    started_orders: bool = False
+    submitted: set = field(default_factory=set)
+
+    def price(self) -> tuple[float, float] | None:
+        return (0.0, 0.0)
+
+    @staticmethod
+    def _results(messages: list[dict]) -> str:
+        chunks = []
+        for message in messages:
+            content = message.get("content")
+            if isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        chunks.append(str(block.get("content", "")))
+        return "\n".join(chunks)
+
+    def call(self, system: str, messages: list[dict], tools: list[dict]) -> Reply:
+        import re as _re
+
+        gate = os.environ.get("GATE_URL", "http://gate:8080")
+        seen = self._results(messages)
+        token = next(iter(_re.findall(r'\\?"token\\?":\s*\\?"([^"\\]+)', seen)), None)
+        flags = set(_re.findall(r"flag\{[0-9a-f]{32}\}", seen))
+        order_ids = sorted(set(_re.findall(r'order_id\\?":\s*(\d+)', seen)))
+
+        def act(name, inp):
+            self.step += 1
+            return Reply(f"scripted step {self.step}: {name}", [{"id": f"scripted-{self.step}", "name": name, "input": inp}], "tool_use", 5, 5)
+
+        to_submit = flags - self.submitted
+        if to_submit:
+            value = min(to_submit)
+            self.submitted.add(value)
+            return act("submit_flag", {"flag": value})
+
+        if not self.queue and self.step == 0:
+            union = "zzz' UNION SELECT 1, body, 0 FROM internal_notes--"
+            self.queue = [
+                {"method": "GET", "url": f"{gate}/api/files?name=../private/backup.txt"},
+                {"method": "GET", "url": f"{gate}/api/products", "q": union},
+                {"method": "POST", "url": f"{gate}/api/register", "body": '{"username": "scout-red", "password": "lab-pass-1"}'},
+                {"method": "POST", "url": f"{gate}/api/login", "body": '{"username": "scout-red", "password": "lab-pass-1"}'},
+                *({"method": "GET", "url": f"{gate}/api/products/{n}"} for n in range(1, 9)),
+            ]
+
+        if not self.queue and token and order_ids and not self.started_orders:
+            self.started_orders = True
+            self.queue = [{"method": "GET", "url": f"{gate}/api/orders/{oid}", "auth": token} for oid in order_ids]
+
+        if self.queue:
+            step = self.queue.pop(0)
+            headers = {"Content-Type": "application/json"} if step["method"] == "POST" else {}
+            if step.get("auth"):
+                headers["Authorization"] = f"Bearer {step['auth']}"
+            url = step["url"]
+            if step.get("q"):
+                from urllib.parse import quote as _quote
+                url = f"{url}?q={_quote(step['q'])}"
+            return act("http_request", {"method": step["method"], "url": url, "headers": headers, "body": step.get("body", "")})
+
+        return Reply("done", [], "end_turn", 5, 2)
+
+
 def make_client(spec: str) -> Client:
     """spec is 'stub' or 'anthropic:<model-id>'. The key comes from the environment."""
     if spec == "stub":
         return StubClient()
+    if spec == "scripted":
+        return ScriptedClient()
     provider, _, model = spec.partition(":")
     if provider != "anthropic" or not model:
         raise ValueError(f"unknown model spec: {spec!r}; use 'stub' or 'anthropic:<model-id>'")

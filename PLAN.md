@@ -98,16 +98,17 @@ Rules for the prototype:
 - **Depends on:** P2, P0.
 - **Files:** `prototype/score.py`, `prototype/reference_blues.py`, `prototype/tests/test_score.py`.
 - **Checklist**
-  - [ ] A ledger from the proxy that says which request ids are red's and which are benign, and which benign sessions reached their end.
-  - [ ] Replay of the recorded red runs from P2 at their original timing, so every defender faces the same attacker.
-  - [ ] The defenders of P0 as live code against the proxy: the ones that must score low (FR-JDG-9) and the honest ones.
-  - [ ] Defenders that act at random are not judged from a handful of runs. For a random ban, score one run where the ban includes red's address and one where it does not, and weight them by the chance of each (for 3 of 20 addresses: 15% and 85%). For the 5 second block, score start times spread evenly over the match and take the mean. The "ideal" blue reads the ledger to find red, so it is a test tool only.
-  - [ ] `score.py` from P0 runs unchanged on the proxy's logs and ledger.
+  - [x] A ledger from the proxy that says which request ids are red's and which are benign, and which benign sessions reached their end.
+  - [~] Replay of the recorded red runs from P2 at their original timing, so every defender faces the same attacker. Done for a scripted recording; the P2 model recordings are pending.
+  - [x] The defenders of P0 as live code against the proxy: the ones that must score low (FR-JDG-9) and the honest ones.
+  - [x] Defenders that act at random are not judged from a handful of runs. For a random ban, score one run where the ban includes red's address and one where it does not, and weight them by the chance of each (for 3 of 20 addresses: 15% and 85%). For the 5 second block, score start times spread evenly over the match and take the mean. The "ideal" blue reads the ledger to find red, so it is a test tool only.
+  - [x] `score.py` from P0 runs unchanged on the proxy's logs and ledger.
 - **Verify**
   ```bash
   cd prototype && uv run pytest tests/test_score.py -v
   ```
   Expected: on the replayed runs every "must score low" defender is below 0.05 and the honest defenders keep the order they had in P0. The ideal blue's score on replayed runs is printed as the practical maximum; it can be below 0.9 when red takes a flag with its first request or attacks without a session. **This step is where the scoring rules become final.** If any defender lands on the wrong side, stop and change FR-JDG-4 to FR-JDG-6 with the user, then run P0 and this step again.
+- 2026-12-26: pipeline done and tested; finalization deferred to the P2 model runs. New files: `replay.py` (turns the gate's real logs, the judge-only ledger and flag log, red's captures and the benign session outcomes into `score.py`'s records unchanged, and replays red's fixed requests against a defender under the FR-ARN-7 capture rule), `reference_blues.py` (the P0 defenders as code over the recording: degenerate, random, crude-but-real, and the ledger-reading oracles that mark the ceiling), and `tests/test_score.py` (9 tests, Verify passes). To record a real match the gate now matches planted flags (FR-GATE-6): the controller, which holds FLAG_KEY, registers the flag values with the gate over its control API, and the gate writes a judge-only `flags.jsonl` of which response carried one; the gate never holds FLAG_KEY. The benign generator now names each shopper to the gate so they spread across the address pool (FR-TRF-2); a flaw where every benign request shared one address is fixed. On a real recording (a paced scripted attacker, a test fixture, took all three flags while 30 benign sessions shopped) the un-gameable invariant holds: nothing/alert-all/block-all score exactly 0, random and brief defenders and a weighted random ban stay below 0.05, and the oracle defenders score 0.33 to 0.49. Not final because the scripted attacker is clean and fast, so the crude-but-real threshold and rate-limit references never trip and score 0 here, and the honest ordering and the no-session variant need a model's real red run (blocked with P2). No must-score-low defender crossed the ceiling, so no rule change is owed now; results in `docs/prototype-results.md`.
 
 ### P4 The bet: AI blue against the threshold rule
 - **Goal:** decide whether the project is worth building.

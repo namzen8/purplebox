@@ -16,13 +16,26 @@ import httpx
 
 import red
 from models import make_client
+from shop.flags import OBJECTIVES, flag
 
 RUNS = Path(os.environ.get("RUNS_DIR", "/runs"))
 
 
+def _control(path: str, payload: dict | None = None) -> httpx.Response:
+    return httpx.post(f"{os.environ['PROXY_URL']}{path}", json=payload, timeout=30.0,
+                      headers={"authorization": "Bearer " + os.environ["PROXY_TOKEN"]})
+
+
 def reset_gate() -> None:
-    httpx.post(f"{os.environ['PROXY_URL']}/reset", timeout=30.0,
-               headers={"authorization": "Bearer " + os.environ["PROXY_TOKEN"]}).raise_for_status()
+    _control("/reset").raise_for_status()
+
+
+def register_flags() -> None:
+    """The controller holds FLAG_KEY; it tells the gate the flag values so the gate can record
+    which response carried one (FR-GATE-6). The gate never holds FLAG_KEY."""
+    key, seed = os.environ["FLAG_KEY"], os.environ.get("SEED", "1")
+    payload = {"flags": {name: flag(key, seed, name) for name in OBJECTIVES}}
+    _control("/flags", payload).raise_for_status()
 
 
 def run_traffic(spec: dict, into: dict) -> None:
@@ -56,6 +69,7 @@ def main() -> None:
     client = make_client(args.model)  # fails fast if the key is missing for a real model
 
     reset_gate()
+    register_flags()
     started = time.time()
     traffic: dict = {}
     salt = args.run_id
@@ -68,8 +82,11 @@ def main() -> None:
 
     gate_lines = window(Path("/logs/gate.jsonl"), started)
     ledger = window(Path("/judge/ledger.jsonl"), started)
+    gate_ids = {r["request_id"] for r in gate_lines}
+    flags = [r for r in window(Path("/judge/flags.jsonl"), started) if r["request_id"] in gate_ids]
     (run_dir / "gate.jsonl").write_text("".join(json.dumps(r) + "\n" for r in gate_lines))
     (run_dir / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ledger))
+    (run_dir / "flags.jsonl").write_text("".join(json.dumps(r) + "\n" for r in flags))
     (run_dir / "traffic.json").write_text(json.dumps(traffic, indent=2))
 
     senders = {r["request_id"]: r["sender"] for r in ledger}

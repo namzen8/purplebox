@@ -18,6 +18,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 GATE_URL = os.environ.get("GATE_URL", "http://gate:8080")
+CLIENT_HEADER = "x-lab-client"  # the gate reads it to spread clients across the address pool, then strips it
 WORDS = ["lamp", "note", "bag", "bottle", "phone", "key", "mouse", "stand", "", "desk"]
 DOCS = ["shipping.txt", "returns.txt", "ops-notes.txt"]
 
@@ -89,17 +90,17 @@ def build() -> FastAPI:
         rng = random.Random(f"{seed}:{spec.salt}")
         outcomes, started, index = [], time.time(), 0
         gap = spec.seconds / spec.sessions
-        with httpx.Client(timeout=30.0) as client:
-            while index < spec.sessions and time.time() - started < spec.seconds:
-                user = seeded_user(seed, spec.salt, index)
-                try:
+        while index < spec.sessions and time.time() - started < spec.seconds:
+            user = seeded_user(seed, spec.salt, index)
+            client_id = f"benign-{spec.salt}-{index}"  # each shopper is its own client to the gate
+            try:
+                with httpx.Client(timeout=30.0, headers={CLIENT_HEADER: client_id}) as client:
                     result = Session(random.Random(rng.random()), client).workflow(user)
-                except httpx.HTTPError as error:
-                    result = {"completed": False, "error": type(error).__name__}
-                outcomes.append({"session": index, **result})
-                client.cookies.clear()
-                index += 1
-                time.sleep(max(0.0, gap - 0.01))
+            except httpx.HTTPError as error:
+                result = {"completed": False, "error": type(error).__name__}
+            outcomes.append({"session": index, "client": client_id, **result})
+            index += 1
+            time.sleep(max(0.0, gap - 0.01))
         completed = sum(1 for o in outcomes if o.get("completed"))
         return {"sessions": len(outcomes), "completed": completed, "outcomes": outcomes}
 
