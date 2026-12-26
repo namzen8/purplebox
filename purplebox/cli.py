@@ -75,7 +75,20 @@ def match(
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
     """Play one match (or a baseline run with --no-blue, or a fixed attacker with --replay-red)."""
-    _todo()
+    if not no_blue:
+        typer.echo("only --no-blue (the baseline run) is implemented so far (M4.9); blue arrives in M5+")
+        raise typer.Exit(USER_ERROR)
+    if not red:
+        typer.echo("--red is required")
+        raise typer.Exit(USER_ERROR)
+    from purplebox.controller.match import run_baseline
+
+    try:
+        run_dir = run_baseline(target, red, seed, minutes=minutes)
+    except RuntimeError as error:
+        typer.echo(f"match failed: {error}")
+        raise typer.Exit(SAFETY_REFUSAL) from error
+    typer.echo(f"match complete: {run_dir}")
 
 
 @app.command()

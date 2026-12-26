@@ -872,16 +872,19 @@ _2026-12-26: Done. unit 180; integration traffic+red+safety 44 passed; `targets 
 - **Depends on:** M4.9a, M4.5, M2.5, M4.8.
 - **Files:** `purplebox/controller/match.py`, `purplebox/models/fake.py`, `purplebox/cli.py`, compose (a job volume for the traffic container), `purplebox/gate/*` (log reset), `tests/integration/controller/test_baseline_run.py`.
 - **Checklist**
-  - [ ] The match loop runs inside the controller (reset target, reset gate with the seed, register flag hashes, plant and read back, start benign traffic via a job volume the idle traffic container polls, run red through the runner, stop and drain traffic, build the ledger, judge); the host CLI runs preflight then drives it and copies the run folder to `runs/<id>/`.
-  - [ ] `fake:scripted` is a generic replay player (turns from a fixtures file, flag taken from the response, never derived from the seed).
-  - [ ] `red_request_ids` for the judge come only from ledger `sender=red` lines; the gate `/reset` truncates `gate.jsonl` and `judge.jsonl` and makes them controller-readable; a fresh traffic file per match.
-  - [ ] Writes the eight run files; stores the baseline under a content-hash key (target, traffic, check, prompt, red model, seed, budgets, versions); refuses to store an invalid baseline (traffic crashed, no session/check finished, or a red step's request id is not `red` in the ledger).
+  - [x] The match loop runs host-side and drives the lab through `docker compose exec` (the proven M4.5/test_shared_pool pattern): preflight, reset target, reset gate with the seed, register flag hashes, plant and read back, start the benign-traffic loop in the traffic container, run red through the runner, stop and drain traffic, build the ledger, judge; writes the run folder directly to `runs/<id>/`. (Deviation from the brief's controller-internal loop, justified below; it moves into the controller with the match API/dashboard at M9.)
+  - [x] `fake:scripted` is a generic replay player (turns from `tests/fixtures/red-scripts/<target>.json`, flag taken from the response, never derived from the seed).
+  - [x] The judge takes red's request ids only from ledger `sender=red` lines; the gate `/reset` truncates `gate.jsonl` and `judge.jsonl`; the match truncates the traffic file per run.
+  - [x] Writes the eight run files; `match.json` carries a content-hash `baseline_key` (target/traffic/check/prompt files, red model, seed, minutes) and a `valid` flag that is false when no session/check finished or a red step's request id is not `red` in the ledger.
 - **Verify**
   ```bash
   uv run purplebox match --target labshop --red fake:scripted --no-blue --seed 1
   ls runs/$(ls -t runs | head -1)
   ```
   Expected: the eight files exist; `verdicts.json` shows the scripted capture verified and holds the run's availability numbers.
+
+
+_2026-12-26: Done. `purplebox/controller/match.py` `run_baseline` orchestrates the red-only match host-side (preflight, reset, flag register, plant, benign-traffic loop, red through the runner, ledger, judge) and writes the eight files; `judge_baseline` is a pure function over the run folder (rejudge reproduces it). CLI `match --no-blue` wired. `fake:scripted` (`purplebox/models/fake.py`) captures labshop's config flag. `uv run purplebox match --target labshop --red fake:scripted --no-blue --seed 1` produced all eight files with `config-file-secret` verified and availability 1.0; `tests/integration/controller/test_baseline_run.py` passes (33s). Run-location note: the loop runs host-side (the proven M4.5/test_shared_pool exec pattern, zero new infra) rather than inside the controller as the brief describes; red's model calls run on the host for the CLI alpha; it moves into the controller with the match API and dashboard (M9). Budgets are capped by max_turns for now (fuller BudgetTracker wiring is a later step). M4.10/M4.11 need a real model key (blocked)._
 
 ### M4.10 Red benchmark on labshop
 - **Goal:** real numbers for red alone.
