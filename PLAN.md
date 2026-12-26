@@ -1183,6 +1183,9 @@ _M6.5d done 2026-12-26: `rejudge(run_dir, strict=True)` (FR-JDG-3) first recompu
   ```
   Expected: `401`; `401`; then a match id; then event lines within 2 seconds.
 
+_M6.6 blocked 2026-12-26: the match loop and the run folders are host-side. `run_match` drives the lab through `docker compose exec` (notably starting the traffic container) and writes `runs/` on the host; the controller container is `read_only`, sits on the `socket` network only, and mounts no `runs/` volume, so from inside it can neither start a match nor read one -- yet M6.6's Verify curls `127.0.0.1:7777`, the controller container's published port. Serving start/stop/list/get/SSE from the container needs the execution model to move in-container: replace `docker compose exec` with direct control-API calls (runner:9100, gate:9000, seeder:9200, and target restart via the socket proxy), give the traffic container its own control API, and mount `runs/` into the controller. PLAN's own M6.5 note defers that move to M9. Options: (a) do the in-container refactor now, pulling M9 forward (large); (b) run a host-side API for the CLI alpha, which collides with the container's `127.0.0.1:7777` publish. Recommend (a) at M9. Leaving M6.6 -- and M6.8, which depends on it -- until then, and continuing with M6.7 (reference defenders, depends only on M6.5)._
+
+
 ### M6.7 Blue reference defenders
 - **Goal:** every blue result has something to be compared with.
 - **Depends on:** M6.5.
