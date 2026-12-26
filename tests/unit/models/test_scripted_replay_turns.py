@@ -42,3 +42,18 @@ def test_use_token_without_a_token_sends_no_auth_header() -> None:
     m = ScriptedModel([{"tool": "http_request", "args": {"url": "u"}, "use_token": True}])
     tc = m.call([]).tool_calls[0]
     assert "headers" not in json.loads(tc.arguments)
+
+
+def test_detect_lever_fills_target_from_matched_event() -> None:
+    # A block_session lever whose target is taken live from the matched event's session_hash (the
+    # gate re-randomises that key each match, so it cannot be known ahead of time).
+    lever = {"action": "block_session", "target_from": "session_hash"}
+    m = ScriptedModel([{"detect": {"where": {"path": "/api/marker"}, "lever": lever}}])
+    m.call([])  # query the logs
+    events = [{"request_id": "r1", "session_hash": "sess9"}]
+    content = json.dumps({"total": 1, "events": events})
+    qres = [{"role": "tool", "name": "logs_query", "content": content}]
+    m.call(qres)  # check -> alert
+    tc = m.call(qres).tool_calls[0]  # lever
+    assert tc.name == "gate_action"
+    assert json.loads(tc.arguments) == {"action": "block_session", "target": "sess9"}

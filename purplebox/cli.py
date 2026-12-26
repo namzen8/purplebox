@@ -193,7 +193,7 @@ def matches_rejudge(
         raise typer.Exit(USER_ERROR)
     try:
         out = rejudge_to_file(run_dir, strict=strict)
-    except NotImplementedError as error:
+    except (NotImplementedError, RuntimeError) as error:  # a replay run has no submit_flag steps to confirm
         typer.echo(str(error))
         raise typer.Exit(USER_ERROR) from error
     typer.echo(f"wrote {out}")

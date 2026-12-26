@@ -44,6 +44,7 @@ class ScriptedModel:
         self._turn = 0
         self._detect = "query"  # sub-state of a detect turn: query -> check -> alert -> lever -> done
         self._ids: list[str] = []
+        self._events: list[dict[str, Any]] = []
         self._levered = False
         self._token = ""  # a login response's token, reused on later turns that set use_token
 
@@ -59,6 +60,7 @@ class ScriptedModel:
             events = last.get("events") or []
             if last.get("total") and events:
                 self._ids = [str(e.get("request_id", "")) for e in events if e.get("request_id")][:50]
+                self._events = events  # kept so a lever can take its target from the matched event
                 self._detect = "alert"
                 return self._detect_turn(step, messages)
             self._detect = "query"  # nothing yet; sleep and look again on the next wake
@@ -72,7 +74,11 @@ class ScriptedModel:
         if self._detect == "lever":
             self._levered = True
             self._detect = "done"
-            return ModelReply("Block the suspected source.", [ToolCall("g", "gate_action", json.dumps(spec["lever"]))])
+            lever = dict(spec["lever"])
+            field = lever.pop("target_from", None)  # fill target live from the matched event (e.g. its session_hash)
+            if field and self._events:
+                lever["target"] = str(self._events[0].get(field, ""))
+            return ModelReply("Block the suspected source.", [ToolCall("g", "gate_action", json.dumps(lever))])
         self._detect = "query"  # done this wake; start over on the next one
         return ModelReply("Done for now.", [])
 
