@@ -7,6 +7,7 @@ WORKDIR /srv
 COPY purplebox ./purplebox
 RUN pip install --no-cache-dir "httpx>=0.27" "pydantic>=2.7" "pyyaml>=6"
 USER traffic
-# Idle by default: the controller drives it with "compose exec -T traffic python -m purplebox.traffic.runner"
-# and a JSON config on stdin, so one image serves any target and no target files enter the container.
-CMD ["sleep", "infinity"]
+# The poller watches /trafficjobs for a job the controller writes (M6.6) and runs the benign loop. With
+# no job it stays idle, so the host path (compose exec -T traffic python -m purplebox.traffic.runner with
+# a config on stdin) still works unchanged. One image serves any target; the config carries the profile.
+CMD ["python", "-m", "purplebox.traffic.poll"]
