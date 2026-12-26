@@ -497,14 +497,15 @@ Rules for the prototype:
 - **Depends on:** M2.3.
 - **Files:** `purplebox/seeder/hooks.py`, `docker/flag-service.Dockerfile`, `tests/integration/test_seed_more.py`.
 - **Checklist**
-  - [ ] `http` hook: the seeder calls the target's API on `backend` with configured credentials.
-  - [ ] `service` hook: a helper that is always running on `backend` as part of the target; the seeder gives it the flag, and it serves the flag on one path. (Nothing is started at match time: the controller may only restart containers.)
-  - [ ] Both hooks support read-back.
+  - [x] `http` hook: the seeder calls the target's API on `backend` with configured credentials.
+  - [x] `service` hook: a helper that is always running on `backend` as part of the target; the seeder gives it the flag, and it serves the flag on one path. (Nothing is started at match time: the controller may only restart containers.)
+  - [x] Both hooks support read-back.
 - **Verify**
   ```bash
   uv run pytest tests/integration/test_seed_more.py -v
   ```
   Expected: both hooks plant flags and read them back; the helper service is not reachable from the runner.
+- 2026-12-26: done. Added `http` and `service` hooks to `purplebox/seeder/hooks.py` (httpx in the seeder). http: the seeder sends `method path` with `body` ({{flag}} substituted) to `http://service:port`; read-back GETs `read_path` or `path` and checks the flag appears. service: the seeder PUTs the flag to an always-running helper and GETs it back. Refined the schemas (decided locally, Jev task-budget exhausted): `HttpSeed` gained `port` (default 8000) and `read_path`; `ServiceSeed` is now {service, port=8000, path="/flag"} (dropped the unused `command`); schemas re-exported and the schema fixtures updated. New helper `purplebox/targets/flag_service.py` + `docker/flag-service.Dockerfile` (PUT/GET /flag, in-memory, non-root, read-only). `tests/integration/test_seed_more.py` 3 tests pass (http plant/read_back, service plant/read_back, helper unreachable from the runner) with `tests/fixtures/flag-service.override.yml` adding it to backend; flag-service unit test passes; 132 tests total, ruff + `mypy purplebox` clean. Committed 419fde7.
 
 ### M2.5 Target reset through the socket proxy
 - **Goal:** the controller can restart target containers and nothing else.
