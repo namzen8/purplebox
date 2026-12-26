@@ -449,8 +449,8 @@ Rules for the prototype:
 - **Depends on:** M0.3, M1.10.
 - **Files:** `purplebox/targets/loader.py`, `purplebox/cli.py`, `tests/fixtures/good-targets/minimal/`.
 - **Checklist**
-  - [ ] Loads compose file and `target.yml`, runs the target guard.
-  - [ ] `purplebox targets list [--path DIR]` and `purplebox targets validate PATH`.
+  - [x] Loads compose file and `target.yml`, runs the target guard.
+  - [x] `purplebox targets list [--path DIR]` and `purplebox targets validate PATH`.
 - **Verify**
   ```bash
   uv run purplebox targets list --path tests/fixtures/good-targets
@@ -458,6 +458,7 @@ Rules for the prototype:
   uv run purplebox targets validate tests/fixtures/bad-targets/no-objectives; echo "exit=$?"
   ```
   Expected: list shows `minimal`; the good fixture prints `exit=0`; the bad fixture prints the field and line and `exit=1`. (`labshop` gets its `target.yml` in M2.6.)
+- 2026-12-26: done. `purplebox/targets/loader.py`: `load_target` parses `target.yml` into the `Target` model and runs the M1.10 target guard on the target's compose; `list_targets` lists directories holding a `target.yml`. On a `ValidationError` it reports each problem's field path and source line (via `yaml.compose()` node marks; line 1 for a missing top-level key). CLI: `targets list --path DIR` and `targets validate PATH` (exit 1 on failure). Verified: `targets list --path tests/fixtures/good-targets` -> `minimal`; validating `good-targets/minimal` -> `ok: minimal (1 objective(s))` exit 0; validating `bad-targets/no-objectives` -> `target.yml:1: objectives: Field required` exit 1. `tests/unit/targets/test_loader.py` 5 tests pass; ruff + `mypy purplebox` clean. Jev workflow checkpoint `daa397e6` (assessment: implement) recorded, outcome logged. Committed 07a2535.
 
 ### M2.2 Flag generator
 - **Goal:** flags derived from the match seed.
