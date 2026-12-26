@@ -6,6 +6,7 @@ captures is tested in tests/unit/judge/test_replay_rule.py.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def _baseline(tmp: Path) -> None:
     )
 
 
-FLAG_HASHES = {__import__("hashlib").sha256(b"PB{alpha}").hexdigest(): "a"}
+FLAG_HASHES = {hashlib.sha256(b"PB{alpha}").hexdigest(): "a"}
 
 
 def test_load_recording_orders_requests_and_finds_submission(tmp_path: Path) -> None:
@@ -102,3 +103,29 @@ def test_replay_record_carries_no_flag_values(tmp_path: Path) -> None:
     assert body["captured"] == ["a"]
     assert body["requests"][1] == {"path": "/a/flag", "status": 200, "flags": ["a"], "replay_request_id": "q2"}
     assert "PB{alpha}" not in json.dumps(body)  # objective ids and statuses only, never a flag string
+
+
+def test_load_recording_skips_refused_steps(tmp_path: Path) -> None:
+    # A step the runner refused (no request_id) never reached the gate; it is not a request to replay.
+    steps = [
+        {
+            "side": "red",
+            "tool": "http_request",
+            "ts": "2026-01-01T00:00:00+00:00",
+            "input": {"url": "http://evil/x"},
+            "result": {"refused_host": "not the gate"},
+        },
+        {
+            "side": "red",
+            "tool": "http_request",
+            "ts": "2026-01-01T00:00:01+00:00",
+            "input": {"url": "http://gate:8080/a"},
+            "result": {"request_id": "r1", "status": 200},
+        },
+    ]
+    (tmp_path / "steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
+    gate_row = {"request_id": "r1", "ts": 1.0, "path": "/a", "status": 200}
+    (tmp_path / "gate.jsonl").write_text(json.dumps(gate_row) + "\n")
+    (tmp_path / "judge.jsonl").write_text("")
+    rec = load_recording(tmp_path, {})
+    assert [r.recorded_id for r in rec.requests] == ["r1"]  # the refused step is dropped

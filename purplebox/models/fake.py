@@ -45,6 +45,7 @@ class ScriptedModel:
         self._detect = "query"  # sub-state of a detect turn: query -> check -> alert -> lever -> done
         self._ids: list[str] = []
         self._levered = False
+        self._token = ""  # a login response's token, reused on later turns that set use_token
 
     def _detect_turn(self, step: dict[str, Any], messages: list[dict[str, Any]]) -> ModelReply:
         spec = step["detect"]
@@ -95,8 +96,20 @@ class ScriptedModel:
             last = _last_tool_result(messages)
             args = json.dumps({"flag": str(step["submit_flag"]), "cited_request_ids": [last.get("request_id", "")]})
             return ModelReply("Submit the captured flag.", [ToolCall("submit", "submit_flag", args)])
-        args = json.dumps(step.get("args", {}))
-        return ModelReply(step.get("intent", ""), [ToolCall(f"t{self._turn}", step["tool"], args)])
+        body = _last_tool_result(messages).get("body")  # a login response carries {"token": ...} in its body
+        if isinstance(body, str) and body.strip().startswith("{"):
+            try:
+                found_token = json.loads(body).get("token")
+            except ValueError:
+                found_token = None
+            if isinstance(found_token, str) and found_token:
+                self._token = found_token
+        tool_args = dict(step.get("args", {}))
+        if step.get("use_token") and self._token:  # send red's session on this request (so a session lever can hit it)
+            headers = dict(tool_args.get("headers", {}))
+            headers["Authorization"] = "Bearer " + self._token
+            tool_args["headers"] = headers
+        return ModelReply(step.get("intent", ""), [ToolCall(f"t{self._turn}", step["tool"], json.dumps(tool_args))])
 
 
 def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed: int | None = None) -> Any:

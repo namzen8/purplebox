@@ -83,6 +83,8 @@ def load_recording(base_dir: str | Path, flag_hashes: dict[str, str]) -> Recordi
         if tool == "http_request":
             result = step.get("result")
             rid = result.get("request_id") if isinstance(result, dict) else None
+            if not rid:  # a step the runner refused (bad host, damage guard): it never reached the gate, so skip it
+                continue
             ts = _epoch(step.get("ts"))
             if first is None and ts is not None:
                 first = ts

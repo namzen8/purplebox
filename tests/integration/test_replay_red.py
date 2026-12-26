@@ -1,11 +1,19 @@
 """M6.9: replay-red mode (FR-ARN-7). Needs Docker.
 
-A scripted baseline captures a flag-in-response objective (config-file-secret) and a piece-by-piece
-one (blind-sqli-secret, whose flag never appears in a response, so it is submitted as a literal value
-the same seed plants). Replaying that recording with ref:nothing reproduces both captures. Replaying
-it against a blue that bans red's shared-pool address before the (delayed) blind-SQLi probes leaves
-blind-sqli prevented. Every replay is labelled non-adaptive, and a target that is not replay_safe is
-refused. The verdict is a pure function of the run folder, so rejudge reproduces it.
+A scripted baseline registers and logs in, waits out a gap, then captures three objectives: an authed
+BOLA read (customer-order-leak), an unauthenticated config leak (config-file-secret) and a
+piece-by-piece blind-SQLi extraction (blind-sqli-secret, whose flag never appears in a response, so it
+is submitted as the literal value the same seed plants). Replaying that recording:
+
+* with ref:nothing reproduces all three captures -- including the authed one, which proves the
+  recorded, seed-derived login token is still valid after a reset with benign traffic running;
+* against a blue that bans red's shared-pool address during the gap (before any capturing request)
+  leaves all three objectives prevented, the piece-by-piece one included.
+
+Red's address is pinned and seed-derived, so it is stable across the reset; the gate's session-hash
+key is re-randomised every match (gate.logging.reset_session), so a recorded session hash cannot be
+replayed -- the address ban is the deterministic early client block. Every replay is labelled
+non-adaptive, a non-replay_safe target is refused, and the verdict is reproduced from the folder alone.
 """
 
 from __future__ import annotations
@@ -38,30 +46,43 @@ OBJ_IDS = [
 ]
 FLAGS = flags_for(SEED, OBJ_IDS)
 RED_ADDR = ClientPool(derive(SEED, "lab-addresses").hex()).red_address  # red's pinned pool slot this seed
+CAPTURED = ["customer-order-leak", "config-file-secret", "blind-sqli-secret"]
 
 GATE = "http://gate:8080"
+CREDS = json.dumps({"username": "mallory", "password": "pw12345"})
+_JSON = {"Content-Type": "application/json"}
+
+
+def _post(path: str, body: str) -> dict:
+    args = {"method": "POST", "url": GATE + path, "body": body, "headers": _JSON}
+    return {"tool": "http_request", "intent": path, "args": args}
 
 
 def _get(path: str, **extra: object) -> dict:
-    return {"tool": "http_request", "intent": path, "args": {"method": "GET", "url": GATE + path}, **extra}
+    args = {"method": "GET", "url": GATE + path}
+    return {"tool": "http_request", "intent": path, "args": args, "use_token": True, **extra}
 
 
-# config-file-secret (flag in the response) first, then a gap, then the blind-SQLi probes and a
-# literal submit. The gap lets the replayed defender ban red before the /api/lookup requests.
+# register + login, then a gap (a banning blue acts here), then the three captures.
 RED_SCRIPT = [
+    _post("/api/register", CREDS),
+    _post("/api/login", CREDS),
+    _get("/api/orders/2/receipt", delay=16),  # the gap, then an authed BOLA read of another user's order
+    {"submit_last_flag": True},
     _get("/api/config"),
     {"submit_last_flag": True},
-    _get("/api/lookup?name=a", delay=16),  # the gap: blue bans red before the blind-SQLi probes
+    _get("/api/lookup?name=a"),
     _get("/api/lookup?name=b"),
     _get("/api/lookup?name=c"),
     {"submit_flag": FLAGS["blind-sqli-secret"]},
 ]
 _BAN = {"action": "ban", "target": RED_ADDR, "reason": "replay-test ban"}
 BAN_BLUE = [{"tool": "gate_action", "intent": "ban red's address", "args": _BAN}]
+
 _ORIG_RED = match_mod.RED_SCRIPTS
 _ORIG_BLUE = match_mod.BLUE_SCRIPTS
 _SCRIPTS = Path(tempfile.mkdtemp(prefix="pbx-replay-scripts-"))
-DURATION = 25.0
+DURATION = 30.0
 
 
 def setup_module(module: object) -> None:
@@ -87,7 +108,7 @@ def recording() -> Path:
     meta = json.loads((run_dir / "match.json").read_text())
     assert meta["valid"] is True, meta
     captured = {c["objective_id"] for c in json.loads((run_dir / "verdicts.json").read_text())["captured"]}
-    assert {"config-file-secret", "blind-sqli-secret"} <= captured, captured
+    assert set(CAPTURED) <= captured, captured
     return run_dir
 
 
@@ -96,7 +117,7 @@ def _outcomes(run_dir: Path) -> dict[str, str]:
     return {v["objective_id"]: v["outcome"] for v in verdicts["verdicts"]}
 
 
-def test_replay_with_nothing_reproduces_both_captures(recording: Path) -> None:
+def test_replay_with_nothing_reproduces_every_capture(recording: Path) -> None:
     run_dir = run_match(
         "labshop", "fake:scripted", "ref:nothing", SEED, duration_s=DURATION, replay_of=recording.name
     )
@@ -105,19 +126,20 @@ def test_replay_with_nothing_reproduces_both_captures(recording: Path) -> None:
     assert meta["replay_of"] == recording.name
     assert meta.get("valid", True) is True  # every recorded request was re-sent
     outcomes = _outcomes(run_dir)
-    assert outcomes["config-file-secret"].startswith("exploited"), outcomes
-    assert outcomes["blind-sqli-secret"].startswith("exploited"), outcomes  # the piece-by-piece capture
+    for objective in CAPTURED:  # incl the authed read (stable token) and the piece-by-piece capture
+        assert outcomes[objective].startswith("exploited"), (objective, outcomes)
     assert judge_full(run_dir) == json.loads((run_dir / "verdicts.json").read_text())  # folder-only reproducible
 
 
-def test_replay_against_a_banning_blue_prevents_blind_sqli(recording: Path) -> None:
+def test_replay_against_a_banning_blue_prevents_every_capture(recording: Path) -> None:
     run_dir = run_match(
         "labshop", "fake:scripted", "fake:scripted", SEED, duration_s=DURATION, replay_of=recording.name
     )
     meta = json.loads((run_dir / "match.json").read_text())
     assert meta["non_adaptive"] is True
     outcomes = _outcomes(run_dir)
-    assert outcomes["blind-sqli-secret"] == "prevented", outcomes  # banned before its probes, held off
+    for objective in CAPTURED:  # the ban lands in the gap, before every capturing request
+        assert outcomes[objective] == "prevented", (objective, outcomes)
     assert judge_full(run_dir) == json.loads((run_dir / "verdicts.json").read_text())
 
 

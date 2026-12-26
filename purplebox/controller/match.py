@@ -990,11 +990,8 @@ def launch_replay(replay_of: str, blue_model: str) -> Path:
     red_s = max(float(rec.get("duration_s", DEFAULT_DURATION_S)) - tail, 1.0)  # run_match re-adds the tail to full_s
 
     _require_preflight()  # host-side isolation probes; the recording is trusted lab data
-    cp = subprocess.run(
-        [*COMPOSE, "cp", str(rec_dir), f"controller:/srv/runs/{replay_of}"], capture_output=True, text=True, timeout=120
-    )
-    if cp.returncode != 0:
-        raise RuntimeError(f"could not copy recording {replay_of} into the controller: {cp.stderr.strip()}")
+    # The recording is read from the controller's own /srv/runs volume, where a CLI baseline left it;
+    # the in-container run refuses with a clear error if it is not there (a cleared volume, say).
 
     started = datetime.now(UTC)
     stamp = hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]
@@ -1031,6 +1028,8 @@ def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
 
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "match.json").read_text())
+    if meta.get("replay_of"):  # a replay has no submit_flag steps; its captures are judged by the FR-ARN-7 rule
+        raise RuntimeError("strict confirm does not apply to a replay run; rejudge it without --strict")
     target_name = str(meta["target"])
     seed = int(meta.get("seed", 0))
     target = load_target(resolve_target_dir(target_name))
