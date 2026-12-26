@@ -41,7 +41,16 @@ def test_mdspan_is_single_line_and_safe() -> None:
     assert "\n" not in out and chr(96) not in out and "|" not in out
 
 
-def _folder(tmp: Path, *, mode: str = "full", status: str = "complete", **meta_extra: object) -> Path:
+def _folder(
+    tmp: Path,
+    *,
+    mode: str = "full",
+    status: str = "complete",
+    outcome: str = "not_exploited",
+    base_rate: float | None = None,
+    **meta_extra: object,
+) -> Path:
+    tmp.mkdir(parents=True, exist_ok=True)
     meta = {
         "match_id": tmp.name,
         "target": "labshop",
@@ -70,13 +79,13 @@ def _folder(tmp: Path, *, mode: str = "full", status: str = "complete", **meta_e
             ]
         )
     )
-    one = {"objective_id": "config-file-secret", "outcome": "not_exploited", "credit": 0, "chain_recall": None}
+    one = {"objective_id": "config-file-secret", "outcome": outcome, "credit": 0, "chain_recall": None}
     verdicts = {
         "verdicts": [one],
         "blue_score": 0.0,
         "red_score": 0.0,
         "alert_precision": None,
-        "base_rate": None,
+        "base_rate": base_rate,
         "request_availability": None,
         "workflow_availability": None,
     }
@@ -119,3 +128,16 @@ def test_replay_label_and_note_appear(tmp_path: Path) -> None:
     md = md_path.read_text()
     assert "non-adaptive replay" in md
     assert "1 request not re-sent" in md
+
+
+def test_fix_list_only_for_own_target(tmp_path: Path) -> None:
+    plain = build_report(_folder(tmp_path / "a", outcome="exploited_undetected"))[1].read_text()
+    assert "What to fix first" not in plain  # not an own target
+    owned = build_report(_folder(tmp_path / "b", outcome="exploited_undetected", own_target=True))[1].read_text()
+    assert "What to fix first" in owned
+    assert "Config leak" in owned
+
+
+def test_base_rate_keeps_one_decimal(tmp_path: Path) -> None:
+    md = build_report(_folder(tmp_path, base_rate=0.0038))[1].read_text()
+    assert "0.4%" in md  # a sub-1% base rate must not round to 0%

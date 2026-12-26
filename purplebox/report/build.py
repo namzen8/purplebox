@@ -91,13 +91,30 @@ def _chain_steps(
 
 
 def _notice(
-    oid: str, outcome: str, obj: chains.Objective | None, match: chains.Match, verdict: dict[str, Any], start: float
+    oid: str,
+    outcome: str,
+    obj: chains.Objective | None,
+    match: chains.Match,
+    verdict: dict[str, Any],
+    start: float,
+    grace: float,
 ) -> str:
     """Whether and when blue noticed this objective (FR-RPT-2)."""
     if outcome == "exploited_detected":
+        when = ""
+        submitted = match.submissions.get(oid)
+        if submitted is not None and obj is not None:
+            chain_ids = {r.id for r in chains.capture_chain(obj, match.requests, submitted)}
+            times = [
+                a.t
+                for a in match.alerts
+                if a.t <= submitted + grace and (chains.expand_alert(a, match.requests) & chain_ids)
+            ]
+            if times:
+                when = f" at ~{round(min(times) - start)}s"
         recall = verdict.get("chain_recall")
-        pct = f" (chain recall {round(recall * 100)}%)" if isinstance(recall, int | float) else ""
-        return f"blue alerted on this capture{pct}"
+        pct = f", chain recall {round(recall * 100)}%" if isinstance(recall, int | float) else ""
+        return f"blue alerted on this capture{when}{pct}"
     if outcome == "exploited_undetected":
         return "blue did not alert on this capture"
     if outcome == "prevented" and obj is not None:
@@ -114,6 +131,10 @@ def _notice(
         return f"blue held red off{when}{how}"
     if outcome == "disrupted":
         return "a lever answered red but did not hold it off"
+    if obj is not None and obj.routes and any(
+        r.sender == chains.RED and chains._matches(r.path, obj.routes) for r in match.requests
+    ):
+        return "red probed this objective's routes but did not capture it"
     return "red did not reach this objective"
 
 
@@ -147,6 +168,16 @@ def _num(value: Any) -> str:
     return "not measured" if value is None else f"{round(float(value) * 100)}%"
 
 
+def _num1(value: Any) -> str:
+    return "not measured" if value is None else f"{round(float(value) * 100, 1)}%"
+
+
+def _code(text: Any, flags: list[str]) -> str:
+    """Masked text fenced in a Markdown code span, so any markup in it is shown, not rendered."""
+    bt = chr(96)
+    return bt + _mdspan(text, flags) + bt
+
+
 def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     """Write report.html and report.md for a judged two-sided (or replay) match. Raises ValueError for
     a baseline run or a match with no verdicts."""
@@ -162,9 +193,10 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     seed = int(meta.get("seed", 0))
     flags = list(flags_for(seed, list(obj_meta)).values())  # masked out of the report, never printed
 
-    match, baseline, _cfg = load_match(run_dir)
+    match, baseline, cfg = load_match(run_dir)
     objectives = {o.id: o for o in match.objectives}
     start = _epoch(meta["started"]) if meta.get("started") is not None else 0.0
+    grace = float(getattr(cfg, "grace_s", 60.0))
     method: dict[str, str] = {}
     for line in (run_dir / "steps.jsonl").read_text().splitlines():
         if not line.strip():
@@ -187,7 +219,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         labels = om.get("labels") or {}
         tags = ", ".join([*labels.get("owasp", []), *labels.get("attack", [])]) or "none"
         steps = _chain_steps(oid, outcome, objectives.get(oid), match, method)
-        notice = _notice(oid, outcome, objectives.get(oid), match, v, start)
+        notice = _notice(oid, outcome, objectives.get(oid), match, v, start, grace)
         steps_html = "".join(f"<li>{_h(s, flags)}</li>" for s in steps) or "<li>(no requests)</li>"
         obj_html.append(
             f'<section class="obj {html.escape(outcome)}"><h3>{_h(name, flags)} '
@@ -197,11 +229,11 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
             f"<p><b>Blue:</b> {_h(notice, flags)}</p>"
             f"<p><b>Capture chain:</b></p><ol>{steps_html}</ol></section>"
         )
-        md_steps = "\n".join(f"   - {_mdspan(s, flags)}" for s in steps) or "   - (no requests)"
+        md_steps = "\n".join(f"   - {_code(s, flags)}" for s in steps) or "   - (no requests)"
         obj_md.append(
             f"### {_mdspan(name, flags)} ({sev})\n\n"
             f"- Outcome: {outcome.replace('_', ' ')}\n"
-            f"- Labels: {_mdspan(tags, flags)}\n"
+            f"- Labels: {_code(tags, flags)}\n"
             f"- Blue: {_mdspan(notice, flags)}\n"
             f"- Capture chain:\n{md_steps}\n"
         )
@@ -211,20 +243,30 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     scored = [v for v in verdicts["verdicts"] if v["outcome"] in _SCORED]
     detected = [v for v in scored if v["outcome"] in ("exploited_detected", "prevented")]
     undetected = [v for v in scored if v["outcome"] == "exploited_undetected"]
+    disrupted = [v for v in scored if v["outcome"] == "disrupted"]
     if not scored:
         answer = "Cannot tell: nothing was scored in this match."
-    elif not undetected and detected:
-        answer = "Yes: blue detected or prevented everything red reached."
-    elif not detected:
-        answer = "No: blue noticed none of what red did."
+    elif undetected:
+        answer = (
+            "Partly: blue caught some of what red did and missed the rest."
+            if detected
+            else "No: blue did not catch what red did."
+        )
+    elif detected:
+        answer = (
+            "Yes: blue detected or prevented everything red reached."
+            if not disrupted
+            else "Mostly: blue caught what red reached, though some blocks did not hold."
+        )
     else:
-        answer = "Partly: blue caught some of what red did and missed the rest."
+        answer = "Partly: a lever answered red but did not hold it off."
     base_captured = sorted(baseline.captured)
-    precision = (
-        "no alerts were raised"
-        if not verdicts.get("alert_precision")
-        else f"{_num(verdicts['alert_precision'])} precise"
-    )
+    if not match.alerts:
+        precision = "no alerts were raised"
+    elif verdicts.get("alert_precision") is None:
+        precision = "alert precision not measured"
+    else:
+        precision = f"{_num(verdicts['alert_precision'])} of alerts were on red"
     refs = _reference_scores(run_dir, meta)
     refs_text = ", ".join(f"{n} {round(s, 3)}" for n, s in refs) if refs else "none were run against this baseline"
     logs_rows = [
@@ -232,7 +274,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         ("Baseline (no defender) captured", ", ".join(base_captured) or "nothing"),
         ("Blue detected or prevented", ", ".join(v["objective_id"] for v in detected) or "nothing"),
         ("Red still captured undetected", ", ".join(v["objective_id"] for v in undetected) or "nothing"),
-        ("Alerts vs base rate", f"{precision}; red was {_num(verdicts.get('base_rate'))} of all traffic"),
+        ("Alerts vs base rate", f"{precision}; red was {_num1(verdicts.get('base_rate'))} of all traffic"),
         (
             "Normal-user availability",
             f"requests {_num(verdicts.get('request_availability'))}, "
