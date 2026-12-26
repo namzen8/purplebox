@@ -213,12 +213,13 @@ Rules for the prototype:
 - **Depends on:** M0.1.
 - **Files:** `.github/workflows/ci.yml`.
 - **Checklist**
-  - [ ] Job `lint` (ruff), `types` (mypy), `unit` (pytest tests/unit) on every push.
-  - [ ] Job `docker` on main: `uv run purplebox up` (it writes the lab tokens, then starts compose; before M1.5 exists, plain `dc up -d`), then `pytest tests/safety tests/integration`.
-  - [ ] Dependency scan (for example `pip-audit`) on every push.
+  - [x] Job `lint` (ruff), `types` (mypy), `unit` (pytest tests/unit) on every push.
+  - [x] Job `docker` on main: `uv run purplebox up` (it writes the lab tokens, then starts compose; before M1.5 exists, plain `dc up -d`), then `pytest tests/safety tests/integration`.
+  - [x] Dependency scan (for example `pip-audit`) on every push.
 - **Verify**
   - Push a branch and open the Actions tab.
   Expected: `lint`, `types`, `unit` and the dependency scan are green. After the first merge to main, `docker` runs (it may fail until M1 exists; it must be green from M1.7 on).
+- 2026-12-26: done (file written and YAML-validated). `.github/workflows/ci.yml` has jobs lint (ruff check + format), types (mypy purplebox), unit (pytest tests/unit) and scan (pip-audit) on push and PR, and docker on main (purplebox up, then tests/safety tests/integration), which is expected red until M1.7. The "push and watch Actions" verification is pending a GitHub remote; none is configured yet and I did not push.
 
 ### M0.7 Related work check
 - **Goal:** confirm that log-only AI defence against a live AI attacker is still unmeasured, and that our cited facts are current.
