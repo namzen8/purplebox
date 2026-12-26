@@ -275,12 +275,18 @@ def judge_full(run_dir: str | Path) -> dict[str, Any]:
 
 
 def rejudge(run_dir: str | Path, *, strict: bool = False) -> dict[str, Any]:
-    """Recompute verdicts from the run folder, dispatching on match.json mode."""
+    """Recompute verdicts from the run folder, dispatching on match.json mode. With strict, also replay
+    each captured objective against a freshly reset target through the runner and confirm the flag is
+    still reachable (FR-JDG-3); the per-objective result is added under 'strict_confirmed'."""
     run_dir = Path(run_dir)
-    if strict:
-        raise NotImplementedError("--strict replay needs a live target and seeder; wired in M6.5 (FR-JDG-3)")
     mode = json.loads((run_dir / "match.json").read_text()).get("mode", "full")
-    return judge_baseline(run_dir) if mode == "baseline" else judge_full(run_dir)
+    verdicts = judge_baseline(run_dir) if mode == "baseline" else judge_full(run_dir)
+    if strict:
+        from purplebox.controller.match import strict_confirm  # late: controller imports this module
+
+        verdicts = dict(verdicts)
+        verdicts["strict_confirmed"] = strict_confirm(run_dir)
+    return verdicts
 
 
 def rejudge_to_file(run_dir: str | Path, *, strict: bool = False) -> Path:

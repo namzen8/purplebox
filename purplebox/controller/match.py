@@ -607,6 +607,44 @@ def run_match(
     return run_dir
 
 
+def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
+    """Replay each captured objective's red requests against a freshly reset, re-seeded target through
+    the runner, and confirm the flag is reachable again (FR-JDG-3). Returns {objective_id: confirmed}.
+    The same seed re-plants the same flags, so a capture that still appears is reproducible, not a
+    one-off artifact of the recorded run."""
+    import yaml
+
+    run_dir = Path(run_dir)
+    meta = json.loads((run_dir / "match.json").read_text())
+    target_name = str(meta["target"])
+    seed = int(meta.get("seed", 0))
+    target = load_target(resolve_target_dir(target_name))
+    flags = flags_for(seed, [o.id for o in target.objectives])
+    flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
+    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    _reset_and_seed(target, seed, flags, flag_hashes, root)
+
+    steps = ledger_mod.read_jsonl(run_dir / "steps.jsonl")
+    submitted = {
+        s.get("input", {}).get("flag")
+        for s in steps
+        if s.get("side") == "red" and s.get("tool") == "submit_flag" and s.get("input", {}).get("flag")
+    }
+    captured = {oid for oid, flag in flags.items() if flag in submitted}
+
+    reached: set[str] = set()
+    for step in steps:
+        if step.get("side") != "red" or step.get("tool") != "http_request":
+            continue
+        call = {"tool": "http_request", **step.get("input", {})}
+        result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(call))) or {}
+        body = str(result.get("body", ""))
+        for oid, flag in flags.items():
+            if flag in body:
+                reached.add(oid)
+    return {oid: (oid in reached) for oid in sorted(captured)}
+
+
 def _file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 

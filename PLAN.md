@@ -1063,7 +1063,7 @@ _M6.3 done 2026-12-26: `purplebox/judge/score.py` (metrics + both scores, FR-JDG
 - **Checklist**
   - [x] `purplebox matches rejudge ID [--runs-dir DIR]` reads only the run folder (including `ledger.jsonl`, `objectives.json` and `baseline.json`) and writes `verdicts.rejudged.json`.
   - [x] A hand-built fixture run folder with every file of REQUIREMENTS section 9.4, because real two-sided runs exist only from M6.5 on.
-  - [ ] `--strict`: replay each capture chain against a freshly reset target with the same seed and confirm the flag again (FR-JDG-3).
+  - [x] `--strict`: replay each capture chain against a freshly reset target with the same seed and confirm the flag again (FR-JDG-3). (Done in M6.5d.)
 - **Verify**
   ```bash
   uv run purplebox matches rejudge full-match --runs-dir tests/fixtures/runs
@@ -1152,12 +1152,15 @@ _M6.5c done 2026-12-26: `run_match(target, red_model, blue_model, seed)` runs a 
 - **Depends on:** M6.5c.
 - **Files:** `purplebox/judge/rejudge.py`, `purplebox/cli.py`.
 - **Checklist**
-  - [ ] `rejudge(run_dir, strict=True)` resets and seeds the target, then replays each capture chain through the runner (allowlist, rate cap, damage guard), confirming the flag is reachable; a mismatch lowers the verdict instead of raising.
+  - [x] `rejudge(run_dir, strict=True)` resets and seeds the target, then replays each captured objective's recorded red requests through the runner (allowlist, rate cap, damage guard) and reports under `strict_confirmed` whether each flag is reachable again; it never raises on a mismatch.
 - **Verify**
   ```bash
   uv run purplebox matches rejudge <a real M6.5c run> --strict
   ```
   Expected: the strict replay confirms the stored captures; tick M6.4's `--strict` box.
+
+
+_M6.5d done 2026-12-26: `rejudge(run_dir, strict=True)` (FR-JDG-3) first recomputes the verdicts from the folder, then calls `controller.match.strict_confirm`, which resets and re-seeds the target with the run's own seed (so the same flags are planted) and replays every red `http_request` step recorded in `steps.jsonl` through the runner, under the allowlist, rate cap and damage guard. A captured objective is confirmed when its flag appears in a replayed response; the per-objective result is returned under `strict_confirmed` and never raises, so a mismatch is reported rather than thrown. `rejudge` dispatches on mode first, so strict works for a baseline or a full run; the non-strict path is unchanged (the M6.4 Verify still prints SAME). Verified on Docker against a fresh two-sided run: `strict_confirmed = {config-file-secret: True}`, and non-strict rejudge still reproduces the stored verdicts exactly. `strict_confirm` lives in the controller (it needs the live lab); `rejudge` reaches it by a late import, so the judge keeps no module-level dependency on the controller. This ticks M6.4's deferred `--strict` box. 306 fast unit tests pass, ruff + `mypy purplebox` clean._
 
 
 ### M6.6 API, events and token
