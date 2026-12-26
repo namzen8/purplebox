@@ -99,9 +99,13 @@ def availability(ledger: Ledger, baseline_share: float) -> float:
     return min(request_availability(ledger), workflow_availability(ledger, baseline_share))
 
 
+def read_jsonl_text(text: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
 def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
     text = Path(path).read_text(encoding="utf-8") if Path(path).exists() else ""
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    return read_jsonl_text(text)
 
 
 def write_ledger(ledger: Ledger, path: str | Path) -> None:
