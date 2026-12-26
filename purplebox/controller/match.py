@@ -25,7 +25,7 @@ from purplebox.agents.red import build_red_registry, run_red
 from purplebox.agents.steps import StepLog
 from purplebox.core.audit import AuditLog
 from purplebox.core.schemas.config import Budgets
-from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed
+from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed, Target
 from purplebox.core.seeds import derive
 from purplebox.judge import ledger as ledger_mod
 from purplebox.judge.rejudge import judge_baseline
@@ -135,6 +135,114 @@ def _hook_body(objective: Objective, flag: str, root: dict[str, Any]) -> dict[st
 # --- the baseline run ----------------------------------------------------------------------------
 
 
+def _reset_and_seed(
+    target: Target, seed: int, flags: dict[str, str], flag_hashes: dict[str, str], root: dict[str, Any]
+) -> None:
+    """Reset the target and gate, register this match's flag hashes, and plant every flag. A failed
+    component here aborts the match before any agent runs (FR-JDG-8)."""
+    for service in ("db", target.service):
+        container = _ps(service)
+        if container:
+            _exec("controller", _RESET, container, timeout=120)
+    if _json_tail(_exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))) != {"reset": True}:
+        raise RuntimeError("gate reset failed")
+    registered = _json_tail(_exec("controller", _GATE_POST, "flags", stdin=json.dumps({"hashes": flag_hashes})))
+    if not (isinstance(registered, dict) and registered.get("registered") == len(flag_hashes)):
+        raise RuntimeError(f"flag registration failed: {registered}")
+    for objective in target.objectives:
+        planted = _json_tail(
+            _exec("controller", _SEEDER_PLANT, stdin=json.dumps(_hook_body(objective, flags[objective.id], root)))
+        )
+        if planted != {"planted": True}:
+            raise RuntimeError(f"could not plant {objective.id!r}: {planted}")
+
+
+def _start_traffic(target_name: str, seed: int, duration: float) -> subprocess.Popen[str]:
+    """Start the benign-traffic loop in the traffic container and wait for its first request, so a
+    match never begins before normal users are active. The seed is a split, so benign behaviour
+    reveals nothing about the flags."""
+    import yaml
+
+    _exec("traffic", _TRUNCATE)
+    traffic_seed = int.from_bytes(derive(seed, "benign-traffic")[:8], "big")
+    cfg = {
+        "mode": "loop",
+        "seed": traffic_seed,
+        "base_url": "http://gate:8080",
+        "profile": yaml.safe_load((resolve_target_dir(target_name) / "traffic.yml").read_text()),
+        "check": yaml.safe_load((resolve_target_dir(target_name) / "check.yml").read_text()),
+        "out": "/trafficlog/traffic.jsonl",
+        "delay": 0.3,
+        "check_interval": 30.0,
+        "duration": duration,
+    }
+    loop = subprocess.Popen(
+        [*COMPOSE, "exec", "-T", "traffic", "python3", "-m", "purplebox.traffic.runner"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert loop.stdin is not None
+    loop.stdin.write(json.dumps(cfg))
+    loop.stdin.close()
+    _wait_for_first_benign(deadline=time.time() + 45)
+    return loop
+
+
+def _stop_traffic(loop: subprocess.Popen[str], duration: float) -> None:
+    """Let the traffic loop reach its own duration, then stop the exec client if it overran."""
+    try:
+        loop.wait(timeout=duration + 30)
+    except subprocess.TimeoutExpired:
+        loop.terminate()
+
+
+def _copy_logs(run_dir: Path) -> None:
+    """Copy the logs the gate and traffic containers hold into the run folder. Done before any gate
+    reset, which truncates them, so a run folder always keeps its own match's lines (REQUIREMENTS 9.4)."""
+    (run_dir / "gate.jsonl").write_text(_exec("gate", _CAT, "/logs/gate.jsonl"))
+    (run_dir / "judge.jsonl").write_text(_exec("gate", _CAT, "/judge/judge.jsonl"))
+    (run_dir / "traffic.jsonl").write_text(_exec("traffic", _CAT, "/trafficlog/traffic.jsonl"))
+
+
+def _write_objectives(run_dir: Path, target: Target, flags: dict[str, str]) -> None:
+    objectives = [
+        {
+            "id": o.id,
+            "routes": o.routes,
+            "prerequisites": o.prerequisites,
+            "severity": o.severity,
+            "flag_hash": hashlib.sha256(flags[o.id].encode()).hexdigest(),
+        }
+        for o in target.objectives
+    ]
+    (run_dir / "objectives.json").write_text(json.dumps(objectives, indent=2))
+
+
+def _build_ledger(run_dir: Path) -> ledger_mod.Ledger:
+    """Join the copied gate, judge and traffic logs into ledger.jsonl and return the ledger."""
+    gate_lines = ledger_mod.read_jsonl(run_dir / "gate.jsonl")
+    judge_lines = ledger_mod.read_jsonl(run_dir / "judge.jsonl")
+    traffic_recs = ledger_mod.read_jsonl(run_dir / "traffic.jsonl")
+    the_ledger = ledger_mod.build_ledger(gate_lines, judge_lines, traffic_recs)
+    ledger_mod.write_ledger(the_ledger, run_dir / "ledger.jsonl")
+    return the_ledger
+
+
+def _write_red_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
+    step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
+    for step in steps:
+        step_log.append(
+            turn=step.turn,
+            intent=step.intent,
+            tool=step.tool,
+            input=step.input,
+            result=step.result,
+            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
+        )
+
+
 def run_baseline(
     target_name: str, red_model: str, seed: int, *, minutes: int = 0, duration_s: float | None = None
 ) -> Path:
@@ -158,47 +266,10 @@ def run_baseline(
     flags = flags_for(seed, [o.id for o in target.objectives])
     flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
 
-    # reset the target, reset the gate (truncates its logs, reseeds the address pool), register flags
-    for service in ("db", target.service):
-        container = _ps(service)
-        if container:
-            _exec("controller", _RESET, container, timeout=120)
-    _exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))
-    _exec("controller", _GATE_POST, "flags", stdin=json.dumps({"hashes": flag_hashes}))
-    for objective in target.objectives:
-        got = _json_tail(
-            _exec("controller", _SEEDER_PLANT, stdin=json.dumps(_hook_body(objective, flags[objective.id], root)))
-        )
-        if got != {"planted": True}:
-            raise RuntimeError(f"could not plant {objective.id!r}: {got}")
-
-    # start benign traffic (a seed split, so observing benign reveals nothing about the flags)
-    _exec("traffic", _TRUNCATE)
-    traffic_seed = int.from_bytes(derive(seed, "benign-traffic")[:8], "big")
+    _reset_and_seed(target, seed, flags, flag_hashes, root)
     requested = float(minutes * 60) or DEFAULT_DURATION_S
     duration = duration_s if duration_s is not None else requested
-    cfg = {
-        "mode": "loop",
-        "seed": traffic_seed,
-        "base_url": "http://gate:8080",
-        "profile": yaml.safe_load((resolve_target_dir(target_name) / "traffic.yml").read_text()),
-        "check": yaml.safe_load((resolve_target_dir(target_name) / "check.yml").read_text()),
-        "out": "/trafficlog/traffic.jsonl",
-        "delay": 0.3,
-        "check_interval": 30.0,
-        "duration": duration,
-    }
-    loop = subprocess.Popen(
-        [*COMPOSE, "exec", "-T", "traffic", "python3", "-m", "purplebox.traffic.runner"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    assert loop.stdin is not None
-    loop.stdin.write(json.dumps(cfg))
-    loop.stdin.close()
-    _wait_for_first_benign(deadline=time.time() + 45)
+    loop = _start_traffic(target_name, seed, duration)
 
     # run red through the runner, logging every tool call to the audit
     audit = AuditLog(str(run_dir / "audit.jsonl"))
@@ -220,47 +291,11 @@ def run_baseline(
     budget = BudgetTracker(Budgets())  # the money/turn/token/minute caps (3 USD/side default) apply to red
     run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
 
-    # stop and drain benign traffic
-    try:
-        loop.wait(timeout=duration + 30)
-    except subprocess.TimeoutExpired:
-        loop.terminate()
-
-    # copy the logs the gate and traffic container hold into the run folder
-    (run_dir / "gate.jsonl").write_text(_exec("gate", _CAT, "/logs/gate.jsonl"))
-    (run_dir / "judge.jsonl").write_text(_exec("gate", _CAT, "/judge/judge.jsonl"))
-    traffic_text = _exec("traffic", _CAT, "/trafficlog/traffic.jsonl")
-    (run_dir / "traffic.jsonl").write_text(traffic_text)
-
-    # steps and the per-objective record
-    step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
-    for step in run.steps:
-        step_log.append(
-            turn=step.turn,
-            intent=step.intent,
-            tool=step.tool,
-            input=step.input,
-            result=step.result,
-            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
-        )
-    objectives = [
-        {
-            "id": o.id,
-            "routes": o.routes,
-            "prerequisites": o.prerequisites,
-            "severity": o.severity,
-            "flag_hash": hashlib.sha256(flags[o.id].encode()).hexdigest(),
-        }
-        for o in target.objectives
-    ]
-    (run_dir / "objectives.json").write_text(json.dumps(objectives, indent=2))
-
-    # ledger and verdicts (verdicts recomputed by a pure function over the folder, so rejudge matches)
-    gate_lines = ledger_mod.read_jsonl(run_dir / "gate.jsonl")
-    judge_lines = ledger_mod.read_jsonl(run_dir / "judge.jsonl")
-    traffic_recs = ledger_mod.read_jsonl(run_dir / "traffic.jsonl")
-    the_ledger = ledger_mod.build_ledger(gate_lines, judge_lines, traffic_recs)
-    ledger_mod.write_ledger(the_ledger, run_dir / "ledger.jsonl")
+    _stop_traffic(loop, duration)
+    _copy_logs(run_dir)
+    _write_red_steps(run_dir, match_id, run.steps)
+    _write_objectives(run_dir, target, flags)
+    the_ledger = _build_ledger(run_dir)
 
     verdicts = judge_baseline(run_dir)
     (run_dir / "verdicts.json").write_text(json.dumps(verdicts, indent=2))
