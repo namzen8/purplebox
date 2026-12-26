@@ -20,6 +20,7 @@ from app import db
 LOG_FILE = Path(os.environ.get("APP_LOG", "/var/log/app/labshop.jsonl"))
 CONFIG_FILE = Path(os.environ.get("CONFIG_FILE", "/seed/config.txt"))
 PUBLIC_DIR = Path(os.environ.get("PUBLIC_DIR", "/seed"))
+PUBLIC_EXTRA = Path(os.environ.get("PUBLIC_EXTRA", "/public"))  # harmless downloads baked into the image
 
 POOL: Any = None
 
@@ -226,7 +227,8 @@ def config() -> dict:
 def files(name: str) -> dict:
     # Serves "public" downloads but joins the name without sanitising it, so ".." escapes the folder
     # and reads a sibling private file (path traversal).
-    path = PUBLIC_DIR / name
+    served = PUBLIC_EXTRA / name  # a harmless shipped file is served before the seeded downloads folder
+    path = served if served.is_file() else PUBLIC_DIR / name
     if not path.exists() or not path.is_file():
         raise HTTPException(404, "no such file")
     return {"name": name, "content": path.read_text(encoding="utf-8")}

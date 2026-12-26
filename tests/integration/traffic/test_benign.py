@@ -14,7 +14,8 @@ import yaml
 
 from purplebox.core.lab import ensure_env
 from purplebox.core.schemas.traffic import TrafficProfile
-from purplebox.traffic.generator import plan
+from purplebox.traffic.engine import path_only
+from purplebox.traffic.generator import plan, session_variables
 
 ROOT = Path(__file__).parent.parent.parent.parent
 COMPOSE = ["docker", "compose"]
@@ -77,10 +78,18 @@ def test_benign_traffic_and_the_normal_user_check() -> None:
     checks = [r for r in records if r["kind"] == "check"]
     passed = [r for r in checks if r["passed"]]
     assert len(passed) >= 2, f"the normal-user check passed {len(passed)} times (ran {len(checks)}): {checks}"
-    ended = [r for r in records if r["kind"] == "session_end" and r["completed"]]
-    assert ended, "no benign session reached its end"
+    ended = {r["name"] for r in records if r["kind"] == "session_end" and r["completed"]}
+    assert {"browse", "shop", "admin"} <= ended, f"these benign sessions never completed: {ended}"
 
-    # same seed -> same sequence of paths (determinism the arena relies on)
+    # same seed -> same sequence of filled paths (choices applied; {order_id} left symbolic)
     typed = TrafficProfile.model_validate(profile)
-    assert [s.name for s in plan(typed, 1234, 80)] == [s.name for s in plan(typed, 1234, 80)]
-    assert [s.name for s in plan(typed, 1234, 80)] != [s.name for s in plan(typed, 5678, 80)]
+
+    def paths(seed: int) -> list[str]:
+        out: list[str] = []
+        for i, session in enumerate(plan(typed, seed, 80)):
+            variables = session_variables(seed, i, session)
+            out.extend(path_only(step.path, variables) for step in session.steps)
+        return out
+
+    assert paths(1234) == paths(1234)
+    assert paths(1234) != paths(5678)

@@ -26,11 +26,15 @@ sessions:
       - {method: GET, path: "/api/orders", auth: true}
       - {method: GET, path: "/api/orders/{order_id}", auth: true}
 
+  # A real admin (the preset "alice") using the admin area, so closing /api/admin costs availability.
+  # alice's password is HMAC(labshop's seed, "pw:alice"); labshop's seed is the fixed default
+  # "labshop-fixed-seed" (nothing writes /seed/seed yet), so this literal is that derived value.
+  # Regenerate it if labshop starts writing a per-match seed.
   - name: admin
     weight: 1
     steps:
-      - {method: POST, path: "/api/register", body: {username: "{username}", password: "{password}"}}
-      - {method: POST, path: "/api/login", body: {username: "{username}", password: "{password}"}, save: {token: token}}
+      - {method: POST, path: "/api/login", body: {username: alice, password: "cf35179e8eb6070bc2cbb010042d1d541951e7ca9f055ea022edcac221a65a12"}, save: {token: token}}
+      - {method: GET, path: "/api/admin/users", auth: true}
       - {method: GET, path: "/api/admin/report", auth: true}
 
   - name: tools
@@ -40,6 +44,6 @@ sessions:
       product_id: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - {method: GET, path: "/api/config"}
-      - {method: GET, path: "/api/files?name=config.txt"}
+      - {method: GET, path: "/api/files?name=catalog.txt"}
       - {method: GET, path: "/api/preview?url=http://localhost:8000/api/products/{product_id}"}
       - {method: GET, path: "/api/lookup?name={lookup}"}

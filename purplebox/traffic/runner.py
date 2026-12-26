@@ -44,6 +44,8 @@ async def _run_session(base_url: str, session: Any, variables: dict[str, Any]) -
             for step in session.steps:
                 response = await send(client, base_url, step, variables)
                 request_ids.append(response.headers.get("x-request-id", ""))
+                if not 200 <= response.status_code < 300:
+                    return request_ids, False  # a blocked or failed step means the session did not complete
                 apply_save(step.save, response, variables)
         return request_ids, True
     except httpx.HTTPError:

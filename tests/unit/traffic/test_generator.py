@@ -31,7 +31,7 @@ def test_session_variables_are_deterministic_and_seeded() -> None:
     two = session_variables(5, 3, session)
     assert one == two
     assert one["product_id"] in session.choices["product_id"]
-    assert one["username"][:-4] in NAMES  # a benign name plus four digits
+    assert one["username"][:-12] in NAMES  # a benign name plus a 12-hex suffix
     # a different index gives a different identity
     assert session_variables(5, 4, session)["username"] != one["username"]
 

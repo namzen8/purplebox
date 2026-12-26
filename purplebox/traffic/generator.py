@@ -33,9 +33,10 @@ NAMES = [
 
 
 def benign_identity(rng: random.Random) -> dict[str, Any]:
+    # A long random suffix (48 bits) so a thousand signups almost never collide into a false 409.
     return {
-        "username": rng.choice(NAMES) + str(rng.randrange(1000, 9999)),
-        "password": "pw" + str(rng.randrange(100000, 999999)),
+        "username": rng.choice(NAMES) + format(rng.randrange(16**12), "012x"),
+        "password": "pw" + format(rng.randrange(16**12), "012x"),
     }
 
 
