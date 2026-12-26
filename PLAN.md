@@ -917,15 +917,18 @@ _2026-12-26: Done. `purplebox/controller/match.py` `run_baseline` orchestrates t
 - **Depends on:** M1.4, M3.3.
 - **Files:** `purplebox/agents/blue_tools.py`, `purplebox/blue/logs.py`.
 - **Checklist**
-  - [ ] Normalize gate and target logs into one event shape with typed fields.
-  - [ ] `logs_query` (filters, text, counts by field) and `logs_tail` (new since last call).
-  - [ ] Only events from match start on are returned, and any planted flag in a log line is replaced with `[redacted]` (FR-BLUE-2).
-  - [ ] No access to `data/judge/` or red's files.
+  - [x] Normalize gate and target logs into one event shape with typed fields.
+  - [x] `logs_query` (filters, text, counts by field) and `logs_tail` (new since last call).
+  - [x] Only events from match start on are returned, and any planted flag in a log line is replaced with `[redacted]` (FR-BLUE-2).
+  - [x] No access to `data/judge/` or red's files.
 - **Verify**
   ```bash
   uv run pytest tests/unit/blue/test_logs.py tests/safety/test_blue_blindness.py -v
   ```
   Expected: query and tail tests pass; the safety test proves blue tools cannot read `judge.jsonl`, the ledger, `steps.jsonl` of red, or red's notes, and that a flag present in a raw target log line (from seeding, or sent by red) does not come back through either tool.
+
+
+_2026-12-26: Done. `purplebox/blue/logs.py` normalises gate + target lines into a typed `LogEvent`, drops anything before match start, and redacts every PB{...}-shaped token (and the exact planted flags) to `[redacted]`; `query` (field match / text / count_by) and `tail` (cursor). `purplebox/agents/blue_tools.py` exposes `logs_query`/`logs_tail`, which take filters, never a path, over a controller-built `LogSource` of just the gate and target logs. `tests/unit/blue/test_logs.py` (3) and `tests/safety/test_blue_blindness.py` pass._
 
 ### M5.2 Gate levers: ban, session block and rate limit
 - **Goal:** blue can ban a source, block one session, or slow a path.
