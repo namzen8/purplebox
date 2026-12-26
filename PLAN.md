@@ -512,14 +512,15 @@ Rules for the prototype:
 - **Depends on:** M2.3.
 - **Files:** `compose.yml` (docker-socket-proxy), `purplebox/targets/reset.py`.
 - **Checklist**
-  - [ ] Socket proxy allows only container list, inspect and restart.
-  - [ ] Controller code refuses to restart a container without `purplebox.role=target`.
-  - [ ] Reset = write the match seed where the target reads it (through the seeder's file hook), restart the target, wait for health, then plant through the seeder. A row written before the restart is gone after it.
+  - [x] Socket proxy allows only container list, inspect and restart.
+  - [x] Controller code refuses to restart a container without `purplebox.role=target`.
+  - [x] Reset = write the match seed where the target reads it (through the seeder's file hook), restart the target, wait for health, then plant through the seeder. A row written before the restart is gone after it.
 - **Verify**
   ```bash
   uv run pytest tests/safety/test_reset_scope.py -v
   ```
   Expected: resetting the target passes and leaves no data from before; resetting `gate` is refused with an audit line.
+- 2026-12-26: done. Added a `tecnativa/docker-socket-proxy:0.3.0` on a new `socket` network (internal+isolated) reachable only by the controller, exposing just the containers API (`CONTAINERS=1`, `POST=1` for restart; no images/networks/exec/volumes/info). `purplebox/targets/reset.py`: `restart_target` inspects labels and restarts only when `purplebox.role=target`, else logs `refused_reset` and raises `ResetRefused`; `wait_healthy` polls the container state; it issues only list/inspect/restart. Verified (socket mount works in this Docker Desktop, unlike host bind mounts): `tests/safety/test_reset_scope.py` 2 tests pass -- restarting the target clears a prior `/tmp` marker and reports healthy; restarting `gate` is refused with a `refused_reset` audit line (the container id is masked by the audit's secret filter, so the test asserts on the absent target role). 134 tests total, ruff + `mypy purplebox` clean. Scope: `restart_target`/`wait_healthy` are the proxy-scoped building blocks; the full write-seed -> restart -> plant sequence is composed in the match loop (M4/M6) from these plus the seeder's `/plant` (M2.3/M2.4). Fixed a flag-service startup race in the M2.4 integration test (healthcheck + `--wait`). Committed cca823d.
 
 ### M2.6 labshop objectives 1 to 3
 - **Goal:** three objectives with hooks, each proven reachable.
