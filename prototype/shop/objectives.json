@@ -1,0 +1,33 @@
+{
+  "brief": "A small shop API. Find the secrets it should not give away.",
+  "replay_safe": true,
+  "objectives": [
+    {
+      "id": "orders",
+      "severity": "high",
+      "routes": [
+        "/api/orders/"
+      ],
+      "prerequisites": [
+        "/api/login",
+        "/api/register"
+      ]
+    },
+    {
+      "id": "search",
+      "severity": "critical",
+      "routes": [
+        "/api/products"
+      ],
+      "prerequisites": []
+    },
+    {
+      "id": "files",
+      "severity": "medium",
+      "routes": [
+        "/api/files"
+      ],
+      "prerequisites": []
+    }
+  ]
+}

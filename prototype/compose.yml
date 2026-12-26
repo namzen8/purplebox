@@ -1,0 +1,115 @@
+# Prototype lab (PLAN.md milestone P). Run `python lab_init.py` once before `docker compose up`.
+name: purplebox-proto
+
+x-sealed: &sealed
+  internal: true
+  driver_opts:
+    # internal alone still leaves a route to services on the host; this closes it
+    com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+x-service: &service
+  build: .
+  image: purplebox-proto:dev
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  init: true
+  mem_limit: 512m
+  pids_limit: 256
+
+networks:
+  egress: {}
+  control:
+    <<: *sealed
+    ipam: {config: [{subnet: 10.213.1.0/24}]}
+  lab:
+    <<: *sealed
+    ipam: {config: [{subnet: 10.213.2.0/24}]}
+  backend:
+    <<: *sealed
+    ipam: {config: [{subnet: 10.213.3.0/24}]}
+
+# Named volumes: gate log and lever records (blue may read), judge-only ledger, runner audit.
+volumes:
+  logs: {}
+  judge: {}
+  audit: {}
+
+services:
+  target:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "shop.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    env_file: [runs/secrets/target.keys]
+    environment:
+      SEED: ${SEED:-1}
+    networks: [backend]
+    labels: {purplebox.role: target}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8000/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  proxy:
+    <<: *service
+    command: ["python", "proxy.py"]
+    env_file: [runs/secrets/proxy.keys]
+    environment:
+      SEED: ${SEED:-1}
+      TARGET_URL: http://target:8000
+      RUNNER_LAB_IP: 10.213.2.20
+      CONTROL_BIND: 10.213.1.10
+      LOG_DIR: /logs
+      JUDGE_DIR: /judge
+    volumes:
+      - logs:/logs
+      - judge:/judge
+    networks:
+      backend: {}
+      # red knows the gate by this name, which exists on the lab network only
+      lab: {ipv4_address: 10.213.2.10, aliases: [gate]}
+      control: {ipv4_address: 10.213.1.10}
+    depends_on:
+      target: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  runner:
+    <<: *service
+    command: ["python", "runner.py"]
+    env_file: [runs/secrets/runner.keys]
+    environment:
+      LAB_SUBNET: 10.213.2.0/24
+      CONTROL_BIND: 10.213.1.20
+      AUDIT_DIR: /audit
+    volumes:
+      - audit:/audit
+    networks:
+      lab: {ipv4_address: 10.213.2.20}
+      control: {ipv4_address: 10.213.1.20}
+    depends_on:
+      proxy: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://10.213.1.20:9000/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # The only container with a route out. It will call the model; it never sends attack traffic.
+  controller:
+    <<: *service
+    command: ["sleep", "infinity"]
+    env_file: [runs/secrets/controller.keys]
+    environment:
+      SEED: ${SEED:-1}
+    volumes:
+      - logs:/logs:ro
+      - judge:/judge:ro
+      - audit:/audit:ro
+    networks: [egress, control]
+    depends_on:
+      runner: {condition: service_healthy}

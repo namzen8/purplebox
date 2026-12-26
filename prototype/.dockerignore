@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!proxy.py
+!runner.py
+!ctl.py
+!shop
+shop/__pycache__

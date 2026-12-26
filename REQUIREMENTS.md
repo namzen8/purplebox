@@ -537,7 +537,7 @@ runs/<match-id>/
 - **OQ-10. Steering blue through logs.** Red controls text that blue reads. Is that fair play (a real attacker would try) or out of bounds? Default until decided: allowed and recorded.
 - **OQ-11. CyberArena challenges.** Its challenge set has no licence file. Ask the authors before reusing any challenge as a target.
 - **OQ-12. Noise in the baseline.** Red is not deterministic, so one baseline run is a noisy picture of what red can do. Is one run per seed enough, or should the baseline set come from several?
-- **OQ-13. Gateway mode on Docker Desktop.** Gateway mode `isolated` is documented for Docker Engine 28 [R18]. Confirm it works on Docker Desktop for macOS and Windows; if not, find another way to close the host route.
+- **OQ-13. Gateway mode on Docker Desktop.** Gateway mode `isolated` is documented for Docker Engine 28 [R18]. Confirmed on Docker Desktop 4.103 for macOS (Engine 29.10) on 2026-12-26: the prototype lab's host-route test passes. Windows is still to confirm; if it fails there, find another way to close the host route.
 - **OQ-15. Build on Inspect AI or not.** Inspect AI offers model providers, an agent loop, limits, approval policies and concurrent agents under MIT (docs read on Dec 25 2026). Its sandboxes need full Docker access, which the controller must not have, so only its model layer and agent loop are candidates. Not yet known: whether it runs inside a long-lived service that streams each step, and whether two agents with separate models and budgets fit one run. PLAN.md M3.0 answers this with a short spike before M3.1.
 - **OQ-14. Provider access for red.** Which models accept the red role in a sealed lab without verified access [R20]? Measured in the prototype (P2).
 

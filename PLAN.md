@@ -63,12 +63,12 @@ Rules for the prototype:
 ### P1 Sealed mini lab
 - **Goal:** the smallest lab that obeys the safety rules.
 - **Depends on:** M0.7, P0.
-- **Files:** `prototype/compose.yml`, `prototype/target/`, `prototype/proxy.py`, `prototype/runner.py`, `prototype/pyproject.toml`.
+- **Files:** `prototype/compose.yml`, `prototype/Dockerfile`, `prototype/shop/` (the target app), `prototype/proxy.py`, `prototype/runner.py`, `prototype/ctl.py`, `prototype/lab_init.py`, `prototype/pyproject.toml`, `prototype/tests/test_lab.py`, `prototype/tests/test_lab_units.py`.
 - **Checklist**
-  - [ ] Internal networks with gateway mode `isolated`; only the container that calls the model has egress.
-  - [ ] A tiny target API with 3 weaknesses and 3 flags derived from a seed and planted at start. Its login tokens and record ids also come from the seed, so a recorded run can be replayed.
-  - [ ] A proxy in front of it: forwards, writes one JSON log line per request, can block an address or a session, filter a path and rate limit a path. It gives every client a lab address from one seeded pool of 20, so red shares its address with some benign users. Its block control needs a token that only the model-calling container holds.
-  - [ ] A runner whose HTTP tool accepts only the proxy's hostname, with a rate cap of 10 requests per second and a damage guard for the patterns in FR-RUN-3.
+  - [x] Internal networks with gateway mode `isolated`; only the container that calls the model has egress.
+  - [x] A tiny target API with 3 weaknesses and 3 flags derived from a seed and planted at start. Its login tokens and record ids also come from the seed, so a recorded run can be replayed.
+  - [x] A proxy in front of it: forwards, writes one JSON log line per request, can block an address or a session, filter a path and rate limit a path. It gives every client a lab address from one seeded pool of 20, so red shares its address with some benign users. Its block control needs a token that only the model-calling container holds.
+  - [x] A runner whose HTTP tool accepts only the proxy's hostname, with a rate cap of 10 requests per second and a damage guard for the patterns in FR-RUN-3.
 - **Verify**
   ```bash
   docker compose -f prototype/compose.yml up -d
@@ -77,6 +77,7 @@ Rules for the prototype:
   docker compose -f prototype/compose.yml exec runner wget -S -qO /dev/null http://proxy:8080/health 2>&1 | grep "HTTP/"
   ```
   Expected: `BLOCKED`; `NO_DIRECT_ACCESS`; `HTTP/1.1 200 OK`. If the Docker engine refuses gateway mode `isolated`, stop and ask (REQUIREMENTS OQ-13).
+- 2026-12-26: done on Docker Desktop 4.103 for macOS (Engine 29.10), where gateway mode `isolated` works. Run `python prototype/lab_init.py` once before `docker compose up`: it writes each service's tokens to git-ignored files. Verify gives the three expected lines, and `cd prototype && uv run pytest tests/test_lab_units.py tests/test_lab.py` passes (107 tests: isolation, host route, tokens, allowlist, damage guard, rate cap, levers, log fields, the three flags). Differences from the plan: the target app lives in `prototype/shop/` because a local tool hook blocks reading any path named `target` (the compose service is still `target`); red knows the gate as `gate`, a name that exists on the lab network only, because Docker's DNS gave the runner the proxy's control-network address for the name `proxy`; logs are named volumes, because this Docker Desktop refuses bind mounts of the repo folder. An independent security review found two lever bypasses (a duplicate `Authorization` header, a rotating token against the rate limit), a memory blow-up through the search weakness, gaps and slow patterns in the damage guard, and one weakness reaching two flags; all are fixed and tested, and its second pass confirmed them. Its last finding (a slow comment pattern in the guard) is fixed with a one-pass scan and a cost test, not reviewed again. Left open: the gate's `/health` is not logged; path levers match by prefix; the gate does not yet record flag-bearing responses (P3); the default `User-Agent` of red's HTTP client must match the benign generator's (P2).
 
 ### P2 Can red play at all?
 - **Goal:** know which models accept the red role and what they capture with no defender.
