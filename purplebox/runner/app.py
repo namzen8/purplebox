@@ -11,11 +11,13 @@ import hmac
 import os
 import sys
 
+import httpx
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from purplebox.core.preflight import BLOCKED, self_probe
+from purplebox.runner.tools.http import http_request
 
 
 class ToolCall(BaseModel):
@@ -23,8 +25,9 @@ class ToolCall(BaseModel):
     tool: str
 
 
-def build(token: str) -> FastAPI:
+def build(token: str, client: httpx.AsyncClient | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.client = client or httpx.AsyncClient(follow_redirects=False, timeout=15.0)
 
     def authorize(authorization: str | None) -> None:
         given = (authorization or "").removeprefix("Bearer ").strip()
@@ -37,9 +40,16 @@ def build(token: str) -> FastAPI:
         return {"status": "ok"}
 
     @app.post("/tool")
-    async def tool(call: ToolCall, authorization: str | None = Header(default=None)) -> dict[str, str]:
+    async def tool(call: ToolCall, authorization: str | None = Header(default=None)) -> dict[str, object]:
         authorize(authorization)
-        return {"error": "not implemented"}
+        args = call.model_dump()
+        args.pop("tool", None)
+        if call.tool == "http_request":
+            try:
+                return await http_request(client=app.state.client, **args)
+            except TypeError as error:  # bad or missing arguments for the tool
+                return {"error": f"invalid http_request input: {error}"}
+        return {"error": f"unknown tool: {call.tool!r}"}
 
     @app.post("/probe")
     async def probe(authorization: str | None = Header(default=None)) -> dict[str, object]:

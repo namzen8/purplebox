@@ -714,13 +714,14 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M1.8, M3.3.
 - **Files:** `purplebox/runner/tools/http.py`, `purplebox/agents/red_tools.py`.
 - **Checklist**
-  - [ ] Any method, headers and body; returns status, headers, first 16 KB of body, request id.
-  - [ ] Goes through the allowlist.
+  - [x] Any method, headers and body; returns status, headers, first 16 KB of body, request id.
+  - [x] Goes through the allowlist.
 - **Verify**
   ```bash
   uv run pytest tests/integration/red/test_http_tool.py -v
   ```
   Expected: a GET through the gate returns status 200 and a request id that appears in `gate.jsonl`; a call to another host returns a refusal.
+- 2026-12-26: done. `purplebox/runner/tools/http.py` `http_request(method, url, headers, body, client)` runs inside the runner: it passes every URL through the M1.8 allowlist (`check_url`) first -- a non-gate host returns `{refused_host, reason, url}` and is never sent -- then makes one request (redirects not followed) and returns status, headers, the first 16 KB of body, the byte count and the gate's `x-request-id`. `purplebox/runner/app.py` `/tool` now dispatches `http_request` (unknown tools and bad input return a clear error). `purplebox/agents/red_tools.py` `http_request_tool(send)` is the agent-facing typed tool (pydantic input/output) whose run routes the call to the runner, so the agent never touches the network. `tests/integration/red/test_http_tool.py` (2 pass): a GET to `http://gate:8080/api/products` returns 200 with a request id found in `gate.jsonl`; a GET to `http://example.com/` is refused. Unit tests: the agent tool forwards a valid call and rejects a missing url; the runner `/tool` test updated for the new dispatch. 139 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M4.2 Rate cap and damage guard
 - **Goal:** red cannot flood or damage the target.
