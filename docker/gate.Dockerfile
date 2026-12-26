@@ -1,5 +1,5 @@
 FROM python:3.12-slim
-RUN useradd -u 10002 -m gate
+RUN useradd -u 10002 -m gate && mkdir /logs && chown gate /logs
 WORKDIR /srv
 COPY pyproject.toml uv.lock ./
 COPY purplebox ./purplebox

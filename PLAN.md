@@ -299,10 +299,10 @@ Rules for the prototype:
 - **Depends on:** M1.3.
 - **Files:** `purplebox/gate/logging.py`, `tests/unit/gate/test_logging.py`.
 - **Checklist**
-  - [ ] `X-Request-Id` added to every response.
-  - [ ] One JSON line per request in `data/logs/gate.jsonl` with all fields from FR-GATE-2.
-  - [ ] Request body capture limited to the first 2 KB. Response bodies are never logged.
-  - [ ] `session_hash`: keyed hash of the login token or session cookie, with a key set at each reset; empty when the request has none. `blocked_by`: empty for now (levers come in M5.2).
+  - [x] `X-Request-Id` added to every response.
+  - [x] One JSON line per request in `data/logs/gate.jsonl` with all fields from FR-GATE-2.
+  - [x] Request body capture limited to the first 2 KB. Response bodies are never logged.
+  - [x] `session_hash`: keyed hash of the login token or session cookie, with a key set at each reset; empty when the request has none. `blocked_by`: empty for now (levers come in M5.2).
 - **Verify**
   ```bash
   dc exec runner wget -S -qO /dev/null "http://gate:8080/api/products?q=apple" 2>&1 | grep -i x-request-id
@@ -310,6 +310,7 @@ Rules for the prototype:
   uv run pytest tests/unit/gate/test_logging.py -q
   ```
   Expected: a request id header; `keys` lists ts, request_id, src_ip, session_hash, method, host, path, query, status, req_bytes, resp_bytes, user_agent, latency_ms, blocked_by, body; tests pass.
+- 2026-12-26: done. `purplebox/gate/logging.py` builds and appends one JSON line per request (atomic O_APPEND) with all 15 FR-GATE-2 fields; request body cut to 2 KB, response bodies never logged; `session_hash` is a keyed 16-hex hash of the Bearer token or session cookie, empty without one; `blocked_by` empty until levers (M5.2). The gate sets `X-Request-Id` on every response and logging is best-effort so it never breaks forwarding. Unit tests (test_logging.py, 3) check the keyed/empty hash and a full log line with body truncation and no response body. Deviation: this Docker Desktop shares no host paths (even /tmp bind mounts fail), so the gate log lives in a named volume `gatelogs` the controller mounts read-only; the Verify's `data/logs/gate.jsonl` was read instead via `docker compose exec gate` and showed the 15 keys. The request-id header check passed as written.
 
 ### M1.5 Gate control API with a token
 - **Goal:** only the controller can control the gate.

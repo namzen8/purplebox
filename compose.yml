@@ -18,7 +18,8 @@ x-placeholder: &placeholder
   tmpfs: [/tmp]
 
 volumes:
-  applogs: {}  # the target's JSON request log; the controller reads it (FR-TGT-1)
+  applogs: {}   # the target's JSON request log; the controller reads it (FR-TGT-1)
+  gatelogs: {}  # the gate's access log; the controller reads it (this Docker Desktop shares no host paths)
 
 networks:
   egress: {}          # normal bridge: only the controller reaches the internet
@@ -32,6 +33,7 @@ services:
     networks: [egress, control]
     volumes:
       - applogs:/var/log/app:ro
+      - gatelogs:/logs:ro
   runner:
     <<: *placeholder
     networks: [control, lab]
@@ -40,6 +42,10 @@ services:
     image: purplebox-gate:dev
     environment:
       TARGET_URL: http://target:8000
+      GATE_LOG_DIR: /logs
+      GATE_SESSION_KEY: ${GATE_SESSION_KEY:-dev-session-key}
+    volumes:
+      - gatelogs:/logs
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
