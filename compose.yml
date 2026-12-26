@@ -29,17 +29,31 @@ networks:
 
 services:
   controller:
-    <<: *placeholder
+    build: {context: ., dockerfile: docker/controller.Dockerfile}
+    image: purplebox-controller:dev
     # The controller holds every control token; the runner, traffic and seeder hold only their own.
     environment:
       GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
       RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
       SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
       PURPLEBOX_TOKEN: ${PURPLEBOX_TOKEN:?run purplebox up first}
+    # Only the controller gets a route to the host, for a local model (Ollama) via host.docker.internal.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:7777:7777"]  # the dashboard, bound to loopback only (NFR-PRIV)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
     networks: [egress, control]
     volumes:
       - applogs:/var/log/app:ro
       - gatelogs:/logs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7777/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
   runner:
     build: {context: ., dockerfile: docker/runner.Dockerfile}
     image: purplebox-runner:dev
