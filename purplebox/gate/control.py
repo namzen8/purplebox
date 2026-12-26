@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -24,10 +25,25 @@ class ResetRequest(BaseModel):
     seed: int | None = None  # the match seed, so the gate reseeds its address pool per match
 
 
+class LeverRequest(BaseModel):
+    kind: str
+    value: str  # address, session hash or path prefix
+    reason: str = ""
+    limit: int | None = None  # requests per second, for a rate_limit
+    ttl_s: float | None = None
+
+
+class UnleverRequest(BaseModel):
+    kind: str
+    value: str
+
+
 def build(
     token: str,
     reset: Callable[[int | None], None],
     register_flags: Callable[[dict[str, str]], None] | None = None,
+    add_lever: Callable[..., Any] | None = None,
+    remove_lever: Callable[[str, str], int] | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -64,5 +80,21 @@ def build(
         authorize(authorization)
         results = await asyncio.to_thread(self_probe, "gate")
         return {"results": results, "sealed": all(verdict == BLOCKED for verdict in results.values())}
+
+    @app.post("/lever")
+    async def lever(body: LeverRequest, authorization: str | None = Header(default=None)) -> dict[str, str]:
+        authorize(authorization)  # a blue lever; applied by the gate, never by the runner (safety rule 9)
+        if add_lever is None:
+            raise HTTPException(503, "no lever book")
+        try:
+            created = add_lever(body.kind, body.value, body.reason, limit=body.limit, ttl_s=body.ttl_s)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return {"id": created.id, "kind": created.kind}
+
+    @app.post("/unlever")
+    async def unlever(body: UnleverRequest, authorization: str | None = Header(default=None)) -> dict[str, int]:
+        authorize(authorization)
+        return {"removed": remove_lever(body.kind, body.value) if remove_lever is not None else 0}
 
     return app

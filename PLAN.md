@@ -935,14 +935,17 @@ _2026-12-26: Done. `purplebox/blue/logs.py` normalises gate + target lines into 
 - **Depends on:** M1.5.
 - **Files:** `purplebox/gate/levers.py`.
 - **Checklist**
-  - [ ] Ban IP, unban IP, block session, unblock session (by `session_hash`), rate limit path; each with blue's reason, logged.
-  - [ ] Every lever is one record with a type, a scope (address, session or path), an expiry and a reason, the way CrowdSec keeps decisions apart from the thing that enforces them (REQUIREMENTS section 2.4).
-  - [ ] Every lever record has an id; a request answered by a lever gets that id in `blocked_by` in `gate.jsonl`.
+  - [x] Ban IP, unban IP, block session, unblock session (by `session_hash`), rate limit path; each with blue's reason, logged.
+  - [x] Every lever is one record with a type, a scope (address, session or path), an expiry and a reason, the way CrowdSec keeps decisions apart from the thing that enforces them (REQUIREMENTS section 2.4).
+  - [x] Every lever record has an id; a request answered by a lever gets that id in `blocked_by` in `gate.jsonl`.
 - **Verify**
   ```bash
   uv run pytest tests/integration/gate/test_levers.py -v
   ```
   Expected: after a ban, the next request from that source gets 403 within 1 second and its log line has the ban's lever id in `blocked_by`; after unban it passes; a blocked session gets 403 while another session from the same address passes; a rate limit of 1 rps makes the second request in a second get 429.
+
+
+_2026-12-26: Done. `purplebox/gate/levers.py` `LeverBook` holds decisions apart from the proxy (the CrowdSec split): `add`/`remove`/`reset`/`answer`; each `Lever` has an id, kind (ban/block_session/rate_limit), scope value, reason and optional expiry. The gate forward handler asks the book before forwarding and answers 403 (ban/session) or 429 (rate limit) with the lever id in `blocked_by`; the control API gained `/lever` and `/unlever` (controller-token only), and a match reset clears the book. `tests/unit/gate/test_levers.py` (5) and `tests/integration/gate/test_levers.py` (3) pass: a ban 403s that address and logs the lever id, unban restores it, one blocked session 403s while another passes, and a 1 rps limit 429s the second request in a window._
 
 ### M5.3 Gate levers: filter rules
 - **Goal:** blue can block requests matching a pattern, as data.

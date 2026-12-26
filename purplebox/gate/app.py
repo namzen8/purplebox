@@ -22,7 +22,8 @@ from purplebox.core.seeds import derive
 from purplebox.gate import control
 from purplebox.gate.clients import ClientPool
 from purplebox.gate.flags import FlagLog
-from purplebox.gate.logging import GateLog
+from purplebox.gate.levers import LeverBook
+from purplebox.gate.logging import GateLog, session_hash
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 # Hop-by-hop and routing headers the gate sets or must not pass through.
@@ -50,14 +51,17 @@ def build(
     session_key: str = "dev-session-key",
     flag_log: FlagLog | None = None,
     pool: ClientPool | None = None,
+    levers: LeverBook | None = None,
 ) -> FastAPI:
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
     pool = pool or ClientPool(secrets.token_hex(8))
+    levers = levers or LeverBook()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.flag_log = flag_log
     app.state.gate_log = gate_log
     app.state.pool = pool
+    app.state.levers = levers
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -77,21 +81,30 @@ def build(
         if flag_log is not None:
             with contextlib.suppress(OSError):
                 flag_log.sender(request_id, sender)
-        # The target is fixed: the client's Host is dropped and never used to pick an upstream.
-        url = httpx.URL(path="/" + path, query=query.encode() if query else b"")
-        try:
-            reply = await upstream.request(
-                request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
-            )
-            status, content, media = reply.status_code, reply.content, reply.headers.get("content-type")
-            passthrough = {k: v for k, v in reply.headers.items() if k.lower() not in _DROP}
-        except httpx.HTTPError:
-            status, content, media = 502, b'{"error":"target did not answer"}', "application/json"
-            passthrough = {}
+        # A blue lever may answer before the target: a banned address or blocked session gets 403, a
+        # rate-limited path 429. The answering lever's id goes to blocked_by (FR-GATE-3).
+        current_key = gate_log.session_key if gate_log is not None else session_key
+        answered = levers.answer(src_ip=src_ip, session_hash=session_hash(current_key, headers), path=request.url.path)
+        blocked_by = ""
+        if answered is not None:
+            blocked_by, status = answered
+            content, media, passthrough = b'{"blocked":true}', "application/json", {}
+        else:
+            # The target is fixed: the client's Host is dropped and never used to pick an upstream.
+            url = httpx.URL(path="/" + path, query=query.encode() if query else b"")
+            try:
+                reply = await upstream.request(
+                    request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
+                )
+                status, content, media = reply.status_code, reply.content, reply.headers.get("content-type")
+                passthrough = {k: v for k, v in reply.headers.items() if k.lower() not in _DROP}
+            except httpx.HTTPError:
+                status, content, media = 502, b'{"error":"target did not answer"}', "application/json"
+                passthrough = {}
+            if flag_log is not None:
+                with contextlib.suppress(OSError):  # judge logging must never break forwarding
+                    flag_log.scan(request_id, content)
         passthrough["x-request-id"] = request_id
-        if flag_log is not None:
-            with contextlib.suppress(OSError):  # judge logging must never break forwarding
-                flag_log.scan(request_id, content)
         if gate_log is not None:
             with contextlib.suppress(OSError):  # logging must never break forwarding
                 gate_log.write(
@@ -106,6 +119,7 @@ def build(
                         req_body=body,
                         resp_bytes=len(content),
                         latency_ms=(time.time() - started) * 1000,
+                        blocked_by=blocked_by,
                     )
                 )
         return Response(content, status, passthrough, media)
@@ -131,6 +145,7 @@ def main() -> None:
     )
     gate_log = data_app.state.gate_log
     pool = data_app.state.pool
+    levers = data_app.state.levers
 
     def reset(seed: int | None = None) -> None:
         # A new session-hash key and a new address pool at each match reset, seeded from a purpose
@@ -140,8 +155,11 @@ def main() -> None:
             gate_log.truncate()  # a fresh access log per match
         flag_log.truncate()  # and a fresh judge-only log
         pool.reseed(derive(seed, "lab-addresses").hex() if seed is not None else secrets.token_hex(8))
+        levers.reset()  # a match's levers never carry into the next
 
-    control_app = control.build(token, reset=reset, register_flags=flag_log.register)
+    control_app = control.build(
+        token, reset=reset, register_flags=flag_log.register, add_lever=levers.add, remove_lever=levers.remove
+    )
     asyncio.run(_run(data_app, control_app))
 
 
