@@ -167,15 +167,16 @@ Rules for the prototype:
 - **Depends on:** M0.1.
 - **Files:** `purplebox/core/schemas/config.py`, `purplebox/core/schemas/target.py`, `tests/unit/schemas/`.
 - **Checklist**
-  - [ ] `Config`, `ModelConfig`, `Budgets`, `RunnerConfig`, `Target`, `Objective`, `SeedHook` (types sql, file, http, service), `Canary`.
-  - [ ] `rate_limit_rps` rejects values above 50.
-  - [ ] Each model has a valid and an invalid example fixture in `tests/fixtures/schemas/`.
+  - [x] `Config`, `ModelConfig`, `Budgets`, `RunnerConfig`, `Target`, `Objective`, `SeedHook` (types sql, file, http, service), `Canary`.
+  - [x] `rate_limit_rps` rejects values above 50.
+  - [x] Each model has a valid and an invalid example fixture in `tests/fixtures/schemas/`.
 - **Verify**
   ```bash
   uv run pytest tests/unit/schemas -q
   uv run mypy purplebox/core
   ```
   Expected: all pass; a test proves `rate_limit_rps: 60` raises a validation error.
+- 2026-12-26: done. `purplebox/core/schemas/config.py` (ModelConfig, ModelPair, Budgets, RunnerConfig with the rate cap <=50, StackTags, Config) and `target.py` (SeedHook as a type-discriminated union of SqlSeed/FileSeed/HttpSeed/ServiceSeed, Objective, Canary, Labels, LogSource, Target). All models forbid extra fields. Fixtures in `tests/fixtures/schemas/{valid,invalid}.json` keyed by model; 28 tests check each valid example validates and each invalid one is rejected, the rate cap rejects 60, and the seed hook is chosen by its type. The pydantic mypy plugin is on so mypy is strict-clean on `purplebox.core`.
 
 ### M0.4 Schemas: match records and export
 - **Goal:** typed models for everything a match writes, and JSON Schema export.

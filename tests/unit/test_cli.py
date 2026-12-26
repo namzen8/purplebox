@@ -5,8 +5,20 @@ from purplebox.core.exit_codes import SAFETY_REFUSAL, SUCCESS, USER_ERROR
 
 runner = CliRunner()
 
-GROUPS = ("up", "down", "preflight", "match", "matches", "arena",
-          "leaderboard", "targets", "knowledge", "models", "mcp", "schema")
+GROUPS = (
+    "up",
+    "down",
+    "preflight",
+    "match",
+    "matches",
+    "arena",
+    "leaderboard",
+    "targets",
+    "knowledge",
+    "models",
+    "mcp",
+    "schema",
+)
 
 
 def test_help_lists_every_command_group():
