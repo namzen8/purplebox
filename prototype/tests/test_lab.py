@@ -143,12 +143,13 @@ def test_control_apis_need_their_token(token):
 def test_each_service_holds_only_its_own_tokens():
     held = {
         service: set(re.findall(r"^(\w*(?:TOKEN|KEY))=", dc("exec", "-T", service, "env").stdout, re.MULTILINE)) - {"GPG_KEY"}
-        for service in ("target", "proxy", "runner", "controller")
+        for service in ("target", "proxy", "runner", "traffic", "controller")
     }
     assert held["target"] == {"FLAG_KEY"}
     assert held["proxy"] == {"PROXY_TOKEN", "GATE_KEY"}
     assert held["runner"] == {"RUNNER_TOKEN"}
-    assert held["controller"] == {"PROXY_TOKEN", "RUNNER_TOKEN", "FLAG_KEY"}
+    assert held["traffic"] == {"TRAFFIC_TOKEN"}
+    assert held["controller"] == {"PROXY_TOKEN", "RUNNER_TOKEN", "FLAG_KEY", "TRAFFIC_TOKEN", "ANTHROPIC_API_KEY"}
 
 
 @pytest.mark.parametrize(
@@ -268,8 +269,9 @@ def test_logs_hold_no_tokens_and_blue_side_logs_do_not_say_who_sent_what():
         line.split("=", 1)[1]
         for path in (ROOT / "runs" / "secrets").glob("*.keys")
         for line in path.read_text().splitlines()
+        if "=" in line and not line.startswith("#") and line.split("=", 1)[1]
     }
-    assert len(secrets) == 4
+    assert len(secrets) == 5  # PROXY_TOKEN, GATE_KEY, RUNNER_TOKEN, FLAG_KEY, TRAFFIC_TOKEN (model key empty)
     for service, path in [("proxy", "/logs/gate.jsonl"), ("proxy", "/logs/levers.jsonl"),
                           ("proxy", "/judge/ledger.jsonl"), ("runner", "/audit/runner.jsonl")]:
         text = dc("exec", "-T", service, "cat", path).stdout

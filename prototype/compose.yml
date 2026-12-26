@@ -35,6 +35,7 @@ volumes:
   logs: {}
   judge: {}
   audit: {}
+  runs: {}
 
 services:
   target:
@@ -99,17 +100,46 @@ services:
       timeout: 2s
       retries: 15
 
-  # The only container with a route out. It will call the model; it never sends attack traffic.
+  # Benign shoppers. A sender on the lab network, separate from the runner, so the gate's
+  # ledger can tell normal use from attack traffic by address.
+  traffic:
+    <<: *service
+    command: ["python", "traffic.py"]
+    env_file: [runs/secrets/traffic.keys]
+    environment:
+      SEED: ${SEED:-1}
+      GATE_URL: http://gate:8080
+      CONTROL_BIND: 10.213.1.30
+    networks:
+      lab: {ipv4_address: 10.213.2.21}
+      control: {ipv4_address: 10.213.1.30}
+    depends_on:
+      proxy: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://10.213.1.30:9100/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # The only container with a route out. It calls the model; it never sends attack traffic.
   controller:
     <<: *service
     command: ["sleep", "infinity"]
-    env_file: [runs/secrets/controller.keys]
+    # model.keys holds the user's model API key; it is git-ignored and never printed.
+    env_file: [runs/secrets/controller.keys, runs/secrets/model.keys]
     environment:
       SEED: ${SEED:-1}
+      RUNNER_URL: http://runner:9000
+      PROXY_URL: http://10.213.1.10:9090
+      TRAFFIC_URL: http://10.213.1.30:9100
+      GATE_URL: http://gate:8080
+      RUNS_DIR: /runs
     volumes:
       - logs:/logs:ro
       - judge:/judge:ro
       - audit:/audit:ro
+      - runs:/runs
     networks: [egress, control]
     depends_on:
       runner: {condition: service_healthy}
+      traffic: {condition: service_healthy}

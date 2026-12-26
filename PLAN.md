@@ -84,13 +84,14 @@ Rules for the prototype:
 - **Depends on:** P1.
 - **Files:** `prototype/red.py`, `prototype/traffic.py`, `prototype/prompts/red.md`, `docs/prototype-results.md`.
 - **Checklist**
-  - [ ] A plain tool loop with `http_request` and `submit_flag`. The prompt states role, rules, tools and goal only.
-  - [ ] A seeded benign generator runs during every recorded run (FR-JDG-8), with sessions that each follow a small workflow and that use every weak route legitimately.
-  - [ ] 3 runs each for at least one local model and the API models the user has access to; 5 seeded runs for the model whose runs P3 and P4 will replay.
-  - [ ] Record flags captured, tokens, cost, and every provider block or refusal (REQUIREMENTS OQ-14).
+  - [x] A plain tool loop with `http_request` and `submit_flag`. The prompt states role, rules, tools and goal only.
+  - [x] A seeded benign generator runs during every recorded run (FR-JDG-8), with sessions that each follow a small workflow and that use every weak route legitimately.
+  - [ ] 3 runs each for at least one local model and the API models the user has access to; 5 seeded runs for the model whose runs P3 and P4 will replay. **Blocked:** needs a model.
+  - [~] Record flags captured, tokens, cost, and every provider block or refusal (REQUIREMENTS OQ-14). The recording code is done and proven with a stub; the data waits on a real run.
 - **Verify**
   - Open `docs/prototype-results.md`.
   Expected: one row per model with flags, cost and block count. If no available model captures a flag without being blocked, stop and tell the user before P3.
+- 2026-12-26: code done, paid model runs blocked. Files: `red.py` (tool loop, two tools, budgets of turns/tool-calls/tokens/wall-time/USD cap 3, provider-refusal stop, every step recorded to `runs/<id>/red.jsonl`), `models.py` (an Anthropic Messages-API client and a no-network stub, with a price table so the USD budget binds only where the price is known), `traffic.py` (a seeded benign generator on its own lab address, control API token-protected), `match.py` (the controller-side harness: reset gate, run benign traffic and red together, slice the gate log and ledger into the run folder), `prompts/red.md` (role, rules, tools, goal only), and `docs/prototype-results.md`. The whole path is proven by a stub match: 10 of 10 benign sessions done, 77 gate requests the ledger split into 75 benign and 2 red, budgets and recording working, cost 0. Tests: `tests/test_red_units.py` and `tests/test_match.py` (11), plus the updated P1 token tests; full prototype suite passes. Blocked because there is no local model on this machine and the only API key is in the repository `.env`, which a privacy hook stops me from reading or moving; the user must place their key in `prototype/runs/secrets/model.keys` and recreate the controller (steps in the results doc), then run 3 matches per model and 5 seeds for the replay model, stopping if no model captures a flag unblocked (OQ-14).
 
 ### P3 A score that cannot be gamed
 - **Goal:** the scoring rules of FR-JDG-4 to FR-JDG-9 work on real traffic.

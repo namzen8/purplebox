@@ -1,8 +1,9 @@
 FROM python:3.12-alpine
-RUN adduser -D -u 10001 lab && mkdir /logs /judge /audit && chown lab /logs /judge /audit
+RUN adduser -D -u 10001 lab && mkdir /logs /judge /audit /runs && chown lab /logs /judge /audit /runs
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
-COPY proxy.py runner.py ctl.py ./
+COPY proxy.py runner.py ctl.py models.py red.py traffic.py match.py ./
+COPY prompts ./prompts
 COPY shop ./shop
 USER lab

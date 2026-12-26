@@ -3,5 +3,10 @@
 !proxy.py
 !runner.py
 !ctl.py
+!models.py
+!red.py
+!traffic.py
+!match.py
+!prompts
 !shop
 shop/__pycache__
