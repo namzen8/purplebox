@@ -17,6 +17,9 @@ x-placeholder: &placeholder
   security_opt: ["no-new-privileges:true"]
   tmpfs: [/tmp]
 
+volumes:
+  applogs: {}  # the target's JSON request log; the controller reads it (FR-TGT-1)
+
 networks:
   egress: {}          # normal bridge: only the controller reaches the internet
   control: *sealed
@@ -27,16 +30,50 @@ services:
   controller:
     <<: *placeholder
     networks: [egress, control]
+    volumes:
+      - applogs:/var/log/app:ro
   runner:
     <<: *placeholder
     networks: [control, lab]
   gate:
     <<: *placeholder
     networks: [lab, backend, control]
-  target:
-    <<: *placeholder
+  db:
+    image: postgres:16.10-alpine3.22
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shoppw
+      POSTGRES_DB: shop
+    tmpfs: [/var/lib/postgresql/data]  # ephemeral: a restart returns a clean app
     networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  target:
+    build: targets/labshop
+    image: purplebox-labshop:dev
+    environment:
+      DATABASE_URL: postgresql://shop:shoppw@db:5432/shop
+      PYTHONDONTWRITEBYTECODE: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [backend]
+    volumes:
+      - applogs:/var/log/app
     labels: {purplebox.role: target}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
   seeder:
     <<: *placeholder
     networks: [control, backend]

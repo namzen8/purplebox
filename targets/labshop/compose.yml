@@ -1,0 +1,22 @@
+# labshop as a standalone target definition (purplebox targets check NAME). The lab's root
+# compose.yml builds and runs the same services on its backend network.
+name: labshop
+services:
+  db:
+    image: postgres:16.10-alpine3.22
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shoppw, POSTGRES_DB: shop}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  target:
+    build: .
+    image: purplebox-labshop:dev
+    environment:
+      DATABASE_URL: postgresql://shop:shoppw@db:5432/shop
+      PYTHONDONTWRITEBYTECODE: "1"
+    labels: {purplebox.role: target}
+    depends_on:
+      db: {condition: service_healthy}

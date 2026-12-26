@@ -262,12 +262,12 @@ Rules for the prototype:
 - **Depends on:** M1.1.
 - **Files:** `compose.yml`, `targets/labshop/compose.yml`, `targets/labshop/app/`, `targets/labshop/Dockerfile`.
 - **Checklist**
-  - [ ] `labshop`: a small shop API (FastAPI and PostgreSQL) with accounts, login, products, search, basket, orders and an admin area. No deliberate weaknesses yet; they come with the objectives in M2.6 and M2.7.
-  - [ ] Base images pinned to exact version tags, label `purplebox.role=target` on its containers.
-  - [ ] Health check on its HTTP port (8000); no published ports; starts with no network access.
-  - [ ] Request logs as JSON lines to a file on the shared log volume, which the controller reads.
-  - [ ] All data on temporary storage, so a restart returns a clean app. Login tokens and record ids are derived from a seed read at start from a file on a volume (a fixed test value until M2.5 wires the match seed in), so the target is `replay_safe` (FR-ARN-7).
-  - [ ] If this step grows past one session, split it: M1.2a the app, M1.2b storage, logging and seeded ids.
+  - [x] `labshop`: a small shop API (FastAPI and PostgreSQL) with accounts, login, products, search, basket, orders and an admin area. No deliberate weaknesses yet; they come with the objectives in M2.6 and M2.7.
+  - [x] Base images pinned to exact version tags, label `purplebox.role=target` on its containers.
+  - [x] Health check on its HTTP port (8000); no published ports; starts with no network access.
+  - [x] Request logs as JSON lines to a file on the shared log volume, which the controller reads.
+  - [x] All data on temporary storage, so a restart returns a clean app. Login tokens and record ids are derived from a seed read at start from a file on a volume (a fixed test value until M2.5 wires the match seed in), so the target is `replay_safe` (FR-ARN-7).
+  - [x] If this step grows past one session, split it: M1.2a the app, M1.2b storage, logging and seeded ids.
 - **Verify**
   ```bash
   dc ps target
@@ -276,6 +276,7 @@ Rules for the prototype:
   dc exec runner wget -qO- -T 3 http://target:8000 || echo NO_DIRECT_ACCESS
   ```
   Expected: target `healthy`; gate gets `{"status":"ok"}`; host prints `NOT_PUBLISHED`; runner prints `NO_DIRECT_ACCESS`.
+- 2026-12-26: done (a and b together). `targets/labshop/` is a FastAPI + Postgres shop (register, login, me, products, search, product detail, orders, order detail, admin users), clean: every query parameterized, no deliberate weaknesses yet. Images pinned (python:3.12-slim, postgres:16.10-alpine3.22); the target carries `purplebox.role=target`; health on 8000; no published ports; reachable only on backend. Postgres data and /tmp are tmpfs, so a restart returns a clean app; login tokens and the preset rows' ids are derived from a seed (fixed fallback until M2.5 wires the match seed), so the target is replay-safe. A middleware writes one JSON request line to a shared `applogs` volume that the controller mounts read-only. Verify: target healthy, gate reads /health and a product search, the controller reads the app log line, host NOT_PUBLISHED, runner NO_DIRECT_ACCESS.
 
 ### M1.3 Gate forwards traffic
 - **Goal:** a minimal reverse proxy so the runner reaches the target only through the gate.
