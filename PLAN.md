@@ -1262,13 +1262,15 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M7.1, M5.4.
 - **Files:** `purplebox/report/advice.py`.
 - **Checklist**
-  - [ ] Model writes fix and rule after the match; marked "written by a model".
-  - [ ] The rule must parse and match the chain's log lines; otherwise retry once, then mark it "rule not verified".
+  - [x] Model writes fix and rule after the match; marked "written by a model".
+  - [x] The rule must parse and match the chain's log lines; otherwise retry once, then mark it "rule not verified".
 - **Verify**
   ```bash
   uv run pytest tests/integration/report/test_advice.py -v
   ```
   Expected: for a fixture match with one undetected exploit, the report has one fix and one rule marked verified.
+
+- 2026-12-27: done (machinery; real-model content deferred like M4.10). `purplebox/report/advice.py` `write_advice(run_dir, model)` asks a model, through the same `Model` interface and one `suggest_fix` tool call as red/blue, for a plain fix and one Sigma-subset detection rule per `exploited_undetected` objective. The rule is verified the way the judge judges detection: parsed by `blue.rules.parse_rule` and run (`evaluate`) over the same gate events blue saw (`blue.logs.load_events`, normalised and redacted), counting as verified when it fires on at least one capture-chain request; the report also prints its reach (`hits X of N chain requests and Y of M normal`). A rule that fails to parse or does not fire is retried once with the reason, then kept as "rule not verified" with the fix still shown; a bad `ValueError`/`TypeError`/`AttributeError`/`RegexTimeout`/`ValidationError` or a model error is caught so the report always builds. No flag value reaches the model or `advice.json` (chain lines and the fix are masked). The prompt (`models/prompts/advice.md`) gives only the grammar and field names, no recipes (CLAUDE.md). `build.py` renders the fix + rule marked "written by a model"; `matches report ID --advice-model MODEL` runs it on the host, off by default (a real provider needs a key, so it says so and still builds the report). The real one-shot `ModelClient` call shares the M4.10 block (no key/`litellm`); the machinery is driven by a fake model in CI. Tests: 8 in `tests/integration/report/test_advice.py` (good rule verified; bad-then-good; bad-twice keeps the fix unverified; a rule that hits only normal traffic; a model error still builds; flag/`<script>`/`https://` masked and escaped in the fix; no flag value in the prompt; no advice for a detected objective). 371 unit + 46 safety + the report/replay integration pass; ruff and `mypy purplebox` clean.
 
 ### M7.3 Command-line alpha release
 - **Goal:** the first version someone else can run, before the dashboard, own-app support and arena exist.

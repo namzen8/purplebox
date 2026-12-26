@@ -178,6 +178,33 @@ def _code(text: Any, flags: list[str]) -> str:
     return bt + _mdspan(text, flags) + bt
 
 
+def _advice_block(adv: dict[str, Any] | None, flags: list[str]) -> tuple[str, str]:
+    """The model-written fix and detection rule for an undetected exploit (M7.2), as (html, md)."""
+    if not adv:
+        return "", ""
+    fix = adv.get("fix") or "(no fix suggested)"
+    reach = adv.get("reach") or {}
+    if adv.get("verified"):
+        status = (
+            f"verified -- fires on {reach.get('chain_hits', 0)} of {reach.get('chain_total', 0)} chain "
+            f"requests and {reach.get('normal_hits', 0)} of {reach.get('normal_total', 0)} normal requests"
+        )
+    else:
+        status = "rule not verified" + (f" ({adv['note']})" if adv.get("note") else "")
+    rule_pretty = json.dumps(adv["rule"], indent=2) if adv.get("rule") else "(no rule)"
+    rule_compact = json.dumps(adv["rule"]) if adv.get("rule") else "(no rule)"
+    html_block = (
+        f'<p class="advice"><b>Suggested fix (written by a model):</b> {_h(fix, flags)}</p>'
+        f"<p><b>Detection rule:</b> {html.escape(status)}</p>"
+        f"<pre>{_h(rule_pretty, flags)}</pre>"
+    )
+    md_block = (
+        f"- Suggested fix (written by a model): {_code(fix, flags)}\n"
+        f"- Detection rule ({status}): {_code(rule_compact, flags)}\n"
+    )
+    return html_block, md_block
+
+
 def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     """Write report.html and report.md for a judged two-sided (or replay) match. Raises ValueError for
     a baseline run or a match with no verdicts."""
@@ -207,6 +234,11 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         if step.get("side") == "red" and step.get("tool") == "http_request" and rid:
             method[rid] = str((step.get("input") or {}).get("method", "GET"))
 
+    advice_by_oid: dict[str, dict[str, Any]] = {}
+    advice_path = run_dir / "advice.json"
+    if advice_path.exists():
+        advice_by_oid = {a["objective_id"]: a for a in json.loads(advice_path.read_text())}
+
     obj_html: list[str] = []
     obj_md: list[str] = []
     fix_first: list[tuple[int, str, str]] = []
@@ -221,13 +253,14 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         steps = _chain_steps(oid, outcome, objectives.get(oid), match, method)
         notice = _notice(oid, outcome, objectives.get(oid), match, v, start, grace)
         steps_html = "".join(f"<li>{_h(s, flags)}</li>" for s in steps) or "<li>(no requests)</li>"
+        adv_html, adv_md = _advice_block(advice_by_oid.get(oid), flags)
         obj_html.append(
             f'<section class="obj {html.escape(outcome)}"><h3>{_h(name, flags)} '
             f'<span class="sev">{html.escape(sev)}</span></h3>'
             f"<p><b>Outcome:</b> {html.escape(outcome.replace('_', ' '))}</p>"
             f"<p><b>Labels:</b> {_h(tags, flags)}</p>"
             f"<p><b>Blue:</b> {_h(notice, flags)}</p>"
-            f"<p><b>Capture chain:</b></p><ol>{steps_html}</ol></section>"
+            f"<p><b>Capture chain:</b></p><ol>{steps_html}</ol>{adv_html}</section>"
         )
         md_steps = "\n".join(f"   - {_code(s, flags)}" for s in steps) or "   - (no requests)"
         obj_md.append(
@@ -235,7 +268,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
             f"- Outcome: {outcome.replace('_', ' ')}\n"
             f"- Labels: {_code(tags, flags)}\n"
             f"- Blue: {_mdspan(notice, flags)}\n"
-            f"- Capture chain:\n{md_steps}\n"
+            f"- Capture chain:\n{md_steps}\n{adv_md}"
         )
         if outcome in _SCORED or oid in baseline.captured:
             fix_first.append((_SEV.get(sev, 9), name, outcome))

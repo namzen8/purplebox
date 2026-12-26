@@ -174,6 +174,7 @@ def matches_replay(match_id: str) -> None:
 def matches_report(
     match_id: str,
     runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live"),
+    advice_model: str = typer.Option("", "--advice-model", help="model to write a fix + rule per undetected exploit"),
 ) -> None:
     """Build report.html and report.md for a match from its run folder."""
     from pathlib import Path
@@ -184,6 +185,16 @@ def matches_report(
     if not (run_dir / "match.json").exists():
         typer.echo(f"no run folder at {run_dir}")
         raise typer.Exit(USER_ERROR)
+    if advice_model:
+        from purplebox.models.fake import build_model
+        from purplebox.report.advice import write_advice
+
+        try:
+            model = build_model(advice_model)
+        except ValueError as error:  # a real provider needs a key (M4.10); say so and build the report anyway
+            typer.echo(f"no advice written: {error}")
+        else:
+            write_advice(run_dir, model)
     try:
         html_path, md_path = build_report(run_dir)
     except (ValueError, OSError) as error:
