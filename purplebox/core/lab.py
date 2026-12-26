@@ -30,6 +30,12 @@ def _parse(text: str) -> dict[str, str]:
     return values
 
 
+def read_token(name: str, path: str | Path = ".env") -> str | None:
+    """Read one token's value from the .env (for printing the dashboard token at `purplebox up`)."""
+    env_path = Path(path)
+    return _parse(env_path.read_text()).get(name) if env_path.exists() else None
+
+
 def ensure_env(path: str | Path = ".env") -> list[str]:
     """Add a random value for each missing lab token; keep existing ones. Returns names added."""
     env_path = Path(path)

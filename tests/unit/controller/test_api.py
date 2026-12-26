@@ -1,0 +1,125 @@
+"""M6.6 step F: the match API, its token guard and the event stream, exercised without Docker."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import socket
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from starlette.testclient import TestClient
+
+import purplebox.controller.api as api_mod
+import purplebox.controller.match as match_mod
+from purplebox.controller.api import add_match_api
+from purplebox.controller.events import event_stream
+
+TOKEN = "tok"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def _client(tmp_path: Path) -> TestClient:
+    app = FastAPI()
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    add_match_api(app, TOKEN, tmp_path)
+    return TestClient(app)
+
+
+def test_health_open_every_api_route_guarded(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    assert client.get("/health").status_code == 200  # open
+    # every /api route, an unknown one, and malformed JSON all refuse without the token (auth first)
+    assert client.post("/api/matches").status_code == 401
+    assert client.get("/api/matches").status_code == 401
+    assert client.get("/api/matches/abc").status_code == 401
+    assert client.get("/api/matches/abc/events").status_code == 401
+    assert client.get("/api/nope").status_code == 401
+    assert client.post("/api/matches", content="{not json").status_code == 401
+    assert client.post("/api/matches", headers={"Authorization": "Bearer wrong"}, json={"red": "x"}).status_code == 401
+
+
+def test_with_token_unknown_is_404_malformed_is_422(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    assert client.get("/api/nope", headers=AUTH).status_code == 404
+    assert client.post("/api/matches", headers=AUTH, content="{bad").status_code == 422
+
+
+def test_start_creates_running_folder_then_second_is_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeProc:
+        def __init__(self, *a: Any, **k: Any) -> None: ...
+
+        def poll(self) -> None:
+            return None  # still running, so a second start is refused
+
+    monkeypatch.setattr(api_mod.subprocess, "Popen", FakeProc)
+    client = _client(tmp_path)
+    first = client.post("/api/matches", headers=AUTH, json={"red": "fake:scripted", "blue": "fake:scripted", "seed": 7})
+    assert first.status_code == 202
+    match_id = first.json()["match_id"]
+    meta = json.loads((tmp_path / match_id / "match.json").read_text())
+    assert meta["status"] == "running" and meta["mode"] == "full"
+    second = client.post("/api/matches", headers=AUTH, json={"red": "fake:scripted", "seed": 8})
+    assert second.status_code == 409
+
+
+def test_bad_match_id_rejected(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    assert client.get("/api/matches/bad$id", headers=AUTH).status_code == 404
+    assert client.post("/api/matches/bad$id/stop", headers=AUTH).status_code == 404
+
+
+def test_event_stream_connects_and_ends_without_steps(tmp_path: Path) -> None:
+    run_dir = tmp_path / "labshop-s1-x"
+    run_dir.mkdir()
+    (run_dir / "match.json").write_text(json.dumps({"match_id": run_dir.name, "status": "complete"}))
+    (run_dir / "verdicts.json").write_text(json.dumps({"blue_score": 0.5}))
+
+    async def collect() -> list[str]:
+        return [frame async for frame in event_stream(run_dir, poll_s=0.01)]
+
+    frames = asyncio.run(collect())
+    text = "".join(frames)
+    assert text.count("\n") >= 5  # the two connect events alone give several lines at once
+    assert "event: match" in text and "event: verdicts" in text and "event: end" in text
+
+
+def test_in_container_preflight_refuses_when_not_sealed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stamp = tmp_path / "stamp"
+    stamp.write_text(json.dumps({"container": socket.gethostname()}))
+    monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", stamp)
+
+    class FakeResp:
+        def raise_for_status(self) -> None: ...
+
+        def json(self) -> dict[str, Any]:
+            return {"results": {"runner cannot reach a public IP": "reached"}, "sealed": False}
+
+    class FakeClient:
+        def __init__(self, *a: Any, **k: Any) -> None: ...
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *a: Any) -> bool:
+            return False
+
+        def post(self, url: str, headers: dict[str, str] | None = None) -> FakeResp:
+            return FakeResp()
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+    with pytest.raises(RuntimeError, match="not sealed"):
+        match_mod._in_container_preflight()
+
+
+def test_in_container_preflight_refuses_without_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", tmp_path / "missing")
+    with pytest.raises(RuntimeError, match="no host preflight stamp"):
+        match_mod._in_container_preflight()

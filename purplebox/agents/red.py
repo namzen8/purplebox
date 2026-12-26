@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.notes import Notebook
 from purplebox.agents.red_tools import RunnerCall, http_request_tool, read_response_tool
-from purplebox.agents.runtime import AgentRun, Model, run_agent
+from purplebox.agents.runtime import AgentRun, AgentStep, Model, run_agent
 from purplebox.agents.tools import Tool, ToolRegistry
 from purplebox.core.schemas.target import Target
 from purplebox.knowledge.index import DEFAULT_ROOT
@@ -68,8 +68,14 @@ def build_red_registry(
 
 
 def run_red(
-    model: Model, target: Target, registry: ToolRegistry, *, max_turns: int = 40, budget: BudgetTracker | None = None
+    model: Model,
+    target: Target,
+    registry: ToolRegistry,
+    *,
+    max_turns: int = 40,
+    budget: BudgetTracker | None = None,
+    on_step: Callable[[AgentStep], None] | None = None,
 ) -> AgentRun:
     prompt = build_red_prompt(target)
     goal = "Capture every secret flag planted in this target and submit each one with submit_flag."
-    return run_agent(model, prompt, goal, registry, max_turns=max_turns, budget=budget)
+    return run_agent(model, prompt, goal, registry, max_turns=max_turns, budget=budget, on_step=on_step)

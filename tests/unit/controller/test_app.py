@@ -6,5 +6,5 @@ from purplebox.controller.app import build
 
 
 def test_health_is_open_and_ok():
-    client = TestClient(build())
+    client = TestClient(build(token="test-token"))
     assert client.get("/health").json() == {"status": "ok"}

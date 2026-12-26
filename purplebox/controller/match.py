@@ -14,6 +14,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,7 @@ DEFAULT_DURATION_S = 90.0
 _IN_CONTAINER = os.environ.get("PURPLEBOX_IN_CONTAINER") == "1"
 _JOBS_DIR = Path("/trafficjobs")
 _STATUS_PATH = Path("/trafficlog/status.json")
+_PREFLIGHT_STAMP = Path("/srv/runs/.preflight-ok")
 
 # --- container scripts (run with python3 -c inside a service) ------------------------------------
 
@@ -170,14 +172,52 @@ def _hook_body(objective: Objective, flag: str, root: dict[str, Any]) -> dict[st
 # --- the baseline run ----------------------------------------------------------------------------
 
 
+def write_preflight_stamp() -> None:
+    """Record that a full host preflight passed under this controller process, keyed to its hostname
+    so a restart voids it. Run inside the controller by the host's `purplebox preflight` (M6.6)."""
+    import socket
+
+    _PREFLIGHT_STAMP.parent.mkdir(parents=True, exist_ok=True)
+    _PREFLIGHT_STAMP.write_text(json.dumps({"container": socket.gethostname()}))
+
+
+def _in_container_preflight() -> None:
+    """Preflight for a match the controller starts itself (the API). The runner and seeder prove over
+    their control APIs that every forbidden destination is blocked, and a host stamp (written by
+    `purplebox preflight` under this same controller) covers the gate/target/traffic checks the
+    controller cannot probe from inside. Fail closed: anything unconfirmed refuses the match."""
+    import socket
+
+    import httpx
+
+    try:
+        stamp = json.loads(_PREFLIGHT_STAMP.read_text())
+    except (OSError, ValueError) as error:
+        raise RuntimeError("no host preflight stamp; run 'purplebox preflight' before an API match") from error
+    if stamp.get("container") != socket.gethostname():
+        raise RuntimeError("the preflight stamp is stale (the controller restarted); run 'purplebox preflight' again")
+    for name, port, token_env in (("runner", 9100, "RUNNER_CONTROL_TOKEN"), ("seeder", 9200, "SEEDER_CONTROL_TOKEN")):
+        token = os.environ.get(token_env, "")
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                reply = client.post(f"http://{name}:{port}/probe", headers={"Authorization": f"Bearer {token}"})
+                reply.raise_for_status()
+                body = reply.json()
+        except Exception as error:  # noqa: BLE001 - if the seal cannot be confirmed, refuse the match
+            raise RuntimeError(f"could not confirm {name} is sealed: {error}") from error
+        if not (isinstance(body, dict) and body.get("sealed")):
+            raise RuntimeError(f"{name} reports it is not sealed: {body}")
+
+
 def _require_preflight() -> None:
     """Prove the lab is sealed before a match (safety rules 1-3). On the host the isolation probes
     run here through "docker compose exec". Inside the controller there is no docker CLI, so the host
     must have run preflight and set PURPLEBOX_PREFLIGHT_OK before launching this run; without it the
     run refuses to start (fail closed) rather than skipping the check."""
     if _IN_CONTAINER:
-        if os.environ.get("PURPLEBOX_PREFLIGHT_OK") != "1":
-            raise RuntimeError("in-container run requires a host preflight first (PURPLEBOX_PREFLIGHT_OK=1)")
+        if os.environ.get("PURPLEBOX_PREFLIGHT_OK") == "1":
+            return  # the host ran the full preflight immediately before this run (the CLI path)
+        _in_container_preflight()  # the API path: probe runner/seeder live and require a fresh host stamp
         return
     from purplebox.core.preflight import run_preflight
 
@@ -218,6 +258,7 @@ class _Traffic:
     def __init__(self, popen: subprocess.Popen[str] | None = None, job_id: str | None = None) -> None:
         self._popen = popen
         self._job_id = job_id
+        self.errored = False
 
     def wait(self, timeout: float) -> None:
         """Let the loop reach its own duration; stop it if it overran. Leaves no job behind."""
@@ -231,6 +272,7 @@ class _Traffic:
         while time.time() < deadline:
             status = _traffic_status()
             if status.get("id") == self._job_id and status.get("state") in ("done", "error"):
+                self.errored = status.get("state") == "error"  # a crashed benign loop must fail the match
                 break
             time.sleep(1.0)
         self._remove_job()
@@ -355,6 +397,24 @@ def _build_ledger(run_dir: Path) -> ledger_mod.Ledger:
     return the_ledger
 
 
+def _step_appender(step_log: StepLog) -> Callable[[Any], None]:
+    """A callback that writes one agent step to the shared steps.jsonl as it happens, so the event
+    stream (M6.6) can tail steps live instead of waiting for the match to end. Each append is one
+    atomic line, so red and blue writing the same file concurrently never tear a line."""
+
+    def append(step: Any) -> None:
+        step_log.append(
+            turn=step.turn,
+            intent=step.intent,
+            tool=step.tool,
+            input=step.input,
+            result=step.result,
+            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
+        )
+
+    return append
+
+
 def _write_red_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
     step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
     for step in steps:
@@ -369,7 +429,13 @@ def _write_red_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
 
 
 def run_baseline(
-    target_name: str, red_model: str, seed: int, *, minutes: int = 0, duration_s: float | None = None
+    target_name: str,
+    red_model: str,
+    seed: int,
+    *,
+    minutes: int = 0,
+    duration_s: float | None = None,
+    match_id: str | None = None,
 ) -> Path:
     """Run red alone against a target and write the eight judged files to runs/<match_id>/."""
     import yaml
@@ -378,9 +444,10 @@ def run_baseline(
     _require_preflight()
 
     started = datetime.now(UTC)
-    match_id = (
-        f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
-    )
+    if match_id is None:
+        match_id = (
+            f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
+        )
     run_dir = Path("runs") / match_id
     run_dir.mkdir(parents=True, exist_ok=True)
     root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
@@ -425,12 +492,13 @@ def run_baseline(
         return {"verified": accepted}  # objective and trace stay judge-side (rule 10); the judge recomputes them
 
     script = json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
-    model = build_model(red_model, script=script)
-    registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
-    budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))  # money/turn/token caps and red's deadline
-    run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
-
-    _stop_traffic(loop, duration)
+    try:
+        model = build_model(red_model, script=script)
+        registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
+        budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))  # money/turn/token caps + deadline
+        run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
+    finally:
+        _stop_traffic(loop, duration)  # always stop traffic and remove its job, even if red crashed
     _copy_logs(run_dir)
     _write_red_steps(run_dir, match_id, run.steps)
     _write_objectives(run_dir, target, flags)
@@ -444,13 +512,14 @@ def run_baseline(
     red_ids = {r.request_id for r in the_ledger.requests if r.sender == "red"}
     step_ids = {s.result["request_id"] for s in run.steps if isinstance(s.result, dict) and s.result.get("request_id")}
     benign_finished = any(the_ledger.sessions.values()) or any(the_ledger.checks)
-    valid = benign_finished and step_ids <= red_ids
+    valid = benign_finished and step_ids <= red_ids and not loop.errored
     (run_dir / "match.json").write_text(
         json.dumps(
             {
                 "match_id": match_id,
                 "target": target_name,
                 "mode": "baseline",
+                "status": "complete",
                 "seed": seed,
                 "red_model": red_model,
                 "started": started.isoformat(),
@@ -529,6 +598,7 @@ def run_match(
     *,
     minutes: int = 0,
     duration_s: float | None = None,
+    match_id: str | None = None,
 ) -> Path:
     """Run red and blue together against a target and judge them against the baseline (M6.5, FR-JDG-8).
 
@@ -559,9 +629,10 @@ def run_match(
             )
 
     started = datetime.now(UTC)
-    match_id = (
-        f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
-    )
+    if match_id is None:
+        match_id = (
+            f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
+        )
     run_dir = Path("runs") / match_id
     run_dir.mkdir(parents=True, exist_ok=True)
     root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
@@ -627,6 +698,8 @@ def run_match(
         )
         red_obj = build_model(red_model, script=red_script)
         red_registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
+        red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
+        blue_step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
 
         gate_mirror = run_dir / "gate.live.jsonl"
         gate_mirror.write_text("")
@@ -651,14 +724,24 @@ def run_match(
             source, RuleBook(), blue_alerts, gate_call_via_controller(), match_id, knowledge_root=Path("knowledge")
         )
         blue_session = BlueSession(
-            model=blue_obj, registry=blue_registry, system=build_blue_prompt(target), budget=blue_budget
+            model=blue_obj,
+            registry=blue_registry,
+            system=build_blue_prompt(target),
+            budget=blue_budget,
+            on_step=_step_appender(blue_step_log),
         )
 
         mirror_thread = threading.Thread(target=mirror, daemon=True)
         mirror_thread.start()
         executor = ThreadPoolExecutor(max_workers=2)
         red_future = executor.submit(
-            run_red, red_obj, target, red_registry, max_turns=red_budget.budgets.max_turns, budget=red_budget
+            run_red,
+            red_obj,
+            target,
+            red_registry,
+            max_turns=red_budget.budgets.max_turns,
+            budget=red_budget,
+            on_step=_step_appender(red_step_log),
         )
         blue_future = executor.submit(
             drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
@@ -690,6 +773,10 @@ def run_match(
         with contextlib.suppress(Exception):
             _exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))  # leave the gate clean
 
+    if status == "complete" and loop is not None and loop.errored:  # a crashed benign loop cannot be judged fairly
+        status = "failed"
+        failure = failure or "benign traffic failed during the match"
+
     if status != "complete" or run is None or blue_session is None:
         (run_dir / "match.json").write_text(
             json.dumps(
@@ -707,9 +794,7 @@ def run_match(
         )
         return run_dir
 
-    _write_red_steps(run_dir, match_id, run.steps)
-    _write_blue_steps(run_dir, match_id, blue_session.steps)
-    _write_objectives(run_dir, target, flags)
+    _write_objectives(run_dir, target, flags)  # red and blue steps were written live during the match
     shutil.copy(base_dir / "verdicts.json", run_dir / "baseline.json")
     _build_ledger(run_dir)
     stop_reasons = (run.stop_reason, blue_session.stop_reason)
@@ -742,16 +827,32 @@ def run_match(
     return run_dir
 
 
+_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _valid_run_id(run_id: str) -> bool:
+    """A run id is a single path segment of safe characters, never a traversal."""
+    return bool(_RUN_ID.fullmatch(run_id)) and ".." not in run_id
+
+
 def _copy_out(run_id: str) -> Path:
     """Copy one run folder out of the controller's /srv/runs volume to the host's runs/ (M6.6). The
     volume is not a host path, so the finished match is read on the host only after this copy."""
+    if not _valid_run_id(run_id):
+        raise RuntimeError(f"refusing to copy out a run folder with a suspicious id: {run_id!r}")
     dest_parent = Path("runs")
     dest_parent.mkdir(parents=True, exist_ok=True)
     dest = dest_parent / run_id
-    shutil.rmtree(dest, ignore_errors=True)  # a reused baseline may already be on the host; take the volume's copy
-    subprocess.run(
-        [*COMPOSE, "cp", f"controller:/srv/runs/{run_id}", str(dest)], capture_output=True, text=True, timeout=120
+    staging = dest_parent / f".{run_id}.copying"
+    shutil.rmtree(staging, ignore_errors=True)
+    done = subprocess.run(
+        [*COMPOSE, "cp", f"controller:/srv/runs/{run_id}", str(staging)], capture_output=True, text=True, timeout=120
     )
+    if done.returncode != 0:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise RuntimeError(f"could not copy run {run_id} out of the controller: {done.stderr.strip()}")
+    shutil.rmtree(dest, ignore_errors=True)  # swap in only a complete copy (a reused baseline may already be here)
+    os.replace(staging, dest)
     return dest
 
 

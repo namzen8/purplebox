@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -65,6 +66,7 @@ def run_agent(
     *,
     max_turns: int = 40,
     budget: BudgetTracker | None = None,
+    on_step: Callable[[AgentStep], None] | None = None,
 ) -> AgentRun:
     """The loop ends when the model stops calling tools ("done"), the turn cap is hit ("max_turns"),
     or, when a budget is given, a budget/refusal/provider-block stop fires (FR-AGT-3). A provider
@@ -113,5 +115,8 @@ def run_agent(
             ts = time.time()
             ok, result = registry.invoke(call.name, call.arguments)
             messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)})
-            steps.append(AgentStep(turn, reply.text, call.name, _input_dict(call.arguments), result, ok, ts))
+            step = AgentStep(turn, reply.text, call.name, _input_dict(call.arguments), result, ok, ts)
+            steps.append(step)
+            if on_step is not None:  # the match loop writes each step live so the event stream can tail it
+                on_step(step)
     return AgentRun(steps, stop_reason, final_text)

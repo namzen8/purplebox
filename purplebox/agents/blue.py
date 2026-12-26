@@ -102,6 +102,7 @@ class BlueSession:
     turns: int = 0
     acted: bool = False  # whether blue has ever called a tool; a refusal only counts before it has
     stop_reason: str = ""  # set when a budget/refusal/turn cap ends blue's play, so the driver stops
+    on_step: Callable[[AgentStep], None] | None = None  # the match loop writes each step live (M6.6)
     messages: list[dict[str, Any]] = field(default_factory=list)
     steps: list[AgentStep] = field(default_factory=list)  # every tool call, for the audit log (safety rule 7)
 
@@ -153,9 +154,10 @@ class BlueSession:
                 self.messages.append(
                     {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)}
                 )
-                self.steps.append(
-                    AgentStep(self.turns, reply.text, call.name, _input_dict(call.arguments), result, ok, ts)
-                )
+                step = AgentStep(self.turns, reply.text, call.name, _input_dict(call.arguments), result, ok, ts)
+                self.steps.append(step)
+                if self.on_step is not None:  # stream each step live for the event stream (M6.6)
+                    self.on_step(step)
         return used
 
 

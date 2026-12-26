@@ -43,6 +43,7 @@ services:
       RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
       SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
       PURPLEBOX_TOKEN: ${PURPLEBOX_TOKEN:?run purplebox up first}
+      PURPLEBOX_IN_CONTAINER: "1"  # the match loop runs inside the controller (M6.6), not via docker exec
     # Only the controller gets a route to the host, for a local model (Ollama) via host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:7777:7777"]  # the dashboard, bound to loopback only (NFR-PRIV)

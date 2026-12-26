@@ -29,11 +29,14 @@ def up() -> None:
     """Write any missing lab tokens to .env, then start the lab."""
     import subprocess
 
-    from purplebox.core.lab import ensure_env
+    from purplebox.core.lab import ensure_env, read_token
 
     added = ensure_env()
     typer.echo(f"lab tokens ready ({len(added)} added)")
     subprocess.run(["docker", "compose", "up", "-d", "--build"], check=False)
+    token = read_token("PURPLEBOX_TOKEN")
+    if token:  # the dashboard token the user needs for every /api request (the control tokens stay secret)
+        typer.echo(f"dashboard token: {token}")
 
 
 @app.command()
@@ -56,6 +59,21 @@ def preflight() -> None:
         else:
             typer.echo(f"FAIL {result.description} (got {result.result}, want {result.expect})")
     if all(result.ok for result in results):
+        import subprocess
+
+        subprocess.run(  # stamp the controller so an API-started match can confirm the full preflight ran
+            [
+                "docker",
+                "compose",
+                "exec",
+                "-T",
+                "controller",
+                "python",
+                "-c",
+                "from purplebox.controller.match import write_preflight_stamp; write_preflight_stamp()",
+            ],
+            check=False,
+        )
         typer.echo("preflight ok")
         return
     failed = next(result for result in results if not result.ok)
