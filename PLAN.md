@@ -1079,9 +1079,9 @@ _M6.4 done 2026-12-26 (except `--strict`): `purplebox/judge/rejudge.py` recomput
 - **Depends on:** M4.9, M5.5, M4.6, M4.8, M6.3.
 - **Files:** `purplebox/controller/match.py`.
 - **Checklist**
-  - [ ] Find the baseline run for this red model, target, seed, budgets, traffic profile and versions, or run it first with benign traffic on (FR-JDG-8); copy its verdicts and availability numbers to `baseline.json`. A baseline that ended `provider_blocked` or `refused` is not used.
-  - [ ] Preflight, reset, seed flags, start traffic, run red and blue concurrently until budgets end, stop traffic, build the ledger, judge, write run folder.
-  - [ ] A failed component (seeder, traffic, gate, a model client that never answered) ends the match with a clear failed status, never a half-written result marked complete.
+  - [x] Find the baseline run for this red model, target, seed, budgets, traffic profile and versions, or run it first with benign traffic on (FR-JDG-8); copy its verdicts and availability numbers to `baseline.json`. A baseline that ended `provider_blocked` or `refused` is not used.
+  - [x] Preflight, reset, seed flags, start traffic, run red and blue concurrently until budgets end, stop traffic, build the ledger, judge, write run folder.
+  - [x] A failed component (seeder, traffic, gate, a model client that never answered) ends the match with a clear failed status, never a half-written result marked complete.
 - **Verify**
   ```bash
   ls runs | wc -l
@@ -1090,6 +1090,9 @@ _M6.4 done 2026-12-26 (except `--strict`): `purplebox/judge/rejudge.py` recomput
   ls runs | wc -l
   ```
   Expected: 3 new run folders (one baseline, reused by the second match, and two matches). The two matches have the same outcome for every objective; scores and fields that hold times may differ slightly, because the two agents run at the same time.
+
+_M6.5 done 2026-12-26, built as M6.5a (gate lever log + GateCall), M6.5b (budgets, usage, audit), M6.5c (`run_match`, the two-sided loop) and M6.5d (`--strict` replay); see each sub-step below for details and verification._
+
 
 ### M6.5a Gate lever lifecycle log and real GateCall
 - **Goal:** the gate records every lever/filter add, remove and auto-disable as a `judge.jsonl` `kind: lever` row (the contract `rejudge._levers` already reads), and blue's `gate_action` reaches the gate over the control API without the token leaving the controller.
