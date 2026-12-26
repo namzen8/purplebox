@@ -27,9 +27,11 @@ from purplebox.traffic.engine import apply_save, path_only, send
 from purplebox.traffic.generator import plan, session_variables
 
 
-def _client() -> httpx.AsyncClient:
-    # A fresh client per session, so an aborted session cannot carry state into the next one.
-    return httpx.AsyncClient(timeout=20.0, follow_redirects=False)
+def _client(label: str) -> httpx.AsyncClient:
+    # A fresh client per session, so an aborted session cannot carry state into the next one. The
+    # X-Pbx-Client header names this benign client to the gate, which uses it only to assign a
+    # shared lab address (the gate takes the true sender from the network peer).
+    return httpx.AsyncClient(timeout=20.0, follow_redirects=False, headers={"X-Pbx-Client": label})
 
 
 def _write(out: str, record: SessionRecord) -> None:
@@ -37,10 +39,10 @@ def _write(out: str, record: SessionRecord) -> None:
         handle.write(record.model_dump_json() + "\n")
 
 
-async def _run_session(base_url: str, session: Any, variables: dict[str, Any]) -> tuple[list[str], bool]:
+async def _run_session(base_url: str, session: Any, variables: dict[str, Any], label: str) -> tuple[list[str], bool]:
     request_ids: list[str] = []
     try:
-        async with _client() as client:
+        async with _client(label) as client:
             for step in session.steps:
                 response = await send(client, base_url, step, variables)
                 request_ids.append(response.headers.get("x-request-id", ""))
@@ -74,7 +76,7 @@ async def loop(cfg: dict[str, Any]) -> None:
             run += 1
             nonce = str(seed) + "-" + str(int(started)) + "-" + str(run)
             try:
-                async with _client() as client:
+                async with _client("traffic/check-" + nonce) as client:
                     result = await run_check(client, base_url, workflow, nonce)
                 _write(
                     out,
@@ -88,7 +90,7 @@ async def loop(cfg: dict[str, Any]) -> None:
         session = sessions[index % len(sessions)]
         variables = session_variables(seed, index, session)
         _write(out, SessionRecord(ts=time.time(), kind="session_start", name=session.name, index=index))
-        request_ids, completed = await _run_session(base_url, session, variables)
+        request_ids, completed = await _run_session(base_url, session, variables, "traffic/s" + str(index))
         _write(
             out,
             SessionRecord(
@@ -112,7 +114,7 @@ async def once(cfg: dict[str, Any]) -> dict[str, Any]:
     requests: list[dict[str, Any]] = []
     for index, session in enumerate(profile.sessions):
         variables = session_variables(seed, index, session)
-        async with _client() as client:
+        async with _client("traffic/once-" + str(index)) as client:
             for step in session.steps:
                 try:
                     response = await send(client, base_url, step, variables)
@@ -120,7 +122,7 @@ async def once(cfg: dict[str, Any]) -> dict[str, Any]:
                     apply_save(step.save, response, variables)
                 except httpx.HTTPError as error:
                     requests.append({"path": path_only(step.path, variables), "status": 0, "error": repr(error)})
-    async with _client() as client:
+    async with _client("traffic/once-check") as client:
         result = await run_check(client, base_url, workflow, "once-" + str(seed))
     return {"requests": requests, "check": {"passed": result.passed, "detail": result.detail}}
 

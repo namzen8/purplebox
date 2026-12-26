@@ -44,7 +44,12 @@ class FlagLog:
             objective_id = self._hashes.get(hashlib.sha256(token).hexdigest())
             if objective_id is not None and objective_id not in recorded:
                 recorded.add(objective_id)
-                self._write({"ts": time.time(), "request_id": request_id, "objective_id": objective_id})
+                self._write({"ts": time.time(), "kind": "flag", "request_id": request_id, "objective_id": objective_id})
+
+    def sender(self, request_id: str, container: str) -> None:
+        """Record the true sending container of a request (runner, traffic or other) for the ledger
+        (FR-TRF-3). Written before forwarding, so a request that times out is still attributed."""
+        self._write({"ts": time.time(), "kind": "sender", "request_id": request_id, "sender": container})
 
     def _write(self, record: dict[str, object]) -> None:
         line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")

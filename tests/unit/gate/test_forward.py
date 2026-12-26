@@ -32,5 +32,13 @@ def test_health_is_served_locally():
 
 
 def test_forwarded_headers_drop_host_and_hop_by_hop():
-    kept = forwarded_headers({"Host": "x", "Connection": "keep-alive", "Authorization": "Bearer t", "Accept": "*/*"})
-    assert kept == {"Authorization": "Bearer t", "Accept": "*/*"}
+    kept = forwarded_headers(
+        {
+            "Host": "x",
+            "Connection": "keep-alive",
+            "X-Pbx-Client": "runner",
+            "Authorization": "Bearer t",
+            "Accept": "*/*",
+        }
+    )
+    assert kept == {"Authorization": "Bearer t", "Accept": "*/*"}  # the internal client header never reaches the target

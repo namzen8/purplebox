@@ -41,10 +41,14 @@ async def http_request(
         return {"blocked": True, "violation": violation, "url": url}
     if limiter is not None:
         await limiter.acquire()  # the global rate cap paces every send
+    # Name the runner as the client, and drop any copy red put in its tool input, so red cannot
+    # disguise its traffic as a benign user's at the gate (safety rule 1, FR-TRF-2).
+    sent = {k: v for k, v in (headers or {}).items() if k.lower() != "x-pbx-client"}
+    sent["X-Pbx-Client"] = "runner"
     reply = await client.request(
         method.upper(),
         url,
-        headers=headers or {},
+        headers=sent,
         content=body.encode("utf-8") if body is not None else None,
     )
     content = reply.content

@@ -20,9 +20,13 @@ class FlagRegistration(BaseModel):
     hashes: dict[str, str]  # sha256(flag) -> objective_id
 
 
+class ResetRequest(BaseModel):
+    seed: int | None = None  # the match seed, so the gate reseeds its address pool per match
+
+
 def build(
     token: str,
-    reset: Callable[[], None],
+    reset: Callable[[int | None], None],
     register_flags: Callable[[dict[str, str]], None] | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -38,9 +42,11 @@ def build(
         return {"status": "ok"}
 
     @app.post("/reset")
-    async def do_reset(authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    async def do_reset(
+        body: ResetRequest | None = None, authorization: str | None = Header(default=None)
+    ) -> dict[str, bool]:
         authorize(authorization)
-        reset()
+        reset(body.seed if body else None)
         return {"reset": True}
 
     @app.post("/flags")

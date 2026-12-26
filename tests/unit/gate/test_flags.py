@@ -16,7 +16,7 @@ def test_a_registered_flag_in_a_response_is_recorded(tmp_path):
     log.register({_h(flag): "obj-1"})
     log.scan("req-1", b'{"note": "' + flag.encode() + b'"}')
     lines = [json.loads(line) for line in (tmp_path / "judge.jsonl").read_text().splitlines()]
-    assert lines == [{"ts": lines[0]["ts"], "request_id": "req-1", "objective_id": "obj-1"}]
+    assert lines == [{"ts": lines[0]["ts"], "kind": "flag", "request_id": "req-1", "objective_id": "obj-1"}]
 
 
 def test_an_unregistered_flag_shaped_token_is_ignored(tmp_path):

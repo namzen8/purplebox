@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import secrets
 import sys
 import time
 import uuid
@@ -17,13 +18,25 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request, Response
 
+from purplebox.core.seeds import derive
 from purplebox.gate import control
+from purplebox.gate.clients import ClientPool
 from purplebox.gate.flags import FlagLog
 from purplebox.gate.logging import GateLog
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 # Hop-by-hop and routing headers the gate sets or must not pass through.
-_DROP = {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer"}
+_DROP = {
+    "host",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "x-pbx-client",
+}
 
 
 def forwarded_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -36,12 +49,15 @@ def build(
     log_dir: str | None = None,
     session_key: str = "dev-session-key",
     flag_log: FlagLog | None = None,
+    pool: ClientPool | None = None,
 ) -> FastAPI:
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
+    pool = pool or ClientPool(secrets.token_hex(8))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.flag_log = flag_log
     app.state.gate_log = gate_log
+    app.state.pool = pool
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -54,6 +70,13 @@ def build(
         body = await request.body()
         query = request.url.query
         headers = {k.lower(): v for k, v in request.headers.items()}
+        # Who really sent this (from the network peer, not a header red could set), and the shared
+        # lab address to log for them. Written to the judge-only ledger before forwarding, so even a
+        # request that times out is attributed (FR-TRF-2, FR-TRF-3).
+        sender, src_ip = pool.classify(request.client.host if request.client else "", headers.get("x-pbx-client", ""))
+        if flag_log is not None:
+            with contextlib.suppress(OSError):
+                flag_log.sender(request_id, sender)
         # The target is fixed: the client's Host is dropped and never used to pick an upstream.
         url = httpx.URL(path="/" + path, query=query.encode() if query else b"")
         try:
@@ -74,7 +97,7 @@ def build(
                 gate_log.write(
                     gate_log.record(
                         request_id=request_id,
-                        src_ip=(request.client.host if request.client else ""),
+                        src_ip=src_ip,
                         headers=headers,
                         method=request.method,
                         path=request.url.path,
@@ -107,11 +130,16 @@ def main() -> None:
         flag_log=flag_log,
     )
     gate_log = data_app.state.gate_log
-    control_app = control.build(
-        token,
-        reset=gate_log.reset_session if gate_log else lambda: None,
-        register_flags=flag_log.register,
-    )
+    pool = data_app.state.pool
+
+    def reset(seed: int | None = None) -> None:
+        # A new session-hash key and a new address pool at each match reset, seeded from a purpose
+        # split of the match seed (so the mapping reveals nothing about flags), or random if none.
+        if gate_log is not None:
+            gate_log.reset_session()
+        pool.reseed(derive(seed, "lab-addresses").hex() if seed is not None else secrets.token_hex(8))
+
+    control_app = control.build(token, reset=reset, register_flags=flag_log.register)
     asyncio.run(_run(data_app, control_app))
 
 

@@ -6,9 +6,9 @@ from purplebox.gate.control import build
 
 
 def test_every_control_call_needs_the_token():
-    resets: list[int] = []
+    resets: list[int | None] = []
     registered: list[dict] = []
-    app = build("secret-token", reset=lambda: resets.append(1), register_flags=registered.append)
+    app = build("secret-token", reset=lambda seed: resets.append(seed), register_flags=registered.append)
     client = TestClient(app)
     auth = {"Authorization": "Bearer secret-token"}
 
@@ -18,7 +18,9 @@ def test_every_control_call_needs_the_token():
 
     assert client.post("/reset").status_code == 401
     assert client.post("/reset", headers=auth).json() == {"reset": True}
-    assert resets == [1]
+    assert resets == [None]  # no body -> no seed
+    assert client.post("/reset", headers=auth, json={"seed": 7}).json() == {"reset": True}
+    assert resets == [None, 7]  # the match seed reaches the reset callback
 
     assert client.post("/probe").status_code == 401
     body = client.post("/probe", headers=auth).json()

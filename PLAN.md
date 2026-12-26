@@ -807,14 +807,17 @@ _2026-12-26: Done. `purplebox/traffic/` (engine, generator, check, runner) drive
 - **Depends on:** M4.6, M4.1.
 - **Files:** `purplebox/gate/clients.py`, `purplebox/runner/tools/http.py`, `purplebox/traffic/`.
 - **Checklist**
-  - [ ] The gate gives each client a lab address from one seeded pool of at least 20 and logs it as `src_ip`. Red's client and several benign users get the same address. Bans act on these addresses.
-  - [ ] The runner and the traffic generator name their client in an internal header; the gate strips it before forwarding. The runner sets it in code and drops any copy in red's tool input.
-  - [ ] The gate writes the true sending container of every request to the judge-only log.
+  - [x] The gate gives each client a lab address from one seeded pool of at least 20 and logs it as `src_ip`. Red's client and several benign users get the same address. Bans act on these addresses.
+  - [x] The runner and the traffic generator name their client in an internal header; the gate strips it before forwarding. The runner sets it in code and drops any copy in red's tool input.
+  - [x] The gate writes the true sending container of every request to the judge-only log.
 - **Verify**
   ```bash
   uv run pytest tests/integration/traffic/test_shared_pool.py -v
   ```
   Expected: over a short match, red's `src_ip` is also the `src_ip` of at least one benign user; a red tool call that sets the internal header itself has no effect; the header never reaches the target; `gate.jsonl` holds no sending-container field.
+
+
+_2026-12-26: Done. `purplebox/gate/clients.py` holds a seeded 24-address pool (`ClientPool`) and a `PeerResolver`; the gate assigns red a fixed slot and benign clients round-robin across the whole pool (so the first benign client already shares red's address and more follow), logs the pool address as `src_ip`, and resets the pool from a purpose-split of the match seed via the control `/reset` (new optional `seed`). The true sender is read from the network peer, not a header, so a red tool call that sets `X-Pbx-Client` cannot pass as benign; the runner sets that header in code and strips any copy red supplies; the gate adds it to `_DROP` so it never reaches the target, and writes `{kind:sender, request_id, sender}` to the judge-only log before forwarding (so a timed-out request is still attributed). `gate.jsonl` carries no sender field. `tests/integration/traffic/test_shared_pool.py` passes (38s). Open: no ban lever exists yet (a later milestone); `ClientPool.classify`/`red_address` are exposed for it, and a ban will act on these `src_ip` addresses when that lever lands._
 
 ### M4.8 Judge-only ledger
 - **Goal:** the judge knows who sent every request and whether normal users got through.
