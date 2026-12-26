@@ -160,7 +160,16 @@ class AlertLog:
         self._append({"kind": "action", "side": "blue", **action.model_dump(mode="json")})
 
     def rule(self, rule_id: str, spec: dict[str, Any]) -> None:
-        self._append({"kind": "rule", "side": "blue", "rule": rule_id, "spec": spec})
+        self._append(
+            {
+                "kind": "rule",
+                "side": "blue",
+                "ts": self._now().isoformat(),
+                "match_id": self._match_id,
+                "rule": rule_id,
+                "spec": spec,
+            }
+        )
 
     def records(self) -> list[dict[str, Any]]:
         if not self._path.exists():

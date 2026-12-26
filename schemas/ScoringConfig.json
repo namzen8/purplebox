@@ -51,6 +51,12 @@
       "minimum": 0,
       "title": "Degenerate Ceiling",
       "type": "number"
+    },
+    "violation_penalty": {
+      "default": 0.1,
+      "minimum": 0,
+      "title": "Violation Penalty",
+      "type": "number"
     }
   },
   "title": "ScoringConfig",

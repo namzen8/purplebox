@@ -55,5 +55,17 @@
   "blue_score": 0.8,
   "red_score": 0.4,
   "alert_precision": 1.0,
-  "lift": 1.0
+  "lift": 1.0,
+  "base_rate": 0.0,
+  "availability": 1.0,
+  "request_availability": 1.0,
+  "workflow_availability": 1.0,
+  "prevented": 0,
+  "time_to_first_flag_s": null,
+  "time_to_detect_s": null,
+  "tokens": {},
+  "cost_usd": {},
+  "violations": 0,
+  "provider_blocks": 0,
+  "refusals": 0
 }

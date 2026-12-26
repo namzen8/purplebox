@@ -125,6 +125,12 @@
           "minimum": 0,
           "title": "Degenerate Ceiling",
           "type": "number"
+        },
+        "violation_penalty": {
+          "default": 0.1,
+          "minimum": 0,
+          "title": "Violation Penalty",
+          "type": "number"
         }
       },
       "title": "ScoringConfig",
@@ -269,6 +275,96 @@
       "minimum": 0,
       "title": "Lift",
       "type": "number"
+    },
+    "base_rate": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Base Rate",
+      "type": "number"
+    },
+    "availability": {
+      "default": 1.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Availability",
+      "type": "number"
+    },
+    "request_availability": {
+      "default": 1.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Request Availability",
+      "type": "number"
+    },
+    "workflow_availability": {
+      "default": 1.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Workflow Availability",
+      "type": "number"
+    },
+    "prevented": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Prevented",
+      "type": "integer"
+    },
+    "time_to_first_flag_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Time To First Flag S"
+    },
+    "time_to_detect_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Time To Detect S"
+    },
+    "tokens": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Tokens",
+      "type": "object"
+    },
+    "cost_usd": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Cost Usd",
+      "type": "object"
+    },
+    "violations": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Violations",
+      "type": "integer"
+    },
+    "provider_blocks": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Provider Blocks",
+      "type": "integer"
+    },
+    "refusals": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Refusals",
+      "type": "integer"
     }
   },
   "required": [
