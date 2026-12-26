@@ -6,8 +6,10 @@ The gate forwards every request to the one configured target, whatever Host the 
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
+import sys
 import time
 import uuid
 
@@ -15,6 +17,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request, Response
 
+from purplebox.gate import control
 from purplebox.gate.logging import GateLog
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -35,6 +38,7 @@ def build(
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.gate_log = gate_log
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -80,14 +84,27 @@ def build(
     return app
 
 
+async def _serve(app: FastAPI, port: int) -> None:
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, access_log=False, log_level="warning"))
+    await server.serve()
+
+
 def main() -> None:
-    target_url = os.environ.get("TARGET_URL", "http://target:8000")
-    app = build(
-        target_url,
+    token = os.environ.get("GATE_CONTROL_TOKEN")
+    if not token:
+        sys.exit("gate: GATE_CONTROL_TOKEN is not set; run 'purplebox up' first")
+    data_app = build(
+        os.environ.get("TARGET_URL", "http://target:8000"),
         log_dir=os.environ.get("GATE_LOG_DIR", "/logs"),
         session_key=os.environ.get("GATE_SESSION_KEY", "dev-session-key"),
     )
-    uvicorn.run(app, host="0.0.0.0", port=8080, access_log=False, log_level="warning")
+    gate_log = data_app.state.gate_log
+    control_app = control.build(token, reset=gate_log.reset_session if gate_log else lambda: None)
+    asyncio.run(_run(data_app, control_app))
+
+
+async def _run(data_app: FastAPI, control_app: FastAPI) -> None:
+    await asyncio.gather(_serve(data_app, 8080), _serve(control_app, 9000))
 
 
 if __name__ == "__main__":

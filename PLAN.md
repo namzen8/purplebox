@@ -317,10 +317,10 @@ Rules for the prototype:
 - **Depends on:** M1.4.
 - **Files:** `purplebox/gate/control.py`, `compose.yml`, `.env.example`.
 - **Checklist**
-  - [ ] Control API on port 9000 on the `control` network: `GET /health`, `POST /reset`.
-  - [ ] `purplebox up` writes random tokens to a git-ignored `.env` and runs `docker compose up -d`. It keeps tokens that are already there and adds any that are missing, so tokens introduced by later steps (runner, seeder) reach an existing file; `purplebox down` stops the lab. `compose.yml` marks the token variables as required, so plain `docker compose up` fails with a clear message until the file exists.
-  - [ ] The control API refuses to start when the token is not set.
-  - [ ] Every control call needs `Authorization: Bearer $GATE_CONTROL_TOKEN`; the token is generated at `purplebox up` and given only to `controller` and `gate`, never to `runner` or `traffic`.
+  - [x] Control API on port 9000 on the `control` network: `GET /health`, `POST /reset`.
+  - [x] `purplebox up` writes random tokens to a git-ignored `.env` and runs `docker compose up -d`. It keeps tokens that are already there and adds any that are missing, so tokens introduced by later steps (runner, seeder) reach an existing file; `purplebox down` stops the lab. `compose.yml` marks the token variables as required, so plain `docker compose up` fails with a clear message until the file exists.
+  - [x] The control API refuses to start when the token is not set.
+  - [x] Every control call needs `Authorization: Bearer $GATE_CONTROL_TOKEN`; the token is generated at `purplebox up` and given only to `controller` and `gate`, never to `runner` or `traffic`.
 - **Verify**
   ```bash
   dc exec controller sh -c 'wget -qO- --header "Authorization: Bearer $GATE_CONTROL_TOKEN" http://gate:9000/health'
@@ -328,6 +328,7 @@ Rules for the prototype:
   dc exec runner printenv GATE_CONTROL_TOKEN || echo NO_TOKEN
   ```
   Expected: `ok`; runner gets `401`; runner prints `NO_TOKEN`.
+- 2026-12-26: done. The gate runs two servers: the data proxy on 8080 (lab) and a control API on 9000 (control). `purplebox/gate/control.py` gives GET /health and POST /reset (reset rolls the session-hash key), both requiring `Authorization: Bearer $GATE_CONTROL_TOKEN`; the gate main refuses to start without the token. `purplebox/core/lab.py` `ensure_env` writes a git-ignored .env with a random value for each missing lab token and keeps existing ones; `purplebox up` calls it then `docker compose up -d --build`, `purplebox down` stops the lab. compose marks the token vars required (`${VAR:?run purplebox up first}`), so plain docker compose fails until .env exists; the control tokens go to the controller and the gate only, not the runner, traffic or seeder. Verify: controller+token gets {"status":"ok"}, runner gets 401, runner has no token, reset with the token returns {"reset":true}. Unit tests (control token on every call; ensure_env adds-missing/keeps-existing). Added .env.example.
 
 ### M1.6 Runner service with a control API
 - **Goal:** the runner accepts tool calls only from the controller.

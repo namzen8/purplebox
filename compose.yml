@@ -30,6 +30,12 @@ networks:
 services:
   controller:
     <<: *placeholder
+    # The controller holds every control token; the runner, traffic and seeder hold only their own.
+    environment:
+      GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
+      RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
+      SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
+      PURPLEBOX_TOKEN: ${PURPLEBOX_TOKEN:?run purplebox up first}
     networks: [egress, control]
     volumes:
       - applogs:/var/log/app:ro
@@ -43,7 +49,8 @@ services:
     environment:
       TARGET_URL: http://target:8000
       GATE_LOG_DIR: /logs
-      GATE_SESSION_KEY: ${GATE_SESSION_KEY:-dev-session-key}
+      GATE_SESSION_KEY: ${GATE_SESSION_KEY:?run purplebox up first}
+      GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
     volumes:
       - gatelogs:/logs
     read_only: true

@@ -26,14 +26,22 @@ def _todo() -> None:
 
 @app.command()
 def up() -> None:
-    """Start the full lab with the default target."""
-    _todo()
+    """Write any missing lab tokens to .env, then start the lab."""
+    import subprocess
+
+    from purplebox.core.lab import ensure_env
+
+    added = ensure_env()
+    typer.echo(f"lab tokens ready ({len(added)} added)")
+    subprocess.run(["docker", "compose", "up", "-d", "--build"], check=False)
 
 
 @app.command()
 def down() -> None:
     """Stop the lab and remove its containers."""
-    _todo()
+    import subprocess
+
+    subprocess.run(["docker", "compose", "down"], check=False)
 
 
 @app.command()

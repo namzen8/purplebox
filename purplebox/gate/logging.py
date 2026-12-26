@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -38,6 +39,10 @@ class GateLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.session_key = session_key
         self._lock = threading.Lock()
+
+    def reset_session(self) -> None:
+        """A new session-hash key at each match reset, so hashes do not carry across matches."""
+        self.session_key = secrets.token_hex(16)
 
     def record(
         self,
