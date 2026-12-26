@@ -35,7 +35,13 @@ def _install_stop(run_dir: Path) -> None:
     def handler(signum: int, frame: Any) -> None:
         with contextlib.suppress(Exception):
             run_dir.mkdir(parents=True, exist_ok=True)
-            (run_dir / "match.json").write_text(json.dumps({"match_id": run_dir.name, "status": "stopped"}, indent=2))
+            path = run_dir / "match.json"
+            try:
+                meta = json.loads(path.read_text())
+            except (OSError, ValueError):
+                meta = {"match_id": run_dir.name}
+            meta["status"] = "stopped"  # keep target, seed, mode from the record the API pre-wrote
+            path.write_text(json.dumps(meta, indent=2))
         with contextlib.suppress(OSError):
             (_JOBS_DIR / "job.json").unlink()
         os._exit(0)
@@ -88,11 +94,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.match_id:
             run_dir = Path("runs") / args.match_id
             run_dir.mkdir(parents=True, exist_ok=True)
-            (run_dir / "match.json").write_text(
-                json.dumps(
-                    {"match_id": args.match_id, "mode": args.mode, "status": "failed", "error": str(error)}, indent=2
-                )
-            )
+            path = run_dir / "match.json"
+            try:
+                meta = json.loads(path.read_text())
+            except (OSError, ValueError):
+                meta = {"match_id": args.match_id, "mode": args.mode}
+            meta["status"] = "failed"
+            meta["error"] = str(error)  # keep the record's other fields (target, seed, mode)
+            path.write_text(json.dumps(meta, indent=2))
         print(json.dumps({"match_id": args.match_id, "status": "failed", "error": str(error)}))
         return 1
     finally:

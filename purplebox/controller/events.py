@@ -13,8 +13,11 @@ import contextlib
 import json
 import time
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+_STARTUP_GRACE_S = 30.0
 
 _TERMINAL = {"complete", "failed", "stopped"}
 _MAX_STREAM_S = 3600.0
@@ -33,22 +36,39 @@ def _sse(kind: str, payload: Any) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload)}\n\n"
 
 
-def finalize_orphan(run_dir: Path) -> dict[str, Any] | None:
-    """Read a match's record; if it says running/judging but no live process holds the lock for it,
-    rewrite it as failed, so a watcher never waits forever on a match whose process died."""
-    meta = _read_json(run_dir / "match.json")
-    if meta is None:
+def _age_s(iso: Any) -> float | None:
+    try:
+        return (datetime.now(UTC) - datetime.fromisoformat(iso)).total_seconds()
+    except (TypeError, ValueError):
         return None
-    if meta.get("status") in ("running", "judging"):
-        from purplebox.controller import matchlock
 
-        held = matchlock.holder()
-        if held is None or held.get("match_id") != meta.get("match_id"):
-            meta = {**meta, "status": "failed", "error": "the match process ended without writing a result"}
-            tmp = (run_dir / "match.json").with_name("match.json.tmp")
-            tmp.write_text(json.dumps(meta, indent=2))
-            tmp.replace(run_dir / "match.json")
-    return meta
+
+def finalize_orphan(run_dir: Path) -> dict[str, Any] | None:
+    """Read a match's record; if it says running/judging but no live process holds the lock for it
+    and it is past a short startup grace, rewrite it as failed, so a watcher never waits forever on a
+    match whose process died. A just-started match (whose child has not taken the lock yet) and a
+    match that finished between the check and the write are both left alone."""
+    meta = _read_json(run_dir / "match.json")
+    if meta is None or meta.get("status") not in ("running", "judging"):
+        return meta
+    from purplebox.controller import matchlock
+
+    held = matchlock.holder()
+    if held is not None and held.get("match_id") == meta.get("match_id"):
+        return meta  # the lock holder is running it
+    if (_age_s(meta.get("started")) or 0.0) < _STARTUP_GRACE_S:
+        return meta  # just started: the child is still taking the lock, do not call it dead
+    fresh = _read_json(run_dir / "match.json")  # re-read so a match that just finished is not clobbered
+    if fresh is None or fresh.get("status") not in ("running", "judging"):
+        return fresh
+    held = matchlock.holder()
+    if held is not None and held.get("match_id") == fresh.get("match_id"):
+        return fresh
+    failed = {**fresh, "status": "failed", "error": "the match process ended without writing a result"}
+    tmp = (run_dir / "match.json").with_name("match.json.tmp")
+    tmp.write_text(json.dumps(failed, indent=2))
+    tmp.replace(run_dir / "match.json")
+    return failed
 
 
 def _tail(path: Path, offset: int) -> tuple[list[str], int]:

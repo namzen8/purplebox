@@ -68,6 +68,8 @@ def test_start_creates_running_folder_then_second_is_409(tmp_path: Path, monkeyp
     assert meta["status"] == "running" and meta["mode"] == "full"
     second = client.post("/api/matches", headers=AUTH, json={"red": "fake:scripted", "seed": 8})
     assert second.status_code == 409
+    get = client.get(f"/api/matches/{match_id}", headers=AUTH)  # a just-started match must not be finalised as failed
+    assert get.status_code == 200 and get.json()["status"] == "running"
 
 
 def test_bad_match_id_rejected(tmp_path: Path) -> None:
