@@ -117,13 +117,16 @@ class WriteRuleOutput(BaseModel):
     error: str = ""
 
 
-def write_rule_tool(book: RuleBook) -> Tool:
+def write_rule_tool(book: RuleBook, alerts: AlertLog | None = None) -> Tool:
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, DetectionRule)
+        spec = args.model_dump()
         try:
-            rule = book.add(args.model_dump())
+            rule = book.add(spec)
         except ValueError as error:
             return {"accepted": False, "error": str(error)}
+        if alerts is not None:
+            alerts.rule(rule.id, spec)  # every rule blue writes is recorded (alerts.jsonl, FR 9.4)
         return {"accepted": True, "rule": rule.id}
 
     return Tool(
@@ -155,6 +158,9 @@ class AlertLog:
 
     def action(self, action: GateAction) -> None:
         self._append({"kind": "action", "side": "blue", **action.model_dump(mode="json")})
+
+    def rule(self, rule_id: str, spec: dict[str, Any]) -> None:
+        self._append({"kind": "rule", "side": "blue", "rule": rule_id, "spec": spec})
 
     def records(self) -> list[dict[str, Any]]:
         if not self._path.exists():

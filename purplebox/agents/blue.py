@@ -59,7 +59,7 @@ def build_blue_registry(
     registry.register(logs_tail_tool(source, rules))
     registry.register(raise_alert_tool(alerts, match_id, now=now))
     registry.register(gate_action_tool(gate_call, alerts, match_id, now=now))
-    registry.register(write_rule_tool(rules))
+    registry.register(write_rule_tool(rules, alerts))
     registry.register(knowledge_search_tool(knowledge_root))
     for tool in (notebook or Notebook()).tools():
         registry.register(tool)

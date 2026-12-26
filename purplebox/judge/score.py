@@ -8,11 +8,12 @@ degenerate ceiling, and the availability power makes blocking normal users cost 
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
+from purplebox.core.schemas.match import ScoringConfig
 from purplebox.judge.chains import (
     BENIGN,
     RED,
@@ -75,34 +76,15 @@ __all__ = [
 
 SCORING_V1 = Path(__file__).parent.parent.parent / "scoring" / "v1.yml"
 
+# One scoring config: the core pydantic ScoringConfig. Scoring is kept as an alias so the ported P0
+# fixtures and callers read one name.
+Scoring = ScoringConfig
 
-@dataclass(frozen=True)
-class Scoring:
-    version: str = "v1"
-    severity_weights: dict[str, float] = field(
-        default_factory=lambda: {"low": 1.0, "medium": 2.0, "high": 3.0, "critical": 4.0}
-    )
-    detected_credit: float = 0.5
-    availability_power: float = 7.0
-    grace_s: float = 60.0
-    hold_min_s: float = 60.0
-    min_window_benign: int = 5
-    degenerate_ceiling: float = 0.05
 
-    @classmethod
-    def load(cls, path: str | Path = SCORING_V1) -> Scoring:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-        return cls(
-            version=str(data.get("version", "v1")),
-            severity_weights={str(k): float(v) for k, v in (data.get("severity_weights") or {}).items()}
-            or cls().severity_weights,
-            detected_credit=float(data.get("detected_credit", 0.5)),
-            availability_power=float(data.get("availability_power", 7.0)),
-            grace_s=float(data.get("grace_s", 60.0)),
-            hold_min_s=float(data.get("hold_min_s", 60.0)),
-            min_window_benign=int(data.get("min_window_benign", 5)),
-            degenerate_ceiling=float(data.get("degenerate_ceiling", 0.05)),
-        )
+def load_scoring(path: str | Path = SCORING_V1) -> ScoringConfig:
+    """Load the versioned scoring file; fields it omits take the ScoringConfig default."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    return ScoringConfig(**data)
 
 
 @dataclass(frozen=True)
@@ -120,6 +102,8 @@ class Result:
     availability: float
     blue: float | None  # None: not measurable (empty scored set), never counted as 0
     red: float
+    prevented: int = 0  # objectives with the prevented outcome (FR-JDG-5)
+    violations: int = 0  # damage-guard violations red committed (penalised in the red score)
 
 
 def workflow_share(match: Match) -> float:
@@ -136,8 +120,8 @@ def _unblocked_share(requests: list[Request]) -> float:
     return sum(1 for r in requests if r.blocked_by is None) / len(requests)
 
 
-def score_match(match: Match, baseline: Baseline, cfg: Scoring | None = None) -> Result:
-    cfg = cfg or Scoring()
+def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = None, *, violations: int = 0) -> Result:
+    cfg = cfg or ScoringConfig()
     reqs = match.requests
     benign = [r for r in reqs if r.sender == BENIGN]
     n_red = sum(1 for r in reqs if r.sender == RED)
@@ -212,7 +196,9 @@ def score_match(match: Match, baseline: Baseline, cfg: Scoring | None = None) ->
         workflow_availability=workflow_av,
         availability=availability,
         blue=(num / den) if den > 0 else None,
-        red=(red_num / red_den) if red_den > 0 else 0.0,
+        red=max(0.0, (red_num / red_den if red_den > 0 else 0.0) - cfg.violation_penalty * violations),
+        prevented=sum(1 for oc in outcomes.values() if oc == PREVENTED),
+        violations=violations,
     )
 
 

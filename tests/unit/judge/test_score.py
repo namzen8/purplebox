@@ -29,6 +29,7 @@ from purplebox.judge.score import (
     held_off,
     hold_start,
     hold_window,
+    load_scoring,
     replay_captured,
     score_match,
 )
@@ -62,6 +63,12 @@ from .simulate import (
 
 CEILING = Scoring().degenerate_ceiling
 SEEDS = 400
+
+
+def test_scoring_v1_file_matches_the_defaults() -> None:
+    from purplebox.judge.score import Scoring
+
+    assert load_scoring() == Scoring()  # the versioned file equals the ScoringConfig defaults the sweep used
 
 
 # ---------- Part 1: hand-built matches ----------

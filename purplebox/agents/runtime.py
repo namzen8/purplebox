@@ -8,6 +8,7 @@ richer stop reasons arrive in M3.4; this loop keeps only a turn cap so a test ca
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -27,6 +28,7 @@ class AgentStep:
     input: dict[str, Any]
     result: dict[str, Any]
     ok: bool
+    ts: float = 0.0  # host clock when the call was made, for the judge's submission time (M6.4)
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,8 @@ def run_agent(model: Model, system: str, goal: str, registry: ToolRegistry, *, m
         if not reply.tool_calls:
             return AgentRun(steps, "done", final_text)
         for call in reply.tool_calls:
+            ts = time.time()
             ok, result = registry.invoke(call.name, call.arguments)
             messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)})
-            steps.append(AgentStep(turn, reply.text, call.name, _input_dict(call.arguments), result, ok))
+            steps.append(AgentStep(turn, reply.text, call.name, _input_dict(call.arguments), result, ok, ts))
     return AgentRun(steps, "max_turns", final_text)

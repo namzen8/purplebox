@@ -108,7 +108,7 @@ docs/
 
 ```bash
 uv sync                                  # install deps
-uv run pytest tests/unit                 # fast tests, no Docker
+uv run pytest tests/unit -m "not slow"   # fast tests, no Docker (the 400-seed scoring sweep is marked slow)
 uv run pytest tests/safety               # safety tests, need Docker
 uv run pytest tests/integration          # full lab tests, need Docker
 uv run ruff check . && uv run ruff format --check .

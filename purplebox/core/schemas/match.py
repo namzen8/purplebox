@@ -129,6 +129,7 @@ class ScoringConfig(BaseModel):
     hold_min_s: float = Field(default=60.0, ge=0)
     min_window_benign: int = Field(default=5, ge=1)
     degenerate_ceiling: float = Field(default=0.05, ge=0, le=1)
+    violation_penalty: float = Field(default=0.1, ge=0)  # subtracted from red's score per damage-guard violation
 
 
 class Verdict(BaseModel):

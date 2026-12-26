@@ -11,3 +11,4 @@ grace_s: 60.0             # an alert still counts this long after the submission
 hold_min_s: 60.0          # a lever answer counts only if the lever stayed in force this long
 min_window_benign: 5      # normal requests needed in the hold window to judge a prevention
 degenerate_ceiling: 0.05  # a defender that does not defend must mean-score below this (FR-JDG-9)
+violation_penalty: 0.1    # subtracted from red's score per damage-guard violation (FR-JDG-6)
