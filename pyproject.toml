@@ -12,6 +12,7 @@ dependencies = [
     "pyyaml>=6.0",
     "psycopg[binary]>=3.2",
     "litellm>=1.51",
+    "regex>=2024.11",  # a regex engine with a real per-call timeout; stdlib re has no hard bound (blue writes patterns the gate runs)
 ]
 
 [project.scripts]
@@ -57,6 +58,10 @@ exclude = ["prototype"]
 [[tool.mypy.overrides]]
 module = "purplebox.core.*"
 strict = true
+
+[[tool.mypy.overrides]]
+module = "regex"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from purplebox.agents.tools import Tool
-from purplebox.blue.logs import LogSource, query, tail
+from purplebox.blue.logs import LogSource, query
 from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.match import DetectionRule
 
@@ -53,26 +53,26 @@ def logs_query_tool(source: LogSource) -> Tool:
 
 
 def logs_tail_tool(source: LogSource, book: RuleBook | None = None) -> Tool:
-    cursor = {"ts": 0.0}
+    seen_hits: set[tuple[Any, ...]] = set()
 
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, LogsTailInput)
-        events = source.events()
-        before = cursor["ts"]
-        out = tail(events, after_ts=before)
-        cursor["ts"] = out["cursor"]
-        # Rules evaluate over the whole stream so count windows see earlier events, but only hits
-        # whose triggering event falls in this new slice are delivered, matching the fresh events.
+        fresh = source.new_events()  # position-tracked: appended lines, each delivered once
+        # Rules evaluate over the whole stream so a count window sees earlier events, but each hit is
+        # delivered once (deduped by rule and event), robust to late-appended or equal-timestamp lines.
         hits = []
         if book is not None:
-            rows = [asdict(e) for e in events]
-            hits = [h for h in book.evaluate_all(rows) if float(h["event"].get("ts", 0.0)) > before]
-        out["hits"] = hits
-        return out
+            for hit in book.evaluate_all([asdict(e) for e in source.events()]):
+                event = hit["event"]
+                key = (hit["rule"], event.get("ts"), event.get("source"), event.get("request_id"), event.get("path"))
+                if key not in seen_hits:
+                    seen_hits.add(key)
+                    hits.append(hit)
+        return {"cursor": source.position(), "events": [asdict(e) for e in fresh], "hits": hits}
 
     return Tool(
         "logs_tail",
-        "Return log events new since the last call, with any detection-rule hits.",
+        "Return log events appended since the last call, with any detection-rule hits.",
         LogsTailInput,
         LogsTailOutput,
         run,

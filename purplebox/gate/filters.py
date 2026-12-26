@@ -9,11 +9,12 @@ with a wall-clock limit, so a catastrophic pattern cannot stall the gate.
 from __future__ import annotations
 
 import itertools
-import re
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
+
+import regex
 
 EQUALS, STARTSWITH, CONTAINS, REGEX = "equals", "startswith", "contains", "regex"
 _OPERATORS = {EQUALS, STARTSWITH, CONTAINS, REGEX}
@@ -28,22 +29,17 @@ class FilterRule:
     operator: str
     value: str
     expiry: float | None = None
-    pattern: re.Pattern[str] | None = None  # compiled, for a regex rule
+    pattern: regex.Pattern[str] | None = None  # compiled with the regex engine, run with a timeout
 
 
-def _regex_matches(pattern: re.Pattern[str], subject: str) -> bool:
-    result: dict[str, bool] = {}
-
-    def run() -> None:
-        try:
-            result["hit"] = pattern.search(subject) is not None
-        except re.error:
-            result["hit"] = False
-
-    worker = threading.Thread(target=run, daemon=True)
-    worker.start()
-    worker.join(_REGEX_TIMEOUT_S)
-    return result.get("hit", False)  # a timeout counts as no match, so a bad pattern cannot block traffic
+def _regex_matches(pattern: regex.Pattern[str], subject: str) -> bool:
+    # The regex engine enforces a real per-call deadline. A stdlib re match in a thread could not be
+    # stopped and would hold the GIL, freezing the gate for every client. A timeout is no match, so a
+    # catastrophic pattern cannot block traffic.
+    try:
+        return pattern.search(subject, timeout=_REGEX_TIMEOUT_S) is not None
+    except (TimeoutError, regex.error):
+        return False
 
 
 class FilterBook:
@@ -60,8 +56,8 @@ class FilterBook:
         pattern = None
         if operator == REGEX:
             try:
-                pattern = re.compile(value)
-            except re.error as error:
+                pattern = regex.compile(value)
+            except regex.error as error:
                 raise ValueError(f"invalid regex: {error}") from error
         with self._lock:
             rule = FilterRule(

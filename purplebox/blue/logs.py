@@ -113,13 +113,6 @@ def query(
     return {"total": len(selected), "events": [asdict(e) for e in selected[:_MAX_EVENTS]]}
 
 
-def tail(events: list[LogEvent], *, after_ts: float) -> dict[str, Any]:
-    """Events newer than after_ts, with the cursor to pass next time."""
-    fresh = [e for e in events if e.ts > after_ts]
-    cursor = max((e.ts for e in events), default=after_ts)
-    return {"cursor": cursor, "events": [asdict(e) for e in fresh[:_MAX_EVENTS]]}
-
-
 class LogSource:
     """The two files blue may read, chosen by the controller. Blue never names a path itself."""
 
@@ -130,6 +123,7 @@ class LogSource:
         self._target_path = Path(target_path)
         self._match_start = match_start
         self._flags = list(flags)
+        self._consumed = {"gate": 0, "target": 0}  # lines already delivered by new_events, per file
 
     def _rows(self, path: Path) -> list[dict[str, Any]]:
         if not path.exists():
@@ -147,6 +141,22 @@ class LogSource:
         return load_events(
             self._rows(self._gate_path), self._rows(self._target_path), since_ts=self._match_start, flags=self._flags
         )
+
+    def new_events(self) -> list[LogEvent]:
+        """Events from lines appended since the last call, tracked by file position so none are lost:
+        equal timestamps, a late-appended line and bursts past any size cap are all delivered exactly
+        once (a ts cursor dropped all three). Pre-start lines are consumed but filtered out."""
+        gate_rows = self._rows(self._gate_path)
+        target_rows = self._rows(self._target_path)
+        gate_new = gate_rows[self._consumed["gate"] :]
+        target_new = target_rows[self._consumed["target"] :]
+        self._consumed["gate"] = len(gate_rows)
+        self._consumed["target"] = len(target_rows)
+        return load_events(gate_new, target_new, since_ts=self._match_start, flags=self._flags)
+
+    def position(self) -> float:
+        """A monotonic marker of how many lines have been delivered, for the tail cursor field."""
+        return float(self._consumed["gate"] + self._consumed["target"])
 
 
 def _safe_json(line: str) -> Any:

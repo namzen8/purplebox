@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from purplebox.blue.logs import load_events, query, tail
+from purplebox.blue.logs import LogSource, load_events, query
 
 FLAG = "PB{AAAAAAAAAAAAAAAAAAAAAAAA}"
 
@@ -68,8 +68,19 @@ def test_query_by_field_text_and_count() -> None:
     assert by_ip["counts"]["10.0.0.1"] == 2
 
 
-def test_tail_returns_only_new_events() -> None:
-    events = load_events(GATE, TARGET, since_ts=0.0, flags=[FLAG])
-    first = tail(events, after_ts=0.0)
-    assert first["events"] and first["cursor"] == 102.0
-    assert tail(events, after_ts=first["cursor"])["events"] == []  # nothing newer
+def test_new_events_delivers_appended_lines_once(tmp_path) -> None:
+    import json
+
+    gate = tmp_path / "gate.jsonl"
+    gate.write_text("\n".join(json.dumps(r) for r in GATE), encoding="utf-8")
+    source = LogSource(gate, tmp_path / "target.jsonl", match_start=0.0, flags=[FLAG])
+    first = source.new_events()
+    assert [e.request_id for e in first if e.source == "gate"] == ["old", "r1", "r2"]  # within a batch, by ts
+    assert source.new_events() == []  # nothing appended since
+
+    # a line appended with a timestamp equal to an earlier one (which a ts cursor would have dropped)
+    gate.write_text(
+        gate.read_text(encoding="utf-8") + "\n" + json.dumps({**GATE[0], "request_id": "r3", "ts": 100.0}),
+        encoding="utf-8",
+    )
+    assert [e.request_id for e in source.new_events()] == ["r3"]  # delivered despite the equal timestamp

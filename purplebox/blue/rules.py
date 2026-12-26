@@ -14,6 +14,8 @@ import threading
 from dataclasses import dataclass
 from typing import Any
 
+import regex
+
 _MODIFIERS = {"startswith", "contains", "endswith", "re"}
 _COUNT = re.compile(r"^\s*sel\s*\|\s*count\(\)\s*by\s*(\w+)\s*>\s*(\d+)\s*$")
 _REGEX_TIMEOUT_S = 0.1
@@ -25,7 +27,7 @@ class Selector:
     field: str
     modifier: str  # "" for an exact match, else one of _MODIFIERS
     values: tuple[str, ...]  # a list of values is an OR
-    pattern: re.Pattern[str] | None = None
+    pattern: regex.Pattern[str] | None = None  # compiled with the regex engine, run with a timeout
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,8 @@ def _selector(key: str, raw: Any) -> Selector:
     pattern = None
     if modifier == "re":
         try:
-            pattern = re.compile("|".join(values))
-        except re.error as error:
+            pattern = regex.compile("|".join(values))
+        except regex.error as error:
             raise ValueError(f"invalid regex selector: {error}") from error
     return Selector(field=field, modifier=modifier, values=values, pattern=pattern)
 
@@ -98,19 +100,13 @@ def parse_rule(spec: dict[str, Any]) -> Rule:
     )
 
 
-def _regex_search(pattern: re.Pattern[str], subject: str) -> bool:
-    result: dict[str, bool] = {}
-
-    def run() -> None:
-        try:
-            result["hit"] = pattern.search(subject) is not None
-        except re.error:
-            result["hit"] = False
-
-    worker = threading.Thread(target=run, daemon=True)
-    worker.start()
-    worker.join(_REGEX_TIMEOUT_S)
-    return result.get("hit", False)
+def _regex_search(pattern: regex.Pattern[str], subject: str) -> bool:
+    # The regex engine enforces a real per-call deadline; a stdlib re thread could not be stopped and
+    # would hold the GIL, freezing the gate. A timeout or engine error counts as no match.
+    try:
+        return pattern.search(subject, timeout=_REGEX_TIMEOUT_S) is not None
+    except (TimeoutError, regex.error):
+        return False
 
 
 def _selector_matches(selector: Selector, event: dict[str, Any]) -> bool:
@@ -142,6 +138,8 @@ def evaluate(rule: Rule, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     hits = []
     for event in matched:
         key = str(event.get(rule.by_field, ""))
+        if not key:
+            continue  # an event with no value for the group field cannot be attributed; never pool these
         window = [
             m
             for m in matched
