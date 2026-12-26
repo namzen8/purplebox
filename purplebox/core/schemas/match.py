@@ -57,6 +57,7 @@ class Alert(BaseModel):
     t_from: datetime | None = None
     t_to: datetime | None = None
     technique: str | None = None  # optional ATT&CK id, for the report only
+    severity: Literal["low", "medium", "high", "critical"] = "medium"
     note: str = ""
 
 
@@ -75,6 +76,8 @@ class GateAction(BaseModel):
     target: str = ""  # address, session, path or lever id
     limit: int | None = Field(default=None, ge=1)
     ttl_s: float | None = Field(default=None, gt=0)
+    reason: str = ""  # blue's stated reason, logged with the lever (FR-GATE-3 AC)
+    rule: str = ""  # for a filter action: the rule as "field operator value"
     lever_id: str = ""
 
 

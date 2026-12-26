@@ -57,6 +57,16 @@
       "default": null,
       "title": "Ttl S"
     },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    },
+    "rule": {
+      "default": "",
+      "title": "Rule",
+      "type": "string"
+    },
     "lever_id": {
       "default": "",
       "title": "Lever Id",

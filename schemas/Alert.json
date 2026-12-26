@@ -82,6 +82,17 @@
       "default": null,
       "title": "Technique"
     },
+    "severity": {
+      "default": "medium",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
     "note": {
       "default": "",
       "title": "Note",

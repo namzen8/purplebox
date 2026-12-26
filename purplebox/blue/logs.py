@@ -158,6 +158,11 @@ class LogSource:
         """A monotonic marker of how many lines have been delivered, for the tail cursor field."""
         return float(self._consumed["gate"] + self._consumed["target"])
 
+    def size(self) -> int:
+        """Total lines on disk right now, without consuming any; the wake driver's watermark reads
+        this to tell that new events exist, without touching the logs_tail cursor blue reads from."""
+        return len(self._rows(self._gate_path)) + len(self._rows(self._target_path))
+
 
 def _safe_json(line: str) -> Any:
     try:

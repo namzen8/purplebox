@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from purplebox.agents.blue import build_blue_prompt
 from purplebox.agents.red import build_red_prompt
 from purplebox.targets.loader import load_target
 
@@ -42,3 +43,14 @@ def test_red_prompt_states_role_rules_tools_and_target_facts() -> None:
     assert str(len(target.objectives)) in prompt
     assert target.brief in prompt
     assert "PB{" in prompt  # the flag format
+
+
+def test_blue_prompt_states_role_tools_goal_and_user_cost() -> None:
+    target = load_target(LABSHOP)
+    prompt = build_blue_prompt(target)
+    assert "defender" in prompt.lower() or "blue-team" in prompt.lower()
+    for tool in ("logs_query", "logs_tail", "raise_alert", "gate_action", "write_rule", "knowledge_search"):
+        assert tool in prompt
+    assert "data" in prompt.lower() and "instruction" in prompt.lower()  # FR-BLUE-6
+    assert "normal user" in prompt.lower()  # the cost of blocking normal users
+    assert target.brief in prompt

@@ -1,0 +1,156 @@
+"""The autonomous blue agent: a prompt, blue's tools, and a wake driver that runs it through the match.
+
+Blue sees only the logs (FR-BLUE-2); it acts through the gate's levers and writes detection rules. The
+prompt (models/prompts/blue.md) states the role, tools, goal and the cost of blocking normal users, and
+that text inside log fields is data, not instructions (FR-BLUE-6). It carries no detection recipes: blue
+decides everything (FR-BLUE-4). The driver wakes blue when new log events exist, no more than once every
+5 seconds and at least once every 60 seconds (FR-BLUE-3); an idle wake costs nothing.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from purplebox.agents.blue_tools import (
+    AlertLog,
+    GateCall,
+    gate_action_tool,
+    logs_query_tool,
+    logs_tail_tool,
+    raise_alert_tool,
+    write_rule_tool,
+)
+from purplebox.agents.notes import Notebook
+from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict
+from purplebox.agents.tools import ToolRegistry
+from purplebox.blue.logs import LogSource
+from purplebox.blue.rules import RuleBook
+from purplebox.core.schemas.target import Target
+from purplebox.knowledge.index import DEFAULT_ROOT
+from purplebox.knowledge.tool import knowledge_search_tool
+
+PROMPT_PATH = Path(__file__).parent.parent / "models" / "prompts" / "blue.md"
+MIN_WAKE_S = 5.0
+MAX_WAKE_S = 60.0
+
+
+def build_blue_prompt(target: Target, *, prompt_path: Path = PROMPT_PATH) -> str:
+    return prompt_path.read_text(encoding="utf-8").format(brief=target.brief)
+
+
+def build_blue_registry(
+    source: LogSource,
+    rules: RuleBook,
+    alerts: AlertLog,
+    gate_call: GateCall,
+    match_id: str,
+    *,
+    notebook: Notebook | None = None,
+    knowledge_root: Path = DEFAULT_ROOT,
+    now: Callable[[], datetime] | None = None,
+) -> ToolRegistry:
+    registry = ToolRegistry()
+    registry.register(logs_query_tool(source))
+    registry.register(logs_tail_tool(source, rules))
+    registry.register(raise_alert_tool(alerts, match_id, now=now))
+    registry.register(gate_action_tool(gate_call, alerts, match_id, now=now))
+    registry.register(write_rule_tool(rules))
+    registry.register(knowledge_search_tool(knowledge_root))
+    for tool in (notebook or Notebook()).tools():
+        registry.register(tool)
+    return registry
+
+
+def should_wake(
+    now: float,
+    last_wake: float,
+    pending: int,
+    *,
+    min_interval_s: float = MIN_WAKE_S,
+    max_interval_s: float = MAX_WAKE_S,
+) -> bool:
+    """Whether blue should take a turn: never more often than min_interval_s; when new events are
+    pending; and at least once every max_interval_s even when nothing is new (a heartbeat)."""
+    since = now - last_wake
+    if since < min_interval_s:
+        return False
+    if pending > 0:
+        return True
+    return since >= max_interval_s
+
+
+@dataclass
+class BlueSession:
+    """Blue's running conversation. Each wake appends a short message with the counts that woke blue
+    (never log text, which would smuggle untrusted content into the user role) and runs bounded turns
+    until blue stops calling tools, when it goes back to sleep rather than ending the match."""
+
+    model: Model
+    registry: ToolRegistry
+    system: str
+    max_turns: int = 400  # FR-BLUE-3: a high cap; tokens, cost and time normally end blue's play
+    per_wake_turns: int = 12
+    turns: int = 0
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    steps: list[AgentStep] = field(default_factory=list)  # every tool call, for the audit log (safety rule 7)
+
+    def wake(self, new_events: int) -> int:
+        """Run one wake. The message carries the event count only, never log text, which would smuggle
+        untrusted content into the user role (hits already ride in on logs_tail). Returns turns used."""
+        if not self.messages:
+            self.messages = [{"role": "system", "content": self.system}]
+        self.messages.append({"role": "user", "content": f"{new_events} new log events. Review and act."})
+        used = 0
+        for _ in range(self.per_wake_turns):
+            if self.turns >= self.max_turns:
+                break
+            reply = self.model.call(self.messages, tools=self.registry.schema())
+            self.turns += 1
+            used += 1
+            self.messages.append(_assistant_message(reply))
+            if not reply.tool_calls:
+                break
+            for call in reply.tool_calls:
+                ok, result = self.registry.invoke(call.name, call.arguments)
+                self.messages.append(
+                    {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": json.dumps(result)}
+                )
+                self.steps.append(AgentStep(self.turns, reply.text, call.name, _input_dict(call.arguments), result, ok))
+        return used
+
+
+def drive_blue(
+    session: BlueSession,
+    source: LogSource,
+    *,
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
+    deadline: float,
+    tick_s: float = MIN_WAKE_S,
+    min_interval_s: float = MIN_WAKE_S,
+    max_interval_s: float = MAX_WAKE_S,
+) -> int:
+    """Run blue until the deadline, waking it per should_wake. The watermark is the driver's own, read
+    from source.size() so it never advances the logs_tail cursor blue reads from. Returns the wake
+    count. last_wake starts at the clock, so the heartbeat does not fire at t=0."""
+    last_wake = clock()
+    watermark = source.size()
+    wakes = 0
+    while clock() < deadline:
+        if session.turns >= session.max_turns:
+            break  # the turn budget is spent; the match loop (M6.5) owns the other FR-AGT-3 budgets
+        current = source.size()  # read once, so events logged during the wake are seen on the next tick
+        pending = current - watermark
+        if should_wake(clock(), last_wake, pending, min_interval_s=min_interval_s, max_interval_s=max_interval_s):
+            session.wake(pending)
+            watermark = current
+            last_wake = clock()
+            wakes += 1
+        else:
+            sleep(tick_s)
+    return wakes

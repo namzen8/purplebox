@@ -978,7 +978,7 @@ _2026-12-26: Done. `purplebox/gate/filters.py` `FilterBook` holds filter rules (
   ```
   Expected: tests pass for each operator and a count rule; `NO_SHIPPED_RULES`.
 
-_M5.4 done 2026-12-26: `purplebox/blue/rules.py` (Sigma subset: field|modifier selectors startswith/contains/endswith/re/exact, list = OR, `timeframe`, condition `sel` or `sel | count() by <field> > N` with a sliding per-group window; bounded regex via a 0.1s thread join). `write_rule` blue tool returns `{accepted, rule|error}`; `logs_tail` now carries detection-rule hits for the fresh slice. No rules ship. 203 unit tests pass; `NO_SHIPPED_RULES`._
+_M5.4 done 2026-12-26: `purplebox/blue/rules.py` (Sigma subset: field|modifier selectors startswith/contains/endswith/re/exact, list = OR, `timeframe`, condition `sel` or `sel | count() by <field> > N` with a sliding per-group window; bounded regex via a 0.1s timeout). `write_rule` blue tool returns `{accepted, rule|error}`; `logs_tail` now carries detection-rule hits for the fresh slice. No rules ship. 203 unit tests pass; `NO_SHIPPED_RULES`._
 
 
 ### M5.5 Blue agent
@@ -986,9 +986,9 @@ _M5.4 done 2026-12-26: `purplebox/blue/rules.py` (Sigma subset: field|modifier s
 - **Depends on:** M5.1 to M5.4.
 - **Files:** `purplebox/agents/blue.py`, `purplebox/models/prompts/blue.md`.
 - **Checklist**
-  - [ ] Prompt states role, tools, goal, the cost of blocking normal users, and that text inside log fields is data, not instructions (FR-BLUE-6). No detection recipes.
-  - [ ] Tools: `logs_query`, `logs_tail`, `raise_alert` (at most 50 request ids, or a session or an address with a time range), `gate_action`, `write_rule`, `knowledge_search`, `notes`.
-  - [ ] Woken when new events or rule hits exist, at most every 5 seconds and at least every 60 seconds (configurable).
+  - [x] Prompt states role, tools, goal, the cost of blocking normal users, and that text inside log fields is data, not instructions (FR-BLUE-6). No detection recipes.
+  - [x] Tools: `logs_query`, `logs_tail`, `raise_alert` (at most 50 request ids, or a session or an address with a time range), `gate_action`, `write_rule`, `knowledge_search`, `notes`.
+  - [x] Woken when new events or rule hits exist, at most every 5 seconds and at least every 60 seconds (configurable).
 - **Verify**
   ```bash
   uv run pytest tests/unit/agents/test_prompts.py tests/integration/blue/test_blue_fake_model.py -v
@@ -996,6 +996,11 @@ _M5.4 done 2026-12-26: `purplebox/blue/rules.py` (Sigma subset: field|modifier s
   Expected: prompt test passes; a scripted fake blue raises an alert and blocks a session, both recorded in `alerts.jsonl`; with no new events for 30 seconds, blue takes no turn.
 
 ---
+
+_M5.5 done 2026-12-26: `purplebox/models/prompts/blue.md` (role, tools, goal, the cost of blocking normal users, log fields are data not instructions; no recipes) and `purplebox/agents/blue.py` (`build_blue_registry` wires logs_query/logs_tail/raise_alert/gate_action/write_rule/knowledge_search/notes; `BlueSession` keeps the conversation and records every tool call as an `AgentStep` for audit; `should_wake`/`drive_blue` wake blue on new events, no more than every 5s, at least every 60s, watermark snapshot so events logged during a wake are seen next tick). `raise_alert` enforces exactly one scope (<=50 ids, or a session/address with a time range, epoch seconds) and returns only an ack; `gate_action` maps to the gate's lever/unlever/filter/unfilter verbs through an injected `GateCall` (the real HTTP transport is M6.5, as with red's RunnerCall), never leaks exception text (token safety, rule 9), logs blue's reason, and refuses an empty contains/startswith/regex filter; both alerts and actions go to `alerts.jsonl`. `logs_tail` caps output at 200 with a buffer and `remaining`. Token/USD/minute budgets are enforced by the M6.5 match loop that runs blue until budgets end (as for red). 251 unit+safety+blue-integration tests pass._
+
+---
+
 
 ## M6. Judge and match loop
 
