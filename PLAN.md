@@ -367,14 +367,15 @@ Rules for the prototype:
 - **Depends on:** M1.6.
 - **Files:** `purplebox/runner/allowlist.py`, `tests/unit/runner/test_allowlist.py`.
 - **Checklist**
-  - [ ] Allowed: scheme http, host exactly the gate's lab hostname, port 8080.
-  - [ ] Refused: other hostnames, IP literals (v4 and v6), userinfo tricks (`http://gate@evil`), redirects that leave the gate.
-  - [ ] Each refusal writes an audit line with `kind: refused_host`.
+  - [x] Allowed: scheme http, host exactly the gate's lab hostname, port 8080.
+  - [x] Refused: other hostnames, IP literals (v4 and v6), userinfo tricks (`http://gate@evil`), redirects that leave the gate.
+  - [x] Each refusal writes an audit line with `kind: refused_host`.
 - **Verify**
   ```bash
   uv run pytest tests/unit/runner/test_allowlist.py -v
   ```
   Expected: at least 8 cases, all passed, including a redirect test.
+- 2026-12-26: done. `purplebox/runner/allowlist.py` adds `check_url`/`check_redirect` + `RefusedHost`; `uv run pytest tests/unit/runner/test_allowlist.py -v` -> 16 passed. Allowed only http + host `gate` + port 8080; refuses other hostnames, the gate's control port (9000), the gate with no port, IPv4/IPv6 literals, loopback, userinfo on either side of `@`, https and non-http schemes, and absolute redirects that leave the gate (relative redirects stay allowed). Each refusal writes an audit line `kind: refused_host` with the url and reason; an allowed url writes nothing. ruff + `mypy purplebox/runner/allowlist.py` clean.
 
 ### M1.9 Preflight command
 - **Goal:** `purplebox preflight` repeats the isolation checks before any match.
