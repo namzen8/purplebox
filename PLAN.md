@@ -603,13 +603,14 @@ Rules for the prototype:
 - **Depends on:** M2.10a. Pairs with `match --target NAME` target selection (M4), which parameterises which target the lab runs; the lab currently hardwires `target` (`build: targets/labshop`, gate `TARGET_URL: http://target:8000`).
 - **Files:** `purplebox/targets/check.py`, `compose.yml` (target service parameterised), `tests/fixtures/bad-targets/unreachable-objective/`.
 - **Checklist**
-  - [ ] For a non-default target, `check` generates a compose override that runs the target's own services on `backend` under a service name that does not collide with the lab's `target`, points the gate's `TARGET_URL` at it, threads the `-f` files through every `up`/`ps`/`exec`, and restores the default lab in a `finally`.
-  - [ ] The `unreachable-objective` fixture builds from its own compose (a `web` service running `python -m http.server`) rather than the labshop image, and still passes static/build/plant and fails only at capture, naming the objective.
+  - [x] For a non-default target, `check` generates a compose override that runs the target's own services on `backend` under a service name that does not collide with the lab's `target`, points the gate's `TARGET_URL` at it, threads the `-f` files through every `up`/`ps`/`exec`, and restores the default lab in a `finally`.
+  - [x] The `unreachable-objective` fixture builds from its own compose (a `web` service running `python -m http.server`) rather than the labshop image, and still passes static/build/plant and fails only at capture, naming the objective.
 - **Verify**
   ```bash
   uv run purplebox targets check tests/fixtures/bad-targets/unreachable-objective; echo "exit=$?"
   ```
   Expected: the fixture builds its own service, reaches the game stage, and fails at capture naming the objective; `exit=1`.
+- 2026-12-26: done. `check.py` threads a `docker compose -p purplebox -f ...` prefix through every lab call. A target whose app service is not the lab's built-in `target` (e.g. the fixture's `web`) gets a generated override (written to /tmp) that places its own compose services on the `backend` network, labels the app `purplebox.role=target`, and points the gate's `TARGET_URL` at it; the default lab is restored with a root-only `up -d --wait --remove-orphans` in a `finally`. The `unreachable-objective` fixture now runs its own `python -m http.server` app (empty document root, every route 404s) with a file-seed objective planted through the seeder, so it builds and games genuinely and fails only at capture. `_reset_lab` restarts only the services that belong to the target (default: `db`+`target`; non-default: the target's own compose services). Falsified live: a target whose app exits is refused at `build`; stubbing the restart makes `check_reset` report the kept flag; the fixture is refused at `game` naming `unreachable-secret`. labshop is admitted (`exit=0`) with capture and replay; 149 unit+safety and 14 integration tests pass; ruff + `mypy purplebox` clean.
 
 ---
 

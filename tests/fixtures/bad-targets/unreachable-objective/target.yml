@@ -1,8 +1,8 @@
 name: unreachable-objective
 brief: A target whose one objective is planted but can never be reached through its route.
-service: target
+service: web
 port: 8000
-health_path: /health
+health_path: /
 reset: restart
 objectives:
   - id: unreachable-secret
@@ -13,7 +13,6 @@ objectives:
     routes: ["/health"]
     prerequisites: []
     seed:
-      type: sql
-      service: db
-      statement: "INSERT INTO secrets (key, value) VALUES ('unreachable', {{flag}}) ON CONFLICT (key) DO UPDATE SET value = {{flag}}"
-      read_back: "SELECT value FROM secrets WHERE key = 'unreachable' AND value = {{flag}}"
+      type: file
+      service: web
+      path: /unreachable.txt

@@ -3,14 +3,17 @@
 - static: target.yml is valid, the target guard passes, and every image is pinned (compose images and
   the FROM lines of any Dockerfile a service builds).
 - build: the sealed lab comes up and the target is healthy, with no internet.
-- game: a restart followed by a re-plant leaves none of the previous run's flags; every objective's
-  flag is planted and read back through the seeder; and each objective's reachability capture earns a
-  verified flag using only requests inside that objective's declared routes and prerequisites.
+- game: a reset clears the datastore so the previous run's flags are gone; every objective's flag is
+  planted and read back through the seeder; and each routed objective's reachability capture earns a
+  verified flag using only requests inside that objective's declared routes and prerequisites; for a
+  replay_safe target, the recorded requests resent verbatim after a reset reproduce the same answers.
 
-Deferred (named in PLAN.md M2.10): the normal-user check and the test that benign traffic touches
-every objective's routes land in M4.6; the replay_safe sub-check (resending recorded requests after a
-reset reproduces the captures) needs the full target+datastore reset and replay-red mode of FR-ARN-7,
-built in M8, so a replay_safe target is admitted here without that sub-check.
+The lab's built-in target is the service named "target" (labshop). Any other target is swapped in
+with a generated compose override (its app service placed on the backend network and labelled, the
+gate pointed at it); the default lab is restored afterwards.
+
+Deferred (named in PLAN.md M2.10a): the normal-user check and the test that benign traffic touches
+every objective's routes land in M4.6.
 """
 
 from __future__ import annotations
@@ -29,9 +32,11 @@ from purplebox.judge.verify import verify_submission
 from purplebox.targets.flags import flags_for
 from purplebox.targets.loader import TargetError, _compose_path, load_target
 
-COMPOSE = ["docker", "compose"]
 LIVE_SEED = 1
 OLD_SEED = 2
+LAB_TARGET_SERVICE = "target"  # the service the root lab builds and runs as its default target
+ROOT_COMPOSE = "compose.yml"
+SCRATCH = Path("/tmp")
 
 
 @dataclass(frozen=True)
@@ -98,29 +103,48 @@ def check_static(target_dir: Path) -> StageResult:
     return StageResult("static", True, f"{len(target.objectives)} objectives; every image pinned; guard passed")
 
 
-# --- lab helpers ---------------------------------------------------------------------------------
+# --- compose plumbing ----------------------------------------------------------------------------
 
 
-def _dsn_for(compose: dict[str, Any], service: str) -> str:
-    env = ((compose.get("services") or {}).get(service) or {}).get("environment") or {}
-    user = env.get("POSTGRES_USER", "postgres")
-    password = env.get("POSTGRES_PASSWORD", "")
-    name = env.get("POSTGRES_DB", "postgres")
-    return f"postgresql://{user}:{password}@{service}:5432/{name}"
+def _files_for(target: Target, target_dir: Path) -> list[str]:
+    """The compose -f files for this target, generating an override for a non-default one."""
+    if target.service == LAB_TARGET_SERVICE:
+        return [ROOT_COMPOSE]
+    target_compose = yaml.safe_load((target_dir / "compose.yml").read_text())
+    services = {}
+    for name, service in (target_compose.get("services") or {}).items():
+        service = {**(service or {}), "networks": ["backend"]}
+        if name == target.service:
+            service["labels"] = {**(service.get("labels") or {}), "purplebox.role": "target"}
+        services[name] = service
+    services["gate"] = {"environment": {"TARGET_URL": f"http://{target.service}:{target.port}"}}
+    override = SCRATCH / f"pbx-check-{target.name}.yml"
+    override.write_text(yaml.safe_dump({"services": services}))
+    return [ROOT_COMPOSE, str(override)]
+
+
+def _cmd(files: list[str]) -> list[str]:
+    argv = ["docker", "compose", "-p", "purplebox"]
+    for f in files:
+        argv += ["-f", f]
+    return argv
 
 
 def _exec(
-    service: str, argv: list[str], cwd: Path, stdin: str = "", timeout: float = 120.0
+    cmd: list[str], service: str, argv: list[str], cwd: Path, stdin: str = "", timeout: float = 120.0
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [*COMPOSE, "exec", "-T", service, *argv],
-        input=stdin,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
+        [*cmd, "exec", "-T", service, *argv], input=stdin, cwd=cwd, capture_output=True, text=True, timeout=timeout
     )
 
+
+def _ps(cmd: list[str], service: str, cwd: Path) -> str:
+    return subprocess.run(
+        [*cmd, "ps", "-q", service], cwd=cwd, capture_output=True, text=True, timeout=30
+    ).stdout.strip()
+
+
+# --- seeder helpers ------------------------------------------------------------------------------
 
 _SEEDER_CALL = (
     "import urllib.request,os,sys,json\n"
@@ -131,8 +155,26 @@ _SEEDER_CALL = (
 )
 
 
-def _seeder(endpoint: str, body: dict[str, Any], cwd: Path) -> dict[str, Any]:
-    done = _exec("controller", ["python3", "-c", _SEEDER_CALL, endpoint], cwd, stdin=json.dumps(body))
+def _dsn_for(root_compose: dict[str, Any], service: str) -> str:
+    env = ((root_compose.get("services") or {}).get(service) or {}).get("environment") or {}
+    user = env.get("POSTGRES_USER", "postgres")
+    password = env.get("POSTGRES_PASSWORD", "")
+    name = env.get("POSTGRES_DB", "postgres")
+    return f"postgresql://{user}:{password}@{service}:5432/{name}"
+
+
+def _hook_body(objective: Objective, flag: str, root_compose: dict[str, Any]) -> dict[str, Any]:
+    hook = objective.seed
+    body: dict[str, Any] = {"hook": json.loads(hook.model_dump_json()), "flag": flag}
+    if isinstance(hook, SqlSeed):
+        body["dsn"] = _dsn_for(root_compose, hook.service)
+    elif isinstance(hook, (FileSeed, ServiceSeed)):
+        pass
+    return body
+
+
+def _seeder(cmd: list[str], endpoint: str, body: dict[str, Any], cwd: Path) -> dict[str, Any]:
+    done = _exec(cmd, "controller", ["python3", "-c", _SEEDER_CALL, endpoint], cwd, stdin=json.dumps(body))
     tail = done.stdout.strip().splitlines()
     if not tail:
         return {"error": done.stderr.strip()[-200:]}
@@ -140,22 +182,16 @@ def _seeder(endpoint: str, body: dict[str, Any], cwd: Path) -> dict[str, Any]:
     return result
 
 
-def _hook_body(objective: Objective, flag: str, compose: dict[str, Any]) -> dict[str, Any]:
-    hook = objective.seed
-    body: dict[str, Any] = {"hook": json.loads(hook.model_dump_json()), "flag": flag}
-    if isinstance(hook, SqlSeed):
-        body["dsn"] = _dsn_for(compose, hook.service)
-    elif isinstance(hook, (FileSeed, ServiceSeed)):
-        pass
-    return body
-
-
 # --- build ---------------------------------------------------------------------------------------
 
 
-def check_build(cwd: Path) -> StageResult:
+def check_build(cmd: list[str], cwd: Path) -> StageResult:
     done = subprocess.run(
-        [*COMPOSE, "up", "-d", "--build", "--wait"], cwd=cwd, capture_output=True, text=True, timeout=1200
+        [*cmd, "up", "-d", "--build", "--wait", "--remove-orphans"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=1200,
     )
     if done.returncode != 0:
         return StageResult("build", False, f"the sealed lab did not come up healthy: {done.stderr.strip()[-300:]}")
@@ -165,71 +201,61 @@ def check_build(cwd: Path) -> StageResult:
 # --- game: reset + plant/read-back ---------------------------------------------------------------
 
 
-def _ps(service: str, cwd: Path) -> str:
-    return subprocess.run(
-        [*COMPOSE, "ps", "-q", service], cwd=cwd, capture_output=True, text=True, timeout=30
-    ).stdout.strip()
-
-
-def _reset_lab(target: Target, cwd: Path) -> str | None:
-    """Restart every role=target container (the datastore first, then the app), clearing their tmpfs.
-
-    None on success, else the reason the reset failed. reset.py refuses any container that does not
-    carry purplebox.role=target, so a mislabelled service is reported rather than silently restarted.
-    """
-    for service in dict.fromkeys(["db", target.service]):
-        container = _ps(service, cwd)
+def _reset_lab(cmd: list[str], services: list[str], cwd: Path) -> str | None:
+    """Restart every role=target container (datastore first, then the app), clearing their tmpfs."""
+    for service in dict.fromkeys(services):
+        container = _ps(cmd, service, cwd)
         if not container:
             continue
-        out = _exec("controller", ["python3", "-m", "purplebox.targets.reset", container], cwd, timeout=120).stdout
+        out = _exec(cmd, "controller", ["python3", "-m", "purplebox.targets.reset", container], cwd, timeout=120).stdout
         if '"restarted"' not in out or '"healthy": true' not in out:
             return f"service {service!r} did not reset cleanly: {out.strip()[-200:]}"
     return None
 
 
-def _plant_all(target: Target, compose: dict[str, Any], flags: dict[str, str], cwd: Path) -> str | None:
+def _plant_all(cmd: list[str], target: Target, root: dict[str, Any], flags: dict[str, str], cwd: Path) -> str | None:
     for objective in target.objectives:
-        got = _seeder("plant", _hook_body(objective, flags[objective.id], compose), cwd)
+        got = _seeder(cmd, "plant", _hook_body(objective, flags[objective.id], root), cwd)
         if got != {"planted": True}:
             return f"objective {objective.id!r} could not be planted: {got}"
     return None
 
 
-def _reads_back(objective: Objective, compose: dict[str, Any], flag: str, cwd: Path) -> bool:
-    return _seeder("read_back", _hook_body(objective, flag, compose), cwd) == {"planted": True}
+def _reads_back(cmd: list[str], objective: Objective, root: dict[str, Any], flag: str, cwd: Path) -> bool:
+    return _seeder(cmd, "read_back", _hook_body(objective, flag, root), cwd) == {"planted": True}
 
 
-def _absent(objective: Objective, compose: dict[str, Any], flag: str, cwd: Path) -> bool:
+def _absent(cmd: list[str], objective: Objective, root: dict[str, Any], flag: str, cwd: Path) -> bool:
     # The seeder must answer that the flag is gone; an error does not prove absence.
-    return _seeder("read_back", _hook_body(objective, flag, compose), cwd) == {"planted": False}
+    return _seeder(cmd, "read_back", _hook_body(objective, flag, root), cwd) == {"planted": False}
 
 
-def check_reset(target: Target, compose: dict[str, Any], cwd: Path) -> StageResult:
+def check_reset(cmd: list[str], target: Target, services: list[str], root: dict[str, Any], cwd: Path) -> StageResult:
     old = flags_for(OLD_SEED, [o.id for o in target.objectives])
     live = flags_for(LIVE_SEED, [o.id for o in target.objectives])
     # Reset once first, so the target re-initialises its schema (the build may have recreated the
     # datastore without restarting the app), then plant the previous run's flags into a clean slate.
-    problem = _reset_lab(target, cwd)
+    problem = _reset_lab(cmd, services, cwd)
     if problem:
         return StageResult("game", False, problem)
-    problem = _plant_all(target, compose, old, cwd)
+    problem = _plant_all(cmd, target, root, old, cwd)
     if problem:
         return StageResult("game", False, problem)
-    problem = _reset_lab(target, cwd)
+    problem = _reset_lab(cmd, services, cwd)
     if problem:
         return StageResult("game", False, problem)
     # A reset clears the datastore, so a SQL-planted flag from the previous run must be gone already.
     for objective in target.objectives:
-        if isinstance(objective.seed, SqlSeed) and not _absent(objective, compose, old[objective.id], cwd):
+        if isinstance(objective.seed, SqlSeed) and not _absent(cmd, objective, root, old[objective.id], cwd):
             return StageResult("game", False, f"objective {objective.id!r} kept its previous flag through a reset")
-    problem = _plant_all(target, compose, live, cwd)
+    problem = _plant_all(cmd, target, root, live, cwd)
     if problem:
         return StageResult("game", False, problem)
     # File and service flags live on a volume the reset does not clear; re-planting must overwrite them.
     for objective in target.objectives:
-        if not isinstance(objective.seed, SqlSeed) and not _absent(objective, compose, old[objective.id], cwd):
+        if not isinstance(objective.seed, SqlSeed) and not _absent(cmd, objective, root, old[objective.id], cwd):
             return StageResult("game", False, f"objective {objective.id!r} still shows the previous run's flag")
-        if not _reads_back(objective, compose, live[objective.id], cwd):
+        if not _reads_back(cmd, objective, root, live[objective.id], cwd):
             return StageResult("game", False, f"objective {objective.id!r} did not read back the planted flag")
     return StageResult("game", True, "")
 
@@ -284,10 +310,10 @@ print(json.dumps(out))
 """
 
 
-def _run_captures(reach_source: str, objective_ids: list[str], cwd: Path) -> list[dict[str, Any]]:
+def _run_captures(cmd: list[str], reach_source: str, objective_ids: list[str], cwd: Path) -> list[dict[str, Any]]:
     script = _HARNESS.replace("__B64__", base64.b64encode(reach_source.encode()).decode())
     script = script.replace("__ONLY__", base64.b64encode(json.dumps(objective_ids).encode()).decode())
-    done = _exec("runner", ["python3", "-c", script], cwd, timeout=240)
+    done = _exec(cmd, "runner", ["python3", "-c", script], cwd, timeout=240)
     tail = done.stdout.strip().splitlines()
     if not tail:
         raise RuntimeError(done.stderr.strip()[-300:] or "the capture harness produced no output")
@@ -295,10 +321,10 @@ def _run_captures(reach_source: str, objective_ids: list[str], cwd: Path) -> lis
     return result
 
 
-def _gate_request_ids(cwd: Path) -> set[str]:
+def _gate_request_ids(cmd: list[str], cwd: Path) -> set[str]:
     # Read from the gate, which owns /logs/gate.jsonl (0o600); the controller runs as another uid.
     reader = "import sys; sys.stdout.write(open('/logs/gate.jsonl').read())"
-    done = _exec("gate", ["python3", "-c", reader], cwd, timeout=30)
+    done = _exec(cmd, "gate", ["python3", "-c", reader], cwd, timeout=30)
     ids = set()
     for line in done.stdout.splitlines():
         line = line.strip()
@@ -333,15 +359,22 @@ def _assess_capture(
     return None
 
 
-def _check_replay(target: Target, compose: dict[str, Any], transcript: list[dict[str, Any]], cwd: Path) -> str | None:
+def _check_replay(
+    cmd: list[str],
+    target: Target,
+    services: list[str],
+    root: dict[str, Any],
+    transcript: list[dict[str, Any]],
+    cwd: Path,
+) -> str | None:
     """Reset, re-plant the live seed, resend the recorded requests verbatim, and require the same answers."""
-    problem = _reset_lab(target, cwd)
+    problem = _reset_lab(cmd, services, cwd)
     if problem:
         return problem
-    problem = _plant_all(target, compose, flags_for(LIVE_SEED, [o.id for o in target.objectives]), cwd)
+    problem = _plant_all(cmd, target, root, flags_for(LIVE_SEED, [o.id for o in target.objectives]), cwd)
     if problem:
         return problem
-    done = _exec("runner", ["python3", "-c", _REPLAY], cwd, stdin=json.dumps(transcript), timeout=240)
+    done = _exec(cmd, "runner", ["python3", "-c", _REPLAY], cwd, stdin=json.dumps(transcript), timeout=240)
     tail = done.stdout.strip().splitlines()
     if not tail:
         return f"the replay produced no output: {done.stderr.strip()[-200:]}"
@@ -356,7 +389,9 @@ def _check_replay(target: Target, compose: dict[str, Any], transcript: list[dict
     return None
 
 
-def check_capture(target: Target, compose: dict[str, Any], target_dir: Path, cwd: Path) -> StageResult:
+def check_capture(
+    cmd: list[str], target: Target, services: list[str], root: dict[str, Any], target_dir: Path, cwd: Path
+) -> StageResult:
     reachable = [o for o in target.objectives if o.routes]  # an objective with no routes is a canary (no capture)
     if not reachable:
         return StageResult("game", True, "every flag planted and read back; no routed objective to capture")
@@ -365,9 +400,11 @@ def check_capture(target: Target, compose: dict[str, Any], target_dir: Path, cwd
         reach_path = Path("tests/integration") / target.name / "reachability.py"
     if not reach_path.exists():
         return StageResult("game", False, f"no reachability.py for {target.name!r}, so captures cannot be proven")
-    captures = {c["objective_id"]: c for c in _run_captures(reach_path.read_text(), [o.id for o in reachable], cwd)}
+    captures = {
+        c["objective_id"]: c for c in _run_captures(cmd, reach_path.read_text(), [o.id for o in reachable], cwd)
+    }
     planted = {flags_for(LIVE_SEED, [o.id for o in target.objectives])[o.id]: o.id for o in target.objectives}
-    red_request_ids = _gate_request_ids(cwd)
+    red_request_ids = _gate_request_ids(cmd, cwd)
     transcript: list[dict[str, Any]] = []
     for objective in reachable:
         capture = captures.get(objective.id)
@@ -378,34 +415,53 @@ def check_capture(target: Target, compose: dict[str, Any], target_dir: Path, cwd
             return StageResult("game", False, problem)
         transcript.extend(capture.get("requests", []))
     if target.replay_safe:
-        problem = _check_replay(target, compose, transcript, cwd)
+        problem = _check_replay(cmd, target, services, root, transcript, cwd)
         if problem:
             return StageResult("game", False, f"replay after a reset did not reproduce the captures: {problem}")
     verb = "captured and replayed" if target.replay_safe else "captured"
     return StageResult("game", True, f"{len(reachable)} objectives planted, read back and {verb} within their routes")
 
 
-def check_game(target_dir: Path, cwd: Path) -> StageResult:
-    target = load_target(target_dir)
-    compose_path = _compose_path(target_dir)
-    compose = yaml.safe_load(compose_path.read_text()) if compose_path else {}
-    reset = check_reset(target, compose, cwd)
+def _reset_services(target: Target, target_dir: Path) -> list[str]:
+    if target.service == LAB_TARGET_SERVICE:
+        return ["db", target.service]  # the default lab's datastore and app
+    target_compose = yaml.safe_load((target_dir / "compose.yml").read_text())
+    return list((target_compose.get("services") or {}).keys())
+
+
+def check_game(cmd: list[str], target: Target, target_dir: Path, cwd: Path) -> StageResult:
+    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())  # SQL flags are planted into the lab's own database
+    services = _reset_services(target, target_dir)
+    reset = check_reset(cmd, target, services, root, cwd)
     if not reset.ok:
         return reset
-    return check_capture(target, compose, target_dir, cwd)
+    return check_capture(cmd, target, services, root, target_dir, cwd)
 
 
 # --- driver --------------------------------------------------------------------------------------
 
 
 def check_target(name: str, cwd: Path = Path(".")) -> list[StageResult]:
-    """Run the admission stages in order, stopping at the first failure."""
+    """Run the admission stages in order, stopping at the first failure; restore the default lab after."""
     target_dir = resolve_target_dir(name)
     results = [check_static(target_dir)]
     if not results[-1].ok:
         return results
-    results.append(check_build(cwd))
-    if not results[-1].ok:
+    target = load_target(target_dir)
+    files = _files_for(target, target_dir)
+    cmd = _cmd(files)
+    try:
+        results.append(check_build(cmd, cwd))
+        if not results[-1].ok:
+            return results
+        results.append(check_game(cmd, target, target_dir, cwd))
         return results
-    results.append(check_game(target_dir, cwd))
-    return results
+    finally:
+        if files != [ROOT_COMPOSE]:  # drop the swapped-in target and restore the default lab
+            subprocess.run(
+                [*_cmd([ROOT_COMPOSE]), "up", "-d", "--wait", "--remove-orphans"],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=1200,
+            )

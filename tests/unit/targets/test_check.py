@@ -81,7 +81,7 @@ def test_capture_skips_canaries_without_touching_the_lab(tmp_path: Path) -> None
         port=8000,
         objectives=[Objective(id="canary", routes=[], seed=FileSeed(service="web", path="/p"))],
     )
-    result = check_capture(target, {}, tmp_path, tmp_path)
+    result = check_capture(["docker", "compose"], target, [], {}, tmp_path, tmp_path)
     assert result.ok and "no routed objective" in result.detail
 
 

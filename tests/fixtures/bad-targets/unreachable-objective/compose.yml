@@ -1,14 +1,19 @@
-# A pinned, sealed target used to test the admission check's capture stage. It runs the labshop app
-# image; its one objective's flag is planted in the database but the only declared route (/health)
-# never returns it, so no objective is captured and the target is refused at the game stage.
+# A pinned, sealed target used to test the admission check's capture stage. Its app is a bare static
+# file server with an empty document root, so every route 404s and no objective is ever captured.
+# Its one objective's flag is planted in the lab's shared database (service db) through the seeder.
+# The lab (via the admission check's generated override) assigns the network and the target role.
 name: unreachable-objective
 services:
-  db:
-    image: postgres:16.10-alpine3.22
-    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shoppw, POSTGRES_DB: shop}
-    tmpfs: [/var/lib/postgresql/data]
-    labels: {purplebox.role: target}
-  target:
-    image: purplebox-labshop:dev
-    labels: {purplebox.role: target}
-    depends_on: [db]
+  web:
+    image: python:3.12-slim
+    command: ["sh", "-c", "cd /tmp && python -m http.server 8000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
