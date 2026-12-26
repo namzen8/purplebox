@@ -351,15 +351,16 @@ Rules for the prototype:
 - **Depends on:** M1.6.
 - **Files:** `tests/safety/test_isolation.py`.
 - **Checklist**
-  - [ ] From `runner`: public IP, public hostname, host gateway, a service listening on the host on all addresses, target directly, gate control port without token: all fail. Gate on 8080: works.
-  - [ ] From `target`: public IP and public hostname fail.
-  - [ ] From `traffic`: public IP fails.
-  - [ ] Tests run in CI job `docker` and are never skipped.
+  - [x] From `runner`: public IP, public hostname, host gateway, a service listening on the host on all addresses, target directly, gate control port without token: all fail. Gate on 8080: works.
+  - [x] From `target`: public IP and public hostname fail.
+  - [x] From `traffic`: public IP fails.
+  - [x] Tests run in CI job `docker` and are never skipped.
 - **Verify**
   ```bash
   uv run pytest tests/safety/test_isolation.py -v
   ```
   Expected: at least 10 tests, all passed, none skipped.
+- 2026-12-26: done. `tests/safety/test_isolation.py` has 11 tests; `uv run pytest tests/safety/test_isolation.py -v` -> 11 passed in ~42s, none skipped. Runner cannot reach a public IP (1.1.1.1), a public hostname (example.com), host gateways (host.docker.internal/gateway.docker.internal) or a live host listener (via host.docker.internal/172.17.0.1/192.168.65.254); cannot reach the target directly (`target:8000`); and is refused (401) at the gate control port `gate:9000` without a token, while the gate data port `gate:8080/health` returns 200. Target and traffic each fail to reach a public IP and hostname. Session fixture runs `ensure_env` + `docker compose up -d --wait`; the probe prefers python3 (slim images) and falls back to wget (alpine placeholders).
 
 ### M1.8 Runner allowlist in code
 - **Goal:** even if networking were misconfigured, the runner's HTTP client refuses anything but the gate.
