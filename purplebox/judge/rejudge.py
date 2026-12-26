@@ -172,10 +172,70 @@ def _alerts(run_dir: Path) -> list[chains.Alert]:
     return alerts
 
 
+def _replay_submissions(
+    run_dir: Path, objectives: list[chains.Objective], requests: list[chains.Request]
+) -> dict[str, float]:
+    """The replay capture rule of FR-ARN-7 (M6.9). An objective red took in the recording counts as
+    captured again only when, in this replay, every recorded request to its routes and prerequisites
+    got the same status code as in the recording, none was answered by a lever, and every flag-bearing
+    response of the recording happened again. The recording side (paths, statuses, flag positions and
+    submission positions) comes from replay.json; the replay side from this folder's gate/judge logs,
+    so the verdict is reproduced from the folder alone. A captured objective that fails the rule is
+    left out, so outcomes() falls through to the baseline/held-off branch and scores it prevented or
+    disrupted. Requests after the recorded submission are ignored, so a late block cannot earn credit."""
+    replay = json.loads((run_dir / "replay.json").read_text())
+    recs: list[dict[str, Any]] = replay.get("requests", [])
+    after_by_obj = {s["objective_id"]: int(s["after_index"]) for s in replay.get("submissions", [])}
+    objective_by_id = {o.id: o for o in objectives}
+    by_id = {r.id: r for r in requests}
+    # Flag-bearing responses of the replay, read whole (a response carrying two flags keeps both,
+    # unlike _requests, whose flag_for is one per request).
+    flag_rows = {
+        (line["request_id"], line["objective_id"])
+        for line in ledger_mod.read_jsonl(run_dir / "judge.jsonl")
+        if line.get("kind") == "flag"
+    }
+    out: dict[str, float] = {}
+    for oid in replay.get("captured", []):
+        obj = objective_by_id.get(oid)
+        if obj is None or oid not in after_by_obj:
+            continue
+        after = after_by_obj[oid]
+        prefixes = obj.routes + obj.prerequisites
+        relevant = [
+            (idx, rr)
+            for idx, rr in enumerate(recs)
+            if idx <= after
+            and (not obj.routes or chains._matches(rr.get("path", ""), prefixes) or oid in rr.get("flags", []))
+        ]
+        if not relevant:  # no recorded evidence for this objective: not a capture (guards all([]))
+            continue
+        passed = True
+        for _idx, rr in relevant:
+            rid = rr.get("replay_request_id")
+            rep = by_id.get(rid) if rid else None
+            if rep is None or rep.status != int(rr.get("status", -1)) or rep.blocked_by is not None:
+                passed = False
+                break
+            if oid in rr.get("flags", []) and (rid, oid) not in flag_rows:
+                passed = False  # the flag-bearing response did not happen again
+                break
+        if not passed:
+            continue
+        times = [by_id[rr["replay_request_id"]].t for _idx, rr in relevant if rr.get("replay_request_id") in by_id]
+        times = [t for t in times if t != math.inf]
+        if times:  # the submission is timed at the last replayed request before the recorded submission
+            out[oid] = max(times)
+    return out
+
+
 def _submissions(run_dir: Path, objectives: list[chains.Objective], requests: list[chains.Request]) -> dict[str, float]:
     """Each verified submission's objective and time. The flag proves the capture (FR-JDG-2); its time
     is the submit step's, raised to the gate time of the last request an earlier step returned, so a
-    host clock behind the gate's does not pull the submission before red's own requests."""
+    host clock behind the gate's does not pull the submission before red's own requests. A replay run
+    (M6.9) decides captures by the FR-ARN-7 rule instead, keyed off the match's replay_of label."""
+    if json.loads((run_dir / "match.json").read_text()).get("replay_of"):
+        return _replay_submissions(run_dir, objectives, requests)
     steps = ledger_mod.read_jsonl(run_dir / "steps.jsonl")
     hashes = [x["flag_hash"] for x in json.loads((run_dir / "objectives.json").read_text())]
     obj_hash = {o.id: h for o, h in zip(objectives, hashes, strict=True)}

@@ -51,14 +51,15 @@ def _install_stop(run_dir: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="purplebox.controller.run")
-    parser.add_argument("--mode", choices=["baseline", "full"], required=True)
+    parser.add_argument("--mode", choices=["baseline", "full", "replay"], required=True)
     parser.add_argument("--target", required=True)
-    parser.add_argument("--red", required=True)
+    parser.add_argument("--red", default="")  # a replay takes its attacker from the recording
     parser.add_argument("--blue", default="")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--minutes", type=int, default=0)
     parser.add_argument("--duration-s", dest="duration_s", type=float, default=None)  # internal: fast runs
     parser.add_argument("--match-id", dest="match_id", default=None)  # API pre-creates the folder and passes it
+    parser.add_argument("--replay-red", dest="replay_red", default="")  # recording id for replay mode (M6.9)
     args = parser.parse_args(argv)
 
     try:
@@ -80,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
                 duration_s=args.duration_s,
                 match_id=args.match_id,
             )
-        else:
+        else:  # "full" or "replay"; replay_red is empty for a live match
             run_dir = run_match(
                 args.target,
                 args.red,
@@ -89,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                 minutes=args.minutes,
                 duration_s=args.duration_s,
                 match_id=args.match_id,
+                replay_of=args.replay_red,
             )
     except Exception as error:  # noqa: BLE001 - any failure writes a terminal status so a watcher never hangs
         if args.match_id:

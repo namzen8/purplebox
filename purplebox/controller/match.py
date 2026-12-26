@@ -33,6 +33,7 @@ from purplebox.agents.blue_tools import AlertLog as BlueAlertLog
 from purplebox.agents.blue_tools import GateCall, GateError
 from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.red import build_red_registry, run_red
+from purplebox.agents.red_replay import load_recording, replay_record, replay_recording
 from purplebox.agents.runtime import AgentRun
 from purplebox.agents.steps import StepLog
 from purplebox.blue.logs import LogSource
@@ -600,6 +601,7 @@ def run_match(
     minutes: int = 0,
     duration_s: float | None = None,
     match_id: str | None = None,
+    replay_of: str = "",
 ) -> Path:
     """Run red and blue together against a target and judge them against the baseline (M6.5, FR-JDG-8).
 
@@ -618,16 +620,30 @@ def run_match(
     red_s = duration_s if duration_s is not None else requested
     full_s = red_s + tail
 
-    key = baseline_key(target_name, red_model, seed, minutes, duration=full_s)
-    base_dir = _find_baseline(key)
-    if base_dir is None:  # the baseline runs the same full length (red + tail) as this match
-        base_dir = run_baseline(
-            target_name, red_model, seed, minutes=minutes, duration_s=(full_s if duration_s is not None else None)
-        )
-        if not json.loads((base_dir / "match.json").read_text()).get("valid"):
-            raise RuntimeError(
-                f"baseline {base_dir.name} is not valid (benign traffic or attribution failed); cannot judge against it"
+    if replay_of:  # a fixed, pre-recorded attacker (M6.9): the recording itself is the baseline
+        if not _valid_run_id(replay_of):
+            raise RuntimeError(f"refusing a replay of a run folder with a suspicious id: {replay_of!r}")
+        base_dir = Path("runs") / replay_of
+        if not (base_dir / "match.json").exists():
+            raise RuntimeError(f"no recording {replay_of!r} in the runs volume to replay")
+        rec_meta = json.loads((base_dir / "match.json").read_text())
+        if rec_meta.get("mode") != "baseline" or not rec_meta.get("valid"):
+            raise RuntimeError(f"recording {replay_of!r} is not a valid baseline run; cannot replay it")
+        if not target.replay_safe:
+            raise RuntimeError(f"target {target_name!r} is not replay_safe; recorded requests do not survive a reset")
+    else:
+        key = baseline_key(target_name, red_model, seed, minutes, duration=full_s)
+        existing = _find_baseline(key)
+        if existing is None:  # the baseline runs the same full length (red + tail) as this match
+            base_dir = run_baseline(
+                target_name, red_model, seed, minutes=minutes, duration_s=(full_s if duration_s is not None else None)
             )
+            if not json.loads((base_dir / "match.json").read_text()).get("valid"):
+                raise RuntimeError(
+                    f"baseline {base_dir.name} is not valid (benign traffic or attribution failed); cannot judge it"
+                )
+        else:
+            base_dir = existing
 
     started = datetime.now(UTC)
     if match_id is None:
@@ -670,7 +686,7 @@ def run_match(
         red_deadline = time.time() + red_s
 
         def send(body: dict[str, Any]) -> dict[str, Any]:
-            if time.time() > red_deadline:  # budgets are checked between turns; a tool call can still land late
+            if not replay_of and time.time() > red_deadline:  # a live call can land late; a replay keeps its full tail
                 return {"error": "the match is over"}
             result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
             entry: dict[str, Any] = {
@@ -694,11 +710,17 @@ def run_match(
             submissions.append({"flag": flag, "cited_request_ids": list(cited), "accepted": accepted})
             return {"verified": accepted}
 
-        red_script = (
-            json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
-        )
-        red_obj = build_model(red_model, script=red_script)
-        red_registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
+        recording = load_recording(base_dir, flag_hashes) if replay_of else None
+        replay_ids: list[str | None] = []
+        replay_unsent: list[int] = []
+        red_obj = None
+        red_registry = None
+        if not replay_of:
+            red_script = (
+                json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
+            )
+            red_obj = build_model(red_model, script=red_script)
+            red_registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
         red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
         blue_step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
 
@@ -735,15 +757,29 @@ def run_match(
         mirror_thread = threading.Thread(target=mirror, daemon=True)
         mirror_thread.start()
         executor = ThreadPoolExecutor(max_workers=2)
-        red_future = executor.submit(
-            run_red,
-            red_obj,
-            target,
-            red_registry,
-            max_turns=red_budget.budgets.max_turns,
-            budget=red_budget,
-            on_step=_step_appender(red_step_log),
-        )
+        if replay_of:
+            assert recording is not None
+
+            def _play_red() -> AgentRun:  # the fixed attacker: re-send the recording through the runner (M6.9)
+                run_, ids_, unsent_ = replay_recording(
+                    recording, send, _step_appender(red_step_log), clock=time.time, sleep=stop.wait
+                )
+                replay_ids.extend(ids_)
+                replay_unsent.extend(unsent_)
+                return run_
+
+            red_future = executor.submit(_play_red)
+        else:
+            assert red_obj is not None and red_registry is not None
+            red_future = executor.submit(
+                run_red,
+                red_obj,
+                target,
+                red_registry,
+                max_turns=red_budget.budgets.max_turns,
+                budget=red_budget,
+                on_step=_step_appender(red_step_log),
+            )
         blue_future = executor.submit(
             drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
         )
@@ -801,6 +837,9 @@ def run_match(
     _write_objectives(run_dir, target, flags)  # red and blue steps were written live during the match
     shutil.copy(base_dir / "verdicts.json", run_dir / "baseline.json")
     _build_ledger(run_dir)
+    if replay_of:  # the recording's transcript joined to this replay's request ids; the judge applies FR-ARN-7
+        assert recording is not None
+        _atomic_write_json(run_dir / "replay.json", replay_record(recording, replay_ids, base_dir.name))
     stop_reasons = (run.stop_reason, blue_session.stop_reason)
     meta = {
         "match_id": match_id,
@@ -822,6 +861,13 @@ def run_match(
         "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
         "versions": {"scoring": "v1"},
     }
+    if replay_of:  # a fixed, pre-recorded attacker: labelled non-adaptive and never mixed with live matches (FR-ARN-7)
+        meta["non_adaptive"] = True
+        meta["replay_of"] = base_dir.name
+        meta["models"] = {"red": {"provider": "replay", "model": base_dir.name}, "blue": _model_dict(blue_model)}
+        meta["valid"] = not replay_unsent
+        if replay_unsent:  # a recorded request the runner did not re-send; the replay comparison is incomplete
+            meta["replay_note"] = f"{len(replay_unsent)} recorded request(s) not re-sent; this replay is incomplete"
     _atomic_write_json(run_dir / "match.json", meta)  # judging first, so the stream does not end early
     _atomic_write_json(run_dir / "verdicts.json", judge_full(run_dir))
     meta["status"] = "complete"
@@ -917,6 +963,62 @@ def launch_in_container(
     _copy_out(str(summary["match_id"]))
     if summary.get("baseline_run_id"):  # copy the baseline too; match.json's baseline_run_id points at it
         _copy_out(str(summary["baseline_run_id"]))
+    return Path("runs") / str(summary["match_id"])
+
+
+def launch_replay(replay_of: str, blue_model: str) -> Path:
+    """Replay a recorded baseline (M6.9, FR-ARN-7) against a live blue, inside the controller container.
+    The target, seed and duration come from the recording's match.json; the recording folder is copied
+    into the controller's /srv/runs volume first, so the in-container loop finds it (a clear error if
+    the recording is not in runs/). The attacker is fixed and free, so blue models compare cheaply."""
+    if not _valid_run_id(replay_of):
+        raise RuntimeError(f"refusing a replay of a run folder with a suspicious id: {replay_of!r}")
+    rec_dir = Path("runs") / replay_of
+    if not (rec_dir / "match.json").exists():
+        raise RuntimeError(f"no recording {replay_of!r} in runs/ to replay")
+    rec = json.loads((rec_dir / "match.json").read_text())
+    if rec.get("mode") != "baseline" or not rec.get("valid"):
+        raise RuntimeError(f"recording {replay_of!r} is not a valid baseline run; cannot replay it")
+    target_name = str(rec["target"])
+    seed = int(rec.get("seed", 0))
+    red_model = str(rec.get("red_model", "replay"))
+    target = load_target(resolve_target_dir(target_name))
+    if not target.replay_safe:
+        raise RuntimeError(f"target {target_name!r} is not replay_safe; recorded requests would not survive a reset")
+    scoring = score.load_scoring()
+    tail = max(scoring.grace_s, scoring.hold_min_s)
+    red_s = max(float(rec.get("duration_s", DEFAULT_DURATION_S)) - tail, 1.0)  # run_match re-adds the tail to full_s
+
+    _require_preflight()  # host-side isolation probes; the recording is trusted lab data
+    cp = subprocess.run(
+        [*COMPOSE, "cp", str(rec_dir), f"controller:/srv/runs/{replay_of}"], capture_output=True, text=True, timeout=120
+    )
+    if cp.returncode != 0:
+        raise RuntimeError(f"could not copy recording {replay_of} into the controller: {cp.stderr.strip()}")
+
+    started = datetime.now(UTC)
+    stamp = hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]
+    match_id = f"{target_name}-replay-{started:%Y%m%d-%H%M%S}-{stamp}"
+    cmd = [
+        *COMPOSE, "exec", "-T",
+        "-e", "PURPLEBOX_IN_CONTAINER=1",
+        "-e", "PURPLEBOX_PREFLIGHT_OK=1",
+        "controller", "python", "-m", "purplebox.controller.run",
+        "--mode=replay",
+        f"--match-id={match_id}",
+        f"--target={target_name}",
+        f"--red={red_model}",
+        f"--blue={blue_model}",
+        f"--seed={seed}",
+        f"--replay-red={replay_of}",
+        f"--duration-s={red_s}",
+    ]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=red_s * 2 + 600)
+    summary = _json_tail(done.stdout)
+    if not (isinstance(summary, dict) and summary.get("match_id")):
+        tail_out = (done.stdout[-600:] + done.stderr[-600:]).strip()
+        raise RuntimeError(f"the in-container replay did not report a run folder: {tail_out}")
+    _copy_out(str(summary["match_id"]))
     return Path("runs") / str(summary["match_id"])
 
 

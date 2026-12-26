@@ -106,13 +106,18 @@ def match(
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
     """Play one match with --blue, a baseline run with --no-blue, or a fixed attacker with --replay-red."""
-    if not red:
-        typer.echo("--red is required")
+    if not red and not replay_red:
+        typer.echo("--red is required (or --replay-red ID to replay a recorded attacker)")
         raise typer.Exit(USER_ERROR)
-    from purplebox.controller.match import launch_in_container
+    from purplebox.controller.match import launch_in_container, launch_replay
 
     try:
-        if no_blue:
+        if replay_red:
+            if not blue:
+                typer.echo("--replay-red needs --blue MODEL (the defender to test against the fixed attacker)")
+                raise typer.Exit(USER_ERROR)
+            run_dir = launch_replay(replay_red, blue)
+        elif no_blue:
             run_dir = launch_in_container("baseline", target, red, "", seed, minutes=minutes)
         elif blue:
             run_dir = launch_in_container("full", target, red, blue, seed, minutes=minutes)
