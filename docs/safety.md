@@ -41,3 +41,19 @@ issue, a PR or a prompt.
 `purplebox preflight` proves the lab is sealed before a match and exits non-zero if not. The safety
 test suite (`uv run pytest tests/safety`, needs Docker) checks these rules end to end and is never
 skipped or marked xfail.
+
+## Own targets: what the lab does not cover
+
+A bring-your-own target runs under extra guards (FR-TGT-6): services sit on the backend network
+only, host ports and extra networks or hosts are stripped, named and anonymous volumes become
+throwaway tmpfs, and secrets are refused without `secrets_are_lab_only`. Some things stay the
+user's responsibility:
+
+- **Only named and anonymous volumes are reset.** A `VOLUME` declared in the app's image, and the
+  container's own writable layer, survive a `docker restart`. State the app keeps there is not
+  cleared between matches; put resettable state in a declared volume.
+- **tmpfs hides, it does not migrate.** A file the image ships at a volume's mount point is hidden
+  by the tmpfs, not copied into it. An app that needs seed files there must write them at startup.
+- **The app must be able to write its log file.** The shared log volume is mounted at the declared
+  log directory, but its ownership follows whichever lab target populated it first. An app that
+  runs as a different, non-root user may be unable to write there; then blue sees the gate log only.

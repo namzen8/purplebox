@@ -1006,10 +1006,17 @@ def launch_replay(replay_of: str, blue_model: str) -> Path:
     stamp = hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]
     match_id = f"{target_name}-replay-{started:%Y%m%d-%H%M%S}-{stamp}"
     cmd = [
-        *COMPOSE, "exec", "-T",
-        "-e", "PURPLEBOX_IN_CONTAINER=1",
-        "-e", "PURPLEBOX_PREFLIGHT_OK=1",
-        "controller", "python", "-m", "purplebox.controller.run",
+        *COMPOSE,
+        "exec",
+        "-T",
+        "-e",
+        "PURPLEBOX_IN_CONTAINER=1",
+        "-e",
+        "PURPLEBOX_PREFLIGHT_OK=1",
+        "controller",
+        "python",
+        "-m",
+        "purplebox.controller.run",
         "--mode=replay",
         f"--match-id={match_id}",
         f"--target={target_name}",

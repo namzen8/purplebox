@@ -129,9 +129,7 @@ def _outcomes(run_dir: Path) -> dict[str, str]:
 
 
 def test_replay_with_nothing_reproduces_every_capture(recording: Path) -> None:
-    run_dir = run_match(
-        "labshop", "fake:scripted", "ref:nothing", SEED, duration_s=DURATION, replay_of=recording.name
-    )
+    run_dir = run_match("labshop", "fake:scripted", "ref:nothing", SEED, duration_s=DURATION, replay_of=recording.name)
     meta = json.loads((run_dir / "match.json").read_text())
     assert meta["non_adaptive"] is True
     assert meta["replay_of"] == recording.name

@@ -52,3 +52,31 @@ def test_literal_dollars_survive_one_round_trip(tmp_path: Path) -> None:
     )
     resolved = load_user_compose("docker-compose.yml", tmp_path)
     assert resolved["services"]["web"]["environment"]["PW"] == "pa$$$$word"
+
+
+def test_env_file_app_generates_once_confirmed(tmp_path: Path) -> None:
+    # docker compose config inlines env_file into environment, so the allowlist must not refuse it
+    (tmp_path / "vars.conf").write_text("DB_PASSWORD=fromfile\nFOO=bar\n")
+    (tmp_path / "docker-compose.yml").write_text(
+        "services:\n  web:\n    image: node:20.11-alpine\n    env_file: ./vars.conf\n"
+    )
+    (tmp_path / "purplebox.yml").write_text(
+        "target: {compose_file: ./docker-compose.yml, service: web, port: 3000, brief: x}\n"
+        "scope: {i_own_this_target: true, secrets_are_lab_only: true}\n"
+    )
+    res = generate(tmp_path / "purplebox.yml", ROOT / "compose.yml")
+    assert res.compose["services"]["web"]["environment"]["DB_PASSWORD"] == "fromfile"
+
+
+def test_relative_compose_file_resolves_build_against_its_own_folder(tmp_path: Path) -> None:
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "Dockerfile").write_text('FROM alpine:3.22\nCMD ["sleep", "infinity"]\n')
+    (sub / "docker-compose.yml").write_text("services:\n  web:\n    build: .\n")
+    (tmp_path / "purplebox.yml").write_text(
+        "target: {compose_file: ./sub/docker-compose.yml, service: web, port: 3000, brief: x}\n"
+        "scope: {i_own_this_target: true}\n"
+    )
+    res = generate(tmp_path / "purplebox.yml", ROOT / "compose.yml")
+    context = res.compose["services"]["web"]["build"]["context"]
+    assert context == str(sub.resolve())  # resolved against the compose file's folder, not purplebox.yml's

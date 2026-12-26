@@ -46,7 +46,10 @@ def _undetected(tmp: Path, *, alert: bool = False) -> Path:
                 "seed": SEED,
                 "started": 1000.0,
                 "ended": 1100.0,
-                "models": {"red": {"provider": "fake", "model": "scripted"}, "blue": {"provider": "fake", "model": "nothing"}},
+                "models": {
+                    "red": {"provider": "fake", "model": "scripted"},
+                    "blue": {"provider": "fake", "model": "nothing"},
+                },
                 "baseline_run_id": "base-1",
             }
         )

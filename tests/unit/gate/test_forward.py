@@ -42,3 +42,11 @@ def test_forwarded_headers_drop_host_and_hop_by_hop():
         }
     )
     assert kept == {"Authorization": "Bearer t", "Accept": "*/*"}  # the internal client header never reaches the target
+
+
+def test_no_query_means_no_trailing_question_mark():
+    seen: list[httpx.Request] = []
+    app = build("http://target:8000", client=_recording_client(seen))
+    with TestClient(app) as test:
+        assert test.get("/ls").status_code == 200
+    assert seen[0].url.query == b"" and str(seen[0].url).endswith("/ls")  # no bare "?" for an own app

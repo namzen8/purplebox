@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import uuid
 from pathlib import Path
 
 import pytest
@@ -166,6 +167,19 @@ def test_express_through_gate_marker_empty_and_row_reset(tmp_path: Path) -> None
     )
     assert "MARKER" in cat.stdout
 
+    # a unique probe proves THIS run's request reached the log (applogs persists across runs)
+    probe = f"/probe-{uuid.uuid4().hex}"
+    _gate(probe)  # the middleware logs every request before routing, so even a 404 is logged
+    app_log = subprocess.run(
+        [*COMPOSE, "exec", "-T", "controller", "cat", "/var/log/app/app.jsonl"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    ).stdout
+    assert any(json.loads(line).get("path") == probe for line in app_log.splitlines() if line.strip())
+    assert oct(genfile.stat().st_mode)[-3:] == "600"  # the generated compose holds resolved values
+
 
 def test_django_answers_through_gate_with_db_named_db(tmp_path: Path) -> None:
     res = generate(FIXTURES / "byo-django" / "purplebox.yml", ROOT / "compose.yml")
@@ -175,6 +189,14 @@ def test_django_answers_through_gate_with_db_named_db(tmp_path: Path) -> None:
     _gate_ready("/")
     assert _gate("/")["status"] == 200  # Django answers through the gate
     assert res.log_note and "gate log only" in res.log_note  # no app log declared
+
+    _gate_ready("/rows")  # wait until the user's Postgres (named db) accepts a query
+    assert _gate("/rows", "POST")["status"] == 201
+    assert _gate("/rows")["body"] == "1"
+    for service in res.services:  # datastore first, then the app: every role=target service restarts
+        assert _reset(service)["result"] == "restarted"
+    _gate_ready("/rows")
+    assert _gate("/rows")["body"] == "0"  # Postgres ran on tmpfs; the reset cleared the user's db
 
 
 def test_writable_bind_is_refused() -> None:

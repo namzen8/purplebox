@@ -12,3 +12,7 @@ services:
       POSTGRES_PASSWORD: devsecret
       POSTGRES_DB: app
       POSTGRES_USER: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata: {}

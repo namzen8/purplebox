@@ -1301,7 +1301,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   - [x] From `purplebox.yml`, generate a complete compose (not an overlay): services on `backend` only, no host ports, no extra networks or hosts, every service labelled `purplebox.role=target`, the gate pointed at the entry service.
   - [x] Load the user compose through `docker compose config` with a minimal environment, so a lab control token can never resolve into a user value (hard rule 9).
   - [x] Every named or anonymous volume becomes a per-service tmpfs at its destination; a bind mount is refused unless read-only inside the compose folder; a named volume shared by two services is refused.
-  - [x] `purplebox.yml` names a log file per service; the override mounts the shared log volume at the file's directory. With no readable (JSON) log, blue gets the gate log only and the report says so (`meta["log_note"]`).
+  - [x] `purplebox.yml` names a log file per service; the override mounts the shared log volume at the file's directory. With no readable (JSON) log, the generator returns a note and the report shows it when `meta["log_note"]` is set (the run wiring that sets it is M8.2).
   - [x] If the compose passes secrets (`env_file`, or variable names that look like keys, tokens or passwords, including build args), refuse without `secrets_are_lab_only: true` and list the names found.
   - [x] An allowlist of service keys; `network_mode`, `privileged`, host pid/ipc, `dns`, `devices`, `cap_add`, `volumes_from`, `secrets`, `configs`, an unsafe `security_opt` or `build` option are refused by name.
 - **Verify**
@@ -1328,9 +1328,10 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 
 ### M8.2 Canaries
 - **Goal:** own targets get objectives the judge can check.
-- **Depends on:** M8.1, M2.4.
-- **Files:** `purplebox/targets/canaries.py`.
+- **Depends on:** M8.1a, M8.1b, M2.4.
+- **Files:** `purplebox/targets/canaries.py`, `purplebox/controller/match.py`, `purplebox/controller/run.py`.
 - **Checklist**
+  - [ ] Wire the own-target match driver: `run_match` brings up the generated compose, resets over the generator's service list (not the fixed `("db", target.service)` tuple), and writes `own_target` and `log_note` to `match.json` and the blue log window's target path from `log_basename`, so the M8.1a report note appears in a real run.
   - [ ] Canaries from `purplebox.yml` (sql, file, http), planted by the seeder. A canary with `routes` can be scored as prevented; one without is detection-only, and the report says so.
   - [ ] Generic canaries: a victim test account with secret data, an admin-only marker, a secret file.
 - **Verify**

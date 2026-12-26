@@ -194,3 +194,54 @@ services:
     found = scan_secrets(raw)
     assert {"STRIPE_KEY", "APP_KEY", "DB_PASS", "GITHUB_TOKEN"} <= set(found)
     assert "HOSTNAME" not in found and "PUBLIC_URL" not in found
+
+
+def test_security_opt_and_build_options_refused():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=_web(security_opt=["seccomp:unconfined"]), db=_db()))
+    assert any("security_opt" in r.field for r in exc.value.refusals)
+
+    bad_build = _web(build={"context": ".", "network": "host", "secrets": ["s"]})
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(_cfg(), _user(web=bad_build, db=_db()))
+    fields = {r.field for r in exc.value.refusals}
+    assert "services.web.build.network" in fields and "services.web.build.secrets" in fields
+
+    ok_build = _web(build={"context": ".", "dockerfile": "Dockerfile", "args": {"A": "1"}})
+    res = _build(_cfg(), _user(web=ok_build, db=_db()))
+    assert res.compose["services"]["web"]["build"] == {"context": ".", "dockerfile": "Dockerfile", "args": {"A": "1"}}
+
+
+def test_log_for_unknown_service_and_two_logs_one_service_refused():
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(
+            _cfg(logs=[{"service": "ghost", "format": "json", "path": "/var/log/app/a.jsonl"}]),
+            _user(web=_web(), db=_db()),
+        )
+    assert any("unknown service" in r.reason for r in exc.value.refusals)
+
+    two = _cfg(
+        logs=[
+            {"service": "web", "format": "json", "path": "/var/log/app/a.jsonl"},
+            {"service": "web", "format": "json", "path": "/var/log/other/b.jsonl"},
+        ]
+    )
+    with pytest.raises(UnsafeTarget) as exc:
+        _build(two, _user(web=_web(), db=_db()))
+    assert any("more than one log" in r.reason for r in exc.value.refusals)
+
+
+def test_log_mount_replaces_a_user_mount_at_the_same_directory():
+    web = _web(volumes=[{"type": "volume", "source": "logvol", "target": "/var/log/app"}])
+    res = _build(_cfg(), _user(web=web, db=_db()))
+    at_dir = [v for v in res.compose["services"]["web"]["volumes"] if v.get("target") == "/var/log/app"]
+    assert len(at_dir) == 1 and at_dir[0] == {"type": "volume", "source": "applogs", "target": "/var/log/app"}
+
+
+def test_include_and_extends_are_refused():
+    from purplebox.core.byo import _refuse_structure
+
+    refusals: list = []
+    _refuse_structure("include:\n  - other.yml\nservices:\n  web:\n    extends:\n      service: base\n", refusals)
+    fields = {r.field for r in refusals}
+    assert "include" in fields and any("extends" in f for f in fields)

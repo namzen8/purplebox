@@ -111,7 +111,9 @@ def build(
             content, media, passthrough = b'{"blocked":true}', "application/json", {}
         else:
             # The target is fixed: the client's Host is dropped and never used to pick an upstream.
-            url = httpx.URL(path="/" + path, query=query.encode() if query else b"")
+            # only attach a query when there is one, else httpx renders a bare "?" and an own app
+            # that matches or signs the raw path (FR-TGT-6) sees "/x?" instead of "/x"
+            url = httpx.URL(path="/" + path, query=query.encode()) if query else httpx.URL(path="/" + path)
             try:
                 reply = await upstream.request(
                     request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
