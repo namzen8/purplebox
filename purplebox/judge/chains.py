@@ -71,6 +71,8 @@ class Match:
     levers: dict[str, Lever] = field(default_factory=dict)  # lever id -> what it is and when in force
     alerts: tuple[Alert, ...] = ()
     submissions: dict[str, float] = field(default_factory=dict)  # objective id -> time of verified flag
+    sessions: dict[str, bool] = field(default_factory=dict)  # benign session id -> reached its end
+    checks: tuple[bool, ...] = ()  # normal-user check results
     end: float | None = None  # when the match ended; the last request if not given
 
 

@@ -35,9 +35,11 @@ DEFAULT_MIN_WINDOW_BENIGN = 5  # normal requests needed in the hold window to ju
 
 @dataclass(frozen=True)
 class Baseline:
-    """What red captured in the baseline run (FR-JDG-8); the baseline set is these objective ids."""
+    """The baseline run (FR-JDG-8): the objectives red captured, and its workflow-completion share, so
+    this match's workflow availability can be read against what red did with no defender."""
 
     captured: frozenset[str] = field(default_factory=frozenset)
+    workflow_share: float = 1.0
 
 
 def outcome(

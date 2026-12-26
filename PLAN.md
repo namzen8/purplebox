@@ -1043,15 +1043,18 @@ _M6.2 done 2026-12-26: `purplebox/judge/outcomes.py` (port of the P0 outcome log
 - **Depends on:** M6.2.
 - **Files:** `purplebox/judge/score.py`, `scoring/v1.yml`, `tests/unit/judge/test_score.py`.
 - **Checklist**
-  - [ ] Metrics from FR-JDG-5, including alert precision over distinct ids, base rate, lift, chain recall, both kinds of availability and availability per objective.
-  - [ ] `score.py` and its fixtures from P0 move here and are brought up to the project's conventions.
-  - [ ] Scores from FR-JDG-6, with whatever P3 changed; an empty scored set gives `null`, not 0; scoring version written into results.
-  - [ ] FR-JDG-9 as tests on fixtures, one per listed defender, plus the ideal blue.
+  - [x] Metrics from FR-JDG-5, including alert precision over distinct ids, base rate, lift, chain recall, both kinds of availability and availability per objective.
+  - [x] `score.py` and its fixtures from P0 move here and are brought up to the project's conventions.
+  - [x] Scores from FR-JDG-6, with whatever P3 changed; an empty scored set gives `null`, not 0; scoring version written into results.
+  - [x] FR-JDG-9 as tests on fixtures, one per listed defender, plus the ideal blue.
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_score.py -v
   ```
   Expected: hand-computed scores for two fixture matches equal the code's output; every fixture case of P0 still passes: the three exact zeros, the other "must score low" defenders below `degenerate_ceiling`, and the honest defenders in order with the session block above 0.9; naming one red request id fifty times gives the same precision as naming it once; a fixture with an empty scored set gives blue `null`.
+
+_M6.3 done 2026-12-26: `purplebox/judge/score.py` (metrics + both scores, FR-JDG-5/6) built on chains.py (M6.1) and outcomes.py (M6.2), not duplicating them; `Scoring.load()` reads `scoring/v1.yml` and the version is written into every `Result`; `score_match` computes alert precision over distinct ids, base rate, lift, chain recall, request/workflow availability and availability-per-objective, credit per outcome (1 prevented, detected_credit*lift*recall detected, 0 undetected/disrupted), blue = severity-weighted mean of credit*availability^power, `None` for an empty scored set. The P0 fixtures moved to `tests/unit/judge/` (`matches.py`, `simulate.py`, `test_score.py`) with imports repointed to the package. All 160 pass, incl. the FR-JDG-9 sweep: do-nothing/alert-all/block-all score exactly 0, every must-score-low defender (brief/pulse/rotating/junk/login-limit/random-ban/path-pulse/late-block/...) below degenerate_ceiling across 400 seeds and all red variants, honest defenders ranked threshold<alert<address<session with the session block >0.9, the three crude-but-real references above the ceiling and below the honest ones, precision counts distinct ids, empty scored set gives null. The 400-seed Part 2 is marked `slow` (~416s) so the everyday `pytest tests/unit` stays fast (283 pass in ~1.4s with `-m "not slow"`); the M6.3 Verify runs the whole file. chains.Match gained sessions/checks and outcomes.Baseline gained workflow_share for the availability metrics._
+
 
 ### M6.4 Rejudge
 - **Goal:** anyone can recompute verdicts from a run folder.
