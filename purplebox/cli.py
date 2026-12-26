@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import typer
 
-from purplebox.core.exit_codes import USER_ERROR
+from purplebox.core.exit_codes import SAFETY_REFUSAL, USER_ERROR
 
 app = typer.Typer(
     name="purplebox",
@@ -47,7 +47,20 @@ def down() -> None:
 @app.command()
 def preflight() -> None:
     """Run the isolation safety checks and refuse to go on if one fails."""
-    _todo()
+    from purplebox.core.preflight import run_preflight
+
+    results = run_preflight()
+    for result in results:
+        if result.ok:
+            typer.echo(f"ok   {result.description}")
+        else:
+            typer.echo(f"FAIL {result.description} (got {result.result}, want {result.expect})")
+    if all(result.ok for result in results):
+        typer.echo("preflight ok")
+        return
+    failed = next(result for result in results if not result.ok)
+    typer.echo(f"preflight failed: {failed.description}")
+    raise typer.Exit(SAFETY_REFUSAL)
 
 
 @app.command()

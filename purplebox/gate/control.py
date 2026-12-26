@@ -6,10 +6,13 @@ given to the controller and the gate only, never to the runner or traffic (safet
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 from collections.abc import Callable
 
 from fastapi import FastAPI, Header, HTTPException
+
+from purplebox.core.preflight import BLOCKED, self_probe
 
 
 def build(token: str, reset: Callable[[], None]) -> FastAPI:
@@ -30,5 +33,13 @@ def build(token: str, reset: Callable[[], None]) -> FastAPI:
         authorize(authorization)
         reset()
         return {"reset": True}
+
+    @app.post("/probe")
+    async def probe(authorization: str | None = Header(default=None)) -> dict[str, object]:
+        # Run in a thread: the gate's data proxy shares this event loop, so a blocking connect
+        # must never freeze it. Destinations are fixed here, never taken from the caller.
+        authorize(authorization)
+        results = await asyncio.to_thread(self_probe, "gate")
+        return {"results": results, "sealed": all(verdict == BLOCKED for verdict in results.values())}
 
     return app

@@ -1,0 +1,9 @@
+# M1.9 negative test: unseal the lab network so preflight's isolation checks must fail.
+# `docker compose -f compose.yml -f tests/fixtures/broken-lab.override.yml up -d` lets the runner
+# and traffic reach the internet; `purplebox preflight` must then name a failed check and exit 2.
+# Never use this outside the preflight test; restore the lab with `docker compose up -d` after.
+networks:
+  lab:
+    internal: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat

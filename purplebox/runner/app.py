@@ -6,6 +6,7 @@ rest) arrive in M4; for now /tool reports that it is not implemented.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import os
 import sys
@@ -13,6 +14,8 @@ import sys
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
+
+from purplebox.core.preflight import BLOCKED, self_probe
 
 
 class ToolCall(BaseModel):
@@ -37,6 +40,14 @@ def build(token: str) -> FastAPI:
     async def tool(call: ToolCall, authorization: str | None = Header(default=None)) -> dict[str, str]:
         authorize(authorization)
         return {"error": "not implemented"}
+
+    @app.post("/probe")
+    async def probe(authorization: str | None = Header(default=None)) -> dict[str, object]:
+        # The controller calls this before a match it starts itself, so the forbidden destinations
+        # are fixed here and never taken from the request (FR-LAB-5, safety rules 1-2, 9).
+        authorize(authorization)
+        results = await asyncio.to_thread(self_probe, "runner")
+        return {"results": results, "sealed": all(verdict == BLOCKED for verdict in results.values())}
 
     return app
 

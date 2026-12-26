@@ -35,7 +35,7 @@ def test_an_unimplemented_command_says_so_and_exits_one():
 
 
 def test_a_single_command_stub_also_says_not_implemented():
-    result = runner.invoke(app, ["preflight"])
+    result = runner.invoke(app, ["leaderboard"])
     assert result.exit_code == USER_ERROR
     assert "not implemented yet" in result.output
 

@@ -360,7 +360,7 @@ Rules for the prototype:
   uv run pytest tests/safety/test_isolation.py -v
   ```
   Expected: at least 10 tests, all passed, none skipped.
-- 2026-12-26: done. `tests/safety/test_isolation.py` has 11 tests; `uv run pytest tests/safety/test_isolation.py -v` -> 11 passed in ~42s, none skipped. Runner cannot reach a public IP (1.1.1.1), a public hostname (example.com), host gateways (host.docker.internal/gateway.docker.internal) or a live host listener (via host.docker.internal/172.17.0.1/192.168.65.254); cannot reach the target directly (`target:8000`); and is refused (401) at the gate control port `gate:9000` without a token, while the gate data port `gate:8080/health` returns 200. Target and traffic each fail to reach a public IP and hostname. Session fixture runs `ensure_env` + `docker compose up -d --wait`; the probe prefers python3 (slim images) and falls back to wget (alpine placeholders).
+- 2026-12-26: done. `tests/safety/test_isolation.py` has 11 tests; `uv run pytest tests/safety/test_isolation.py -v` -> 11 passed in ~42s, none skipped. Correction (made under M1.9): the first probe used `str.replace('url', ...)`, which also rewrote `url` inside `urllib`/`urlopen`, so the runner and target probes were SyntaxErrors that fell through to an absent `wget` and always read 'blocked' -- six checks were vacuous. The probe now lives in `purplebox/core/preflight.py` (a TCP connect classified reached/blocked/error, host and port passed as argv), and the suite is genuinely falsifiable: under `tests/fixtures/broken-lab.override.yml` (lab not internal) the runner/gate/traffic egress checks and the host-listener check all report 'reached'. Sealed, all 11 pass: runner cannot reach a public IP (1.1.1.1), a public hostname (example.com), the host gateway, a live host listener, or the target directly (`target:8000`), and is refused 401 at the gate control port `gate:9000` without a token while the gate data port `gate:8080/health` returns 200; target, gate and traffic cannot reach the internet.
 
 ### M1.8 Runner allowlist in code
 - **Goal:** even if networking were misconfigured, the runner's HTTP client refuses anything but the gate.
@@ -382,15 +382,16 @@ Rules for the prototype:
 - **Depends on:** M1.7.
 - **Files:** `purplebox/core/preflight.py`, `purplebox/cli.py`.
 - **Checklist**
-  - [ ] Runs the same checks as M1.7 through `docker compose exec`, from the host.
-  - [ ] The runner and the gate each offer a token-protected `POST /probe` on their control API that tries the forbidden connections itself and reports the result, so the controller can repeat those probes before a match it starts itself (FR-LAB-5). The seeder gets the same in M2.3.
-  - [ ] Prints one line per check and `preflight ok`, or names the failing check and exits 2.
+  - [x] Runs the same checks as M1.7 through `docker compose exec`, from the host.
+  - [x] The runner and the gate each offer a token-protected `POST /probe` on their control API that tries the forbidden connections itself and reports the result, so the controller can repeat those probes before a match it starts itself (FR-LAB-5). The seeder gets the same in M2.3.
+  - [x] Prints one line per check and `preflight ok`, or names the failing check and exits 2.
 - **Verify**
   ```bash
   uv run purplebox preflight; echo "exit=$?"
   dc -f compose.yml -f tests/fixtures/broken-lab.override.yml up -d && uv run purplebox preflight; echo "exit=$?"; dc up -d --force-recreate
   ```
   Expected: first run ends `preflight ok` and `exit=0`; with the broken override (lab network not internal) it names the failed check and `exit=2`.
+- 2026-12-26: done. `purplebox/core/preflight.py` holds the canonical probe (`classify_connect` + container `PROBE_SOURCE`, host/port as argv), the check list, `run_preflight` (docker compose exec), and `self_probe` for the control APIs. `purplebox/cli.py` preflight prints one line per check then `preflight ok` (exit 0) or the failed check (exit 2 = SAFETY_REFUSAL). Added token-protected `POST /probe` to the runner (:9100) and gate (:9000) control APIs; the probe runs in a worker thread so the gate's data loop never blocks, and the destinations are fixed in code, never taken from the caller. Verified: sealed -> `preflight ok`, exit 0; broken override (lab .Internal=false) -> `preflight failed: runner cannot reach a public IP`, exit 2; restored -> .Internal=true. Live from the controller: `runner:9100/probe` and `gate:9000/probe` return `sealed:true` with the token and 401 without it. Tests: `tests/unit/core/test_preflight.py` (6), `/probe` 401 cases added to the runner/gate control tests; 73 unit + 11 safety pass; ruff + `mypy purplebox` clean. Touched runner/app.py, gate/control.py (the `/probe` endpoints) and added `tests/fixtures/broken-lab.override.yml` beyond the step's Files list, because the endpoints must live in those apps and the override is what the Verify command loads. The shared probe also corrected M1.7's vacuous checks (see its note).
 
 ### M1.10 Target guard
 - **Goal:** unsafe target configurations are refused.

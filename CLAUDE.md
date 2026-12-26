@@ -116,6 +116,7 @@ uv run mypy purplebox/core
 uv tool install .                        # install the CLI on the host (works on Windows too)
 
 docker compose up -d                     # start the lab with labshop
+purplebox preflight                      # prove the lab is sealed before a match (exit 2 if not)
 purplebox match --target labshop --red <model> --blue <model>
 purplebox match --target labshop --red <model> --no-blue      # baseline run
 purplebox arena run --red A,B --blue C,D --runs 3

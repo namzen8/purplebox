@@ -18,3 +18,8 @@ def test_every_control_call_needs_the_token():
     assert client.post("/reset").status_code == 401
     assert client.post("/reset", headers=auth).json() == {"reset": True}
     assert resets == [1]
+
+    assert client.post("/probe").status_code == 401
+    body = client.post("/probe", headers=auth).json()
+    assert "gate cannot reach a public IP" in body["results"]
+    assert isinstance(body["sealed"], bool)
