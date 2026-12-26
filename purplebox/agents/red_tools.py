@@ -28,6 +28,33 @@ class HttpRequestOutput(BaseModel):
     model_config = ConfigDict(extra="allow")  # status/headers/body/request_id, or refused_host + reason
 
 
+class ReadResponseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: str = Field(min_length=1)
+    offset: int | None = Field(default=None, description="Return a 16 KB window from this byte offset.")
+    find: str | None = Field(default=None, description="Return matches of this text instead of an offset window.")
+
+
+class ReadResponseOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")  # offset+body, or find+matches, or an error
+
+
+def read_response_tool(send: RunnerCall) -> Tool:
+    """Build the read_response tool bound to a function that sends the call to the runner."""
+
+    def run(args: BaseModel) -> dict[str, Any]:
+        assert isinstance(args, ReadResponseInput)
+        return send({"tool": "read_response", **args.model_dump()})
+
+    return Tool(
+        "read_response",
+        "Read a response you already fetched, by request id, from an offset or by searching for text.",
+        ReadResponseInput,
+        ReadResponseOutput,
+        run,
+    )
+
+
 def http_request_tool(send: RunnerCall) -> Tool:
     """Build the http_request tool bound to a function that sends the call to the runner."""
 

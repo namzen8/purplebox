@@ -742,14 +742,15 @@ Red is built and checked alone. Normal users, shared addresses and the ledger co
 - **Depends on:** M4.1.
 - **Files:** `purplebox/runner/tools/read_response.py`, `purplebox/agents/red_tools.py`.
 - **Checklist**
-  - [ ] The runner keeps the full body of each response for the match, up to 5 MB each, keyed by request id.
-  - [ ] `read_response` takes a request id and either an offset (returns 16 KB from there) or a plain text to find (returns matches with a little context, capped at 16 KB).
-  - [ ] It sends no traffic and reads only responses from red's own requests in this match; stored bodies are deleted at match end.
+  - [x] The runner keeps the full body of each response for the match, up to 5 MB each, keyed by request id.
+  - [x] `read_response` takes a request id and either an offset (returns 16 KB from there) or a plain text to find (returns matches with a little context, capped at 16 KB).
+  - [x] It sends no traffic and reads only responses from red's own requests in this match; stored bodies are deleted at match end.
 - **Verify**
   ```bash
   uv run pytest tests/integration/red/test_read_response.py -v
   ```
   Expected: text placed after the first 16 KB of a response is found by offset and by search; an unknown request id is refused; `gate.jsonl` shows no new request.
+- 2026-12-26: done. `purplebox/runner/tools/read_response.py` `ResponseStore` keeps each response body keyed by the gate's request id (up to 5 MB each) and `clear()`s at match end; `http_request` stores the full body after a send while still returning only the first 16 KB. `read_response(request_id, offset=|find=)` returns a 16 KB window from an offset, or matches of a text with context (capped at 16 KB), or an error for an unknown id -- it sends no traffic. `/tool` dispatches it; `red_tools.read_response_tool` is the typed agent tool. A benign large `GET /api/catalog` was added to labshop (a JS-bundle-like body with an internal path past 16 KB) to exercise it. `tests/integration/red/test_read_response.py` finds that path by offset and by search, refuses an unknown id, and asserts `gate.jsonl` gains no line from the read_response calls; `tests/unit/runner/test_read_response.py` covers offset/search/unknown/cap/clear. 146 unit tests pass; ruff + `mypy purplebox` clean.
 
 ### M4.4 Knowledge index
 - **Goal:** offline, searchable reference notes for both agents.

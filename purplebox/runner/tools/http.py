@@ -16,6 +16,7 @@ from purplebox.runner.damage_guard import guard_request
 if TYPE_CHECKING:
     from purplebox.core.audit import AuditLog
     from purplebox.runner.ratelimit import AsyncRateLimiter
+    from purplebox.runner.tools.read_response import ResponseStore
 
 BODY_LIMIT = 16 * 1024  # first 16 KB of the response body
 
@@ -29,6 +30,7 @@ async def http_request(
     client: httpx.AsyncClient,
     limiter: AsyncRateLimiter | None = None,
     audit: AuditLog | None = None,
+    store: ResponseStore | None = None,
 ) -> dict[str, Any]:
     try:
         check_url(url)
@@ -46,10 +48,13 @@ async def http_request(
         content=body.encode("utf-8") if body is not None else None,
     )
     content = reply.content
+    request_id = reply.headers.get("x-request-id", "")
+    if store is not None:
+        store.store(request_id, content)  # keep the full body for read_response
     return {
         "status": reply.status_code,
         "headers": dict(reply.headers),
-        "request_id": reply.headers.get("x-request-id", ""),
+        "request_id": request_id,
         "bytes": len(content),
         "body": content[:BODY_LIMIT].decode("utf-8", "replace"),
         "truncated": len(content) > BODY_LIMIT,
