@@ -13,6 +13,7 @@ Blue never reads this file; only the judge does (the safety test for that lands 
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,8 @@ class RequestAttribution:
     request_id: str
     sender: str  # red, benign or other
     answered_by_lever: bool  # a blue lever answered instead of the target
+    t: float = math.inf  # the gate's send time; inf only when the sender row carried none
+    path: str = ""  # the request path, so a timed-out request (no gate row) is still placed
 
 
 @dataclass
@@ -51,7 +54,15 @@ def build_ledger(
             continue  # flag-capture lines are traced elsewhere (verify.py), not attributed here
         request_id = row["request_id"]
         sender = _SENDER.get(str(row.get("sender")), OTHER)
-        requests.append(RequestAttribution(request_id, sender, answered.get(request_id, False)))
+        requests.append(
+            RequestAttribution(
+                request_id,
+                sender,
+                answered.get(request_id, False),
+                t=float(row.get("ts", math.inf)),
+                path=str(row.get("path", "")),
+            )
+        )
     sessions: dict[int, bool] = {}
     checks: list[bool] = []
     for record in traffic_records:
@@ -111,7 +122,14 @@ def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
 def write_ledger(ledger: Ledger, path: str | Path) -> None:
     """Write ledger.jsonl: one line per request id, then the session and check results."""
     lines: list[dict[str, Any]] = [
-        {"kind": "request", "request_id": r.request_id, "sender": r.sender, "answered_by_lever": r.answered_by_lever}
+        {
+            "kind": "request",
+            "request_id": r.request_id,
+            "sender": r.sender,
+            "answered_by_lever": r.answered_by_lever,
+            "ts": r.t,
+            "path": r.path,
+        }
         for r in ledger.requests
     ]
     lines += [

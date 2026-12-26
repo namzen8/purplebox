@@ -15,7 +15,7 @@ from purplebox.judge.ledger import (
 
 
 def _sender(request_id: str, who: str) -> dict:
-    return {"kind": "sender", "request_id": request_id, "sender": who}
+    return {"kind": "sender", "request_id": request_id, "sender": who, "ts": 1000.0, "path": "/p"}
 
 
 def test_every_request_is_attributed_including_one_with_no_response() -> None:
@@ -90,5 +90,12 @@ def test_write_ledger_round_trips(tmp_path) -> None:
     path = tmp_path / "ledger.jsonl"
     write_ledger(ledger, path)
     rows = read_jsonl(path)
-    assert {"kind": "request", "request_id": "r1", "sender": "red", "answered_by_lever": False} in rows
+    assert {
+        "kind": "request",
+        "request_id": "r1",
+        "sender": "red",
+        "answered_by_lever": False,
+        "ts": 1000.0,
+        "path": "/p",
+    } in rows
     assert {"kind": "check", "passed": True} in rows

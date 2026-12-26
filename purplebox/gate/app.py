@@ -60,6 +60,9 @@ def build(
     pool = pool or ClientPool(secrets.token_hex(8))
     levers = levers or LeverBook()
     filters = filters or FilterBook()
+    if flag_log is not None:  # the gate logs every lever/filter lifecycle event to the judge-only log (M6.5a)
+        levers.journal = flag_log.lever
+        filters.journal = flag_log.lever
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.flag_log = flag_log
     app.state.gate_log = gate_log
@@ -84,7 +87,7 @@ def build(
         sender, src_ip = pool.classify(request.client.host if request.client else "", headers.get("x-pbx-client", ""))
         if flag_log is not None:
             with contextlib.suppress(OSError):
-                flag_log.sender(request_id, sender)
+                flag_log.sender(request_id, sender, request.url.path)
         # A blue lever may answer before the target: a banned address or blocked session gets 403, a
         # rate-limited path 429. The answering lever's id goes to blocked_by (FR-GATE-3).
         current_key = gate_log.session_key if gate_log is not None else session_key

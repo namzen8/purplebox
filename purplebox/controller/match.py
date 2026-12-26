@@ -14,11 +14,12 @@ import hashlib
 import json
 import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from purplebox.agents.blue_tools import GateCall, GateError
 from purplebox.agents.red import build_red_registry, run_red
 from purplebox.core.audit import AuditLog
 from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlSeed
@@ -45,11 +46,14 @@ _RUNNER_TOOL = (
     "sys.stdout.write(urllib.request.urlopen(req,timeout=30).read().decode())\n"
 )
 _GATE_POST = (
-    "import urllib.request,os,sys,json\n"
+    "import urllib.request,urllib.error,os,sys,json\n"
     "data=sys.stdin.buffer.read()\n"
     "req=urllib.request.Request('http://gate:9000/'+sys.argv[1],data=data,method='POST',headers={\n"
     "  'Authorization':'Bearer '+os.environ['GATE_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
-    "sys.stdout.write(urllib.request.urlopen(req,timeout=30).read().decode())\n"
+    "try:\n"
+    "  sys.stdout.write(urllib.request.urlopen(req,timeout=30).read().decode())\n"
+    "except urllib.error.HTTPError as e:\n"
+    "  sys.stdout.write(json.dumps({'error':e.read().decode('utf-8','replace'),'status':e.code}))\n"
 )
 _SEEDER_PLANT = (
     "import urllib.request,os,sys\n"
@@ -84,6 +88,23 @@ def _ps(service: str) -> str:
 def _json_tail(out: str) -> Any:
     lines = out.strip().splitlines()
     return json.loads(lines[-1]) if lines else None
+
+
+def gate_call_via_controller(exec_fn: Callable[..., str] = _exec) -> GateCall:
+    """Blue's gate_action reaches the gate's control API through the controller, which holds the
+    token (safety rule 9); the token never leaves the controller. The payload's op names the control
+    endpoint (lever/unlever/filter/unfilter). An HTTP error from the gate becomes a GateError carrying
+    the gate's own message, which gate_action_tool may show blue; nothing else leaks."""
+
+    def call(payload: dict[str, Any]) -> dict[str, Any]:
+        body = dict(payload)
+        endpoint = str(body.pop("op"))
+        out = _json_tail(exec_fn("controller", _GATE_POST, endpoint, stdin=json.dumps(body)))
+        if isinstance(out, dict) and "error" in out:
+            raise GateError(str(out["error"]))
+        return out if isinstance(out, dict) else {}
+
+    return call
 
 
 # --- seeding -------------------------------------------------------------------------------------

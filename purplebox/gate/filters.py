@@ -8,9 +8,11 @@ with a wall-clock limit, so a catastrophic pattern cannot stall the gate.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,6 +56,21 @@ class FilterBook:
         self._rules: dict[str, FilterRule] = {}
         self._ids = itertools.count(1)
         self._disabled: set[str] = set()  # filters whose regex timed out once; never run again
+        self.journal: Callable[[dict[str, object]], None] | None = None  # the gate logs lifecycle rows
+
+    def _emit(self, row: dict[str, object]) -> None:
+        """Send a lifecycle row to the judge log if a journal is wired. Called while holding the lock
+        so the log order matches the state change; a log failure never breaks a filter."""
+        journal = self.journal
+        if journal is not None:
+            with contextlib.suppress(OSError):
+                journal(row)
+
+    @staticmethod
+    def _expr(field: str, operator: str, value: str) -> str:
+        """The lever-log value for a filter: field, operator and value together, so two different
+        filters that share a value are not merged into one interval by the judge."""
+        return f"{field} {operator} {value}"
 
     def add(self, field: str, operator: str, value: str, *, ttl_s: float | None = None) -> FilterRule:
         if operator not in _OPERATORS:
@@ -66,21 +83,46 @@ class FilterBook:
                 pattern = regex.compile(value)
             except regex.error as error:
                 raise ValueError(f"invalid regex: {error}") from error
+        now = time.time()
         with self._lock:
             rule = FilterRule(
                 id=f"filter-{next(self._ids)}",
                 field=field,
                 operator=operator,
                 value=value,
-                expiry=(time.time() + ttl_s) if ttl_s else None,
+                expiry=(now + ttl_s) if ttl_s else None,
                 pattern=pattern,
             )
             self._rules[rule.id] = rule
+            self._emit(
+                {
+                    "kind": "lever",
+                    "id": rule.id,
+                    "event": "add",
+                    "lever_kind": "filter",
+                    "ts": now,
+                    "value": self._expr(field, operator, value),
+                    "until": rule.expiry,
+                }
+            )
             return rule
 
     def remove(self, rule_id: str) -> int:
         with self._lock:
-            return 1 if self._rules.pop(rule_id, None) is not None else 0
+            rule = self._rules.pop(rule_id, None)
+            if rule is None:
+                return 0
+            self._emit(
+                {
+                    "kind": "lever",
+                    "id": rule.id,
+                    "event": "remove",
+                    "lever_kind": "filter",
+                    "ts": time.time(),
+                    "value": self._expr(rule.field, rule.operator, rule.value),
+                }
+            )
+            return 1
 
     def reset(self) -> None:
         with self._lock:
@@ -102,6 +144,16 @@ class FilterBook:
             except RegexTimeout:
                 with self._lock:
                     self._disabled.add(rule.id)  # one bad pattern is dropped, not retried per request
+                    self._emit(
+                        {
+                            "kind": "lever",
+                            "id": rule.id,
+                            "event": "disable",
+                            "lever_kind": "filter",
+                            "ts": time.time(),
+                            "value": self._expr(rule.field, rule.operator, rule.value),
+                        }
+                    )
                 continue
             if hit:
                 return rule.id, 403

@@ -302,6 +302,8 @@ def gate_action_tool(
             return {"applied": False, "error": error.detail}  # the gate's own message, safe to show
         except Exception:  # noqa: BLE001 - one bad action must not kill blue, and the text may hold a token
             return {"applied": False, "error": "the gate could not apply the action"}
+        if "removed" in result and not result["removed"]:  # unlever/unfilter that matched nothing
+            return {"applied": False, "error": "nothing matched"}
         lever_id = str(result.get("id", ""))
         rule = f"{args.field} {args.operator} {args.value}".strip() if args.action == "filter" else ""
         alerts.action(

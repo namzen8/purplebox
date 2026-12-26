@@ -46,10 +46,16 @@ class FlagLog:
                 recorded.add(objective_id)
                 self._write({"ts": time.time(), "kind": "flag", "request_id": request_id, "objective_id": objective_id})
 
-    def sender(self, request_id: str, container: str) -> None:
+    def sender(self, request_id: str, container: str, path: str = "") -> None:
         """Record the true sending container of a request (runner, traffic or other) for the ledger
-        (FR-TRF-3). Written before forwarding, so a request that times out is still attributed."""
-        self._write({"ts": time.time(), "kind": "sender", "request_id": request_id, "sender": container})
+        (FR-TRF-3). Written before forwarding with the time and path, so a request that times out
+        before the gate logs a response is still placed in time, not past every window."""
+        self._write({"ts": time.time(), "kind": "sender", "request_id": request_id, "sender": container, "path": path})
+
+    def lever(self, row: dict[str, object]) -> None:
+        """Record a lever lifecycle row (add/remove/disable) for the judge (M6.5a). The books call
+        this; the row already carries kind='lever', the lever id, event, lever_kind, ts and value."""
+        self._write(row)
 
     def truncate(self) -> None:
         """Empty the judge-only log at a match reset, so it holds only this match's lines."""

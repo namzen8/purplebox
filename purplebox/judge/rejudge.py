@@ -52,7 +52,9 @@ def judge_baseline(run_dir: str | Path) -> dict[str, Any]:
 
     rebuilt = ledger_mod.Ledger(
         requests=[
-            ledger_mod.RequestAttribution(r["request_id"], r["sender"], r["answered_by_lever"])
+            ledger_mod.RequestAttribution(
+                r["request_id"], r["sender"], r["answered_by_lever"], t=r.get("ts", math.inf), path=r.get("path", "")
+            )
             for r in ledger_rows
             if r.get("kind") == "request"
         ],
@@ -118,9 +120,9 @@ def _requests(run_dir: Path) -> list[chains.Request]:
         requests.append(
             chains.Request(
                 id=rid,
-                t=math.inf,
+                t=_epoch(led["ts"]) if led.get("ts") is not None else math.inf,
                 sender=led.get("sender", "other"),
-                path="",
+                path=led.get("path", ""),
                 blocked_by=("timeout" if led.get("answered_by_lever") else None),
             )
         )

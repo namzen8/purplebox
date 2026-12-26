@@ -9,9 +9,11 @@ clears it.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 BAN = "ban"
@@ -38,12 +40,22 @@ class LeverBook:
         self._levers: dict[str, Lever] = {}
         self._hits: dict[str, list[float]] = {}  # rate-limit timestamps per (lever, source)
         self._ids = itertools.count(1)
+        self.journal: Callable[[dict[str, object]], None] | None = None  # the gate logs lifecycle rows
+
+    def _emit(self, row: dict[str, object]) -> None:
+        """Send a lifecycle row to the judge log if a journal is wired. Called while holding the lock
+        so the log order matches the state change; a log failure never breaks a lever."""
+        journal = self.journal
+        if journal is not None:
+            with contextlib.suppress(OSError):
+                journal(row)
 
     def add(self, kind: str, value: str, reason: str, *, limit: int | None = None, ttl_s: float | None = None) -> Lever:
         if kind not in _KINDS:
             raise ValueError(f"unknown lever kind {kind!r}")
         if kind == RATE_LIMIT and (limit is None or limit < 1):
             raise ValueError("rate_limit needs a limit of at least 1 request per second")
+        now = time.time()
         with self._lock:
             lever = Lever(
                 id=f"lever-{next(self._ids)}",
@@ -51,18 +63,33 @@ class LeverBook:
                 value=value,
                 reason=reason,
                 limit=limit,
-                expiry=(time.time() + ttl_s) if ttl_s else None,
+                expiry=(now + ttl_s) if ttl_s else None,
             )
             self._levers[lever.id] = lever
+            self._emit(
+                {
+                    "kind": "lever",
+                    "id": lever.id,
+                    "event": "add",
+                    "lever_kind": kind,
+                    "ts": now,
+                    "value": value,
+                    "until": lever.expiry,
+                }
+            )
             return lever
 
     def remove(self, kind: str, value: str) -> int:
         """Remove every lever of this kind on this value (unban, unblock_session). Returns the count."""
+        now = time.time()
         with self._lock:
             gone = [lid for lid, lv in self._levers.items() if lv.kind == kind and lv.value == value]
             for lid in gone:
                 self._levers.pop(lid, None)
                 self._hits.pop(lid, None)
+                self._emit(
+                    {"kind": "lever", "id": lid, "event": "remove", "lever_kind": kind, "ts": now, "value": value}
+                )
             return len(gone)
 
     def reset(self) -> None:

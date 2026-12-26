@@ -1096,15 +1096,18 @@ _M6.4 done 2026-12-26 (except `--strict`): `purplebox/judge/rejudge.py` recomput
 - **Depends on:** M5.5, M6.4.
 - **Files:** `purplebox/gate/levers.py`, `purplebox/gate/filters.py`, `purplebox/gate/app.py`, `purplebox/agents/blue.py`.
 - **Checklist**
-  - [ ] On add, remove, expire and auto-disable, `LeverBook`/`FilterBook` append `{kind: "lever", ts, match_id, lever_kind, op: add|remove|disable, target, value}` to `judge.jsonl` under the book's own lock; `reset` writes nothing. For a filter, `value` is `"field operator value"` so `_force_until` never merges two different filters that share a value.
-  - [ ] `gate_call_over_http(control_url, token)` posts blue's action to the gate control API over the controller to gate control net (never from the host, the token never leaves the controller), raising `GateError(detail)` on an HTTP error; treat `removed: 0` as not applied.
-  - [ ] Ledger/gate sender rows carry `ts` and `path` so a timed-out request is placed by its real time, not at `t=inf` with an empty path.
+  - [x] On add, remove and auto-disable (expiry is carried by the add's `until`, so no expire row), `LeverBook`/`FilterBook` call an optional `journal` and append `{kind: "lever", id, event: add|remove|disable, lever_kind, ts, value, until}` to `judge.jsonl` under the book's own lock; `reset` writes nothing. For a filter, `value` is `"field operator value"` so `_force_until` never merges two different filters that share a value.
+  - [x] `gate_call_via_controller(exec_fn=_exec)` posts blue's action to the gate control API through `docker compose exec` into the controller, which holds the token (the control net is internal; nothing reaches it from the host and the token never leaves the controller). `_GATE_POST` catches an `HTTPError` and returns a `{error, status}` envelope that the transport turns into `GateError(detail)`; `gate_action` treats `removed: 0` as not applied.
+  - [x] The gate's sender rows and the ledger's request rows carry `ts` and `path`, so `_requests` places a timed-out request (ledger row, no gate row) by its real time and path, not at `t=inf` with an empty path.
 - **Verify**
   ```bash
   uv run pytest tests/unit/gate/test_lever_log.py tests/unit/judge/test_rejudge.py -q
   uv run pytest tests/integration/blue/test_gate_call.py -q   # needs Docker (control.build)
   ```
   Expected: a lever add then remove writes the two `judge.jsonl` rows `_levers` reads back; a 4xx from the gate raises `GateError`.
+
+_M6.5a done 2026-12-26 (unit-tested; the Docker end-to-end runs with M6.5c): the gate now writes every lever/filter lifecycle event to its judge-only log so the judge reads intervals from the gate's own clock. `LeverBook`/`FilterBook` gained an optional `journal` callback, wired by `gate.build` to `FlagLog.lever` when a judge dir exists; add/remove/auto-disable emit a `kind: lever` row under the book lock (filter `value` is `field operator value` so distinct filters are not merged, expiry rides the add's `until`). Blue's `gate_action` reaches the gate through `gate_call_via_controller` (`docker compose exec` into the controller, which alone holds the token, rule 9); `_GATE_POST` turns an `HTTPError` into a `{error, status}` envelope and the transport raises `GateError`; `removed: 0` reports not-applied. Gate `sender` rows and ledger request rows now carry `ts` and `path`, so a timed-out request is placed by its real time and path. Tests: `tests/unit/gate/test_lever_log.py` (5, round-tripped through `rejudge._levers`), `tests/unit/controller/test_gate_call.py` (3, fake exec), and a timed-out-placement case in `test_rejudge.py`; `test_ledger.py` updated for the new request-row fields. 295 fast unit tests pass, ruff + `mypy purplebox` clean._
+
 
 ### M6.5b Budgets, usage and audit in both agent loops
 - **Goal:** both agents stop at their turn, token, USD and minute budgets; every model prompt and response is in `audit.jsonl` (rule 7); steps are recorded for both sides through the `Step` schema.
