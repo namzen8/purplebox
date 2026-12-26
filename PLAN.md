@@ -968,15 +968,18 @@ _2026-12-26: Done. `purplebox/gate/filters.py` `FilterBook` holds filter rules (
 - **Depends on:** M5.1.
 - **Files:** `purplebox/blue/rules.py`, `tests/unit/blue/test_rules.py`.
 - **Checklist**
-  - [ ] Sigma subset from REQUIREMENTS section 9.3, including counts over a time window.
-  - [ ] `write_rule` tool; hits delivered through `logs_tail`.
-  - [ ] No rules ship enabled.
+  - [x] Sigma subset from REQUIREMENTS section 9.3, including counts over a time window.
+  - [x] `write_rule` tool; hits delivered through `logs_tail`.
+  - [x] No rules ship enabled.
 - **Verify**
   ```bash
   uv run pytest tests/unit/blue/test_rules.py -v
   ls rules/ 2>/dev/null || echo NO_SHIPPED_RULES
   ```
   Expected: tests pass for each operator and a count rule; `NO_SHIPPED_RULES`.
+
+_M5.4 done 2026-12-26: `purplebox/blue/rules.py` (Sigma subset: field|modifier selectors startswith/contains/endswith/re/exact, list = OR, `timeframe`, condition `sel` or `sel | count() by <field> > N` with a sliding per-group window; bounded regex via a 0.1s thread join). `write_rule` blue tool returns `{accepted, rule|error}`; `logs_tail` now carries detection-rule hits for the fresh slice. No rules ship. 203 unit tests pass; `NO_SHIPPED_RULES`._
+
 
 ### M5.5 Blue agent
 - **Goal:** an autonomous blue agent running through the match.
