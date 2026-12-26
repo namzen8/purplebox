@@ -480,16 +480,17 @@ Rules for the prototype:
 - **Depends on:** M2.2, M1.6.
 - **Files:** `purplebox/seeder/app.py`, `purplebox/seeder/hooks.py`, `docker/seeder.Dockerfile`, `compose.yml`, `tests/fixtures/mini-target/`, `tests/integration/test_seed_basic.py`, `tests/safety/test_seeder_scope.py`.
 - **Checklist**
-  - [ ] Seeder on `control` and `backend` only; control API with its own token (`SEEDER_CONTROL_TOKEN`), given only to the controller; refuses to start without it. Non-root, read-only root filesystem.
-  - [ ] `POST /plant`, `POST /read_back` and `POST /probe` (as in M1.9) on the control API. Plant and read-back take a hook and a flag from the controller. The seeder never receives model output.
-  - [ ] `sql` hook: runs the target's configured statement with the flag bound as a parameter. `file` hook: writes to a volume the target mounts read-only.
-  - [ ] A tiny fixture target (web plus database) for tests.
-  - [ ] Hook failure, or a read-back that does not return the planted flag, stops the match with a clear error.
+  - [x] Seeder on `control` and `backend` only; control API with its own token (`SEEDER_CONTROL_TOKEN`), given only to the controller; refuses to start without it. Non-root, read-only root filesystem.
+  - [x] `POST /plant`, `POST /read_back` and `POST /probe` (as in M1.9) on the control API. Plant and read-back take a hook and a flag from the controller. The seeder never receives model output.
+  - [x] `sql` hook: runs the target's configured statement with the flag bound as a parameter. `file` hook: writes to a volume the target mounts read-only.
+  - [x] A tiny fixture target (web plus database) for tests.
+  - [x] Hook failure, or a read-back that does not return the planted flag, stops the match with a clear error.
 - **Verify**
   ```bash
   uv run pytest tests/integration/test_seed_basic.py tests/safety/test_seeder_scope.py -v
   ```
   Expected: after planting with seed 1, each flag is read back through the seeder; with seed 2 the values differ; the runner and the traffic container get `401` (or cannot connect) on the seeder's control port.
+- 2026-12-26: done. `purplebox/seeder/app.py` (control API :9200, token-protected `/plant` `/read_back` `/probe`, exits without `SEEDER_CONTROL_TOKEN`; non-root, read-only rootfs, `control`+`backend` only) and `purplebox/seeder/hooks.py` (sql via psycopg with `{{flag}}` bound as a parameter -- safety rule 8; file written to the shared `seed` volume the target mounts read-only; HookError on any failure, exposed as HTTP 400). Extended `SqlSeed` with an optional `read_back` SELECT (per [[seeder-hook-contract]]; schemas re-exported) and added `psycopg[binary]`. Preflight gained seeder egress probes. Verified: `tests/integration/test_seed_basic.py` (sql+file plant/read_back, seed 1 vs seed 2) and `tests/safety/test_seeder_scope.py` (runner -> seeder:9200 = 401; traffic cannot connect) pass; file-hook + seeder-app unit tests pass; 128 tests total, ruff + `mypy purplebox` clean. Live: seeder `/probe` returns `sealed:true` with the token, 401 without. Fixture `tests/fixtures/mini-target/` (web+db, sql+file objectives). Committed fd39de3. Jev decision 0d3bf087 (resolve-contract) outcome recorded.
 
 ### M2.4 Seed hooks: http, service
 - **Goal:** plant flags through the app's own API, or in an internal-only helper service.
