@@ -132,9 +132,26 @@ def matches_report(match_id: str) -> None:
 
 
 @matches.command("rejudge")
-def matches_rejudge(match_id: str) -> None:
-    """Recompute a match's verdicts from its run folder alone."""
-    _todo()
+def matches_rejudge(
+    match_id: str,
+    runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live"),
+    strict: bool = typer.Option(False, "--strict", help="replay each capture chain against a fresh target (FR-JDG-3)"),
+) -> None:
+    """Recompute a match's verdicts from its run folder alone and write verdicts.rejudged.json."""
+    from pathlib import Path
+
+    from purplebox.judge.rejudge import rejudge_to_file
+
+    run_dir = Path(runs_dir) / match_id
+    if not (run_dir / "match.json").exists():
+        typer.echo(f"no run folder at {run_dir}")
+        raise typer.Exit(USER_ERROR)
+    try:
+        out = rejudge_to_file(run_dir, strict=strict)
+    except NotImplementedError as error:
+        typer.echo(str(error))
+        raise typer.Exit(USER_ERROR) from error
+    typer.echo(f"wrote {out}")
 
 
 arena = typer.Typer(help="Run leaderboard matches across models.", no_args_is_help=True)

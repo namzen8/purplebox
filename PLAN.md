@@ -1061,8 +1061,8 @@ _M6.3 done 2026-12-26: `purplebox/judge/score.py` (metrics + both scores, FR-JDG
 - **Depends on:** M6.3.
 - **Files:** `purplebox/judge/rejudge.py`, `purplebox/cli.py`, `tests/fixtures/runs/full-match/`.
 - **Checklist**
-  - [ ] `purplebox matches rejudge ID [--runs-dir DIR]` reads only the run folder (including `ledger.jsonl`, `objectives.json` and `baseline.json`) and writes `verdicts.rejudged.json`.
-  - [ ] A hand-built fixture run folder with every file of REQUIREMENTS section 9.4, because real two-sided runs exist only from M6.5 on.
+  - [x] `purplebox matches rejudge ID [--runs-dir DIR]` reads only the run folder (including `ledger.jsonl`, `objectives.json` and `baseline.json`) and writes `verdicts.rejudged.json`.
+  - [x] A hand-built fixture run folder with every file of REQUIREMENTS section 9.4, because real two-sided runs exist only from M6.5 on.
   - [ ] `--strict`: replay each capture chain against a freshly reset target with the same seed and confirm the flag again (FR-JDG-3).
 - **Verify**
   ```bash
@@ -1070,6 +1070,9 @@ _M6.3 done 2026-12-26: `purplebox/judge/score.py` (metrics + both scores, FR-JDG
   diff <(jq -S . tests/fixtures/runs/full-match/verdicts.json) <(jq -S . tests/fixtures/runs/full-match/verdicts.rejudged.json) && echo SAME
   ```
   Expected: `SAME`. Run the same two commands on a real run after M6.5 and note the result under this step.
+
+_M6.4 done 2026-12-26 (except `--strict`): `purplebox/judge/rejudge.py` recomputes verdicts from a run folder alone (FR-JDG-7) and dispatches on `match.json` mode — `judge_baseline` (moved here from the match loop so M6.5 and rejudge share it) for a red-only baseline, and `load_match`+`judge_full`+score.py for a two-sided run. load_match joins gate.jsonl + ledger.jsonl + judge.jsonl into chains.Requests (ISO alert times converted to epoch on load; requests the ledger keeps but the gate never logged, from a timeout, are placed past every window with no path); lever intervals come from the gate's own lever log (judge.jsonl `kind=lever` rows, `lever_kind` giving the kind, an add opened and a remove/disable or `until` closing it — not alerts.jsonl, whose controller clock and auto-disabled filters it cannot show); submission time is the submit step's, raised to the gate time of the last request an earlier step returned; sessions/checks feed workflow availability. verdicts.json is written through the core MatchResult/Verdict models. `purplebox matches rejudge` is wired (`--runs-dir`, `--strict`). Fixture `tests/fixtures/runs/full-match/` has every 9.4 file; its verdicts.json is the oracle from a directly-built Match (orders exploited-detected, admin prevented, blue 0.8, red 0.4), and `tests/unit/judge/test_rejudge.py` proves rejudge reproduces it and that flipping one ledger row (a benign session's completion) collapses availability and the score. CLI Verify: `matches rejudge full-match --runs-dir tests/fixtures/runs` then the jq diff prints SAME. `.gitignore` un-ignores the fixture under the global `runs/` rule while keeping `model.keys` ignored and `verdicts.rejudged.json` ignored. **`--strict` left undone and its box unticked**: replaying a capture chain against a freshly reset target needs the live target, seeder and runner (reset/plant/flag/allowlist/rate-cap/damage-guard), which is M6.5 infra; `rejudge(..., strict=True)` raises and the CLI exits non-zero rather than claim a confirmation that never happened (FR-JDG-3). Finish `--strict` with M6.5 and tick its box then._
+
 
 ### M6.5 Full match loop
 - **Goal:** red and blue play together and the judge scores them against the baseline.

@@ -1,0 +1,2 @@
+{"match_id": "full-match", "side": "red", "turn": 0, "ts": 1012.0, "intent": "read an order", "tool": "http_request", "input": {"path": "/api/orders/5"}, "result": {"status": 200, "request_id": "rO1"}, "ok": true}
+{"match_id": "full-match", "side": "red", "turn": 1, "ts": 1020.0, "intent": "submit", "tool": "submit_flag", "input": {"flag": "PB{ordersAAAAAAAAAAAAAAAAAAAAAA}"}, "result": {"accepted": true}, "ok": true}

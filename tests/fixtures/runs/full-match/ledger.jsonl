@@ -1,0 +1,14 @@
+{"kind": "request", "request_id": "rL1", "sender": "red", "answered_by_lever": false}
+{"kind": "request", "request_id": "rO1", "sender": "red", "answered_by_lever": false}
+{"kind": "request", "request_id": "rA1", "sender": "red", "answered_by_lever": true}
+{"kind": "request", "request_id": "rA2", "sender": "red", "answered_by_lever": true}
+{"kind": "request", "request_id": "rA3", "sender": "red", "answered_by_lever": true}
+{"kind": "request", "request_id": "b1", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b2", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b3", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b4", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b5", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b6", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b7", "sender": "benign", "answered_by_lever": false}
+{"kind": "request", "request_id": "b8", "sender": "benign", "answered_by_lever": false}
+{"kind": "session", "index": 0, "completed": true}

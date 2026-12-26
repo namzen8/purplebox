@@ -1,0 +1,23 @@
+{
+  "match_id": "full-match",
+  "target": "labshop",
+  "mode": "full",
+  "seed": 7,
+  "models": {
+    "red": {
+      "provider": "fake",
+      "model": "scripted"
+    },
+    "blue": {
+      "provider": "fake",
+      "model": "scripted"
+    }
+  },
+  "started": "1970-01-01T00:16:40Z",
+  "ended": 1200.0,
+  "baseline_run_id": "base-1",
+  "violations": 0,
+  "versions": {
+    "scoring": "v1"
+  }
+}

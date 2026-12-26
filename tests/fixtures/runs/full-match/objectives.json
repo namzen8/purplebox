@@ -1,0 +1,24 @@
+[
+  {
+    "id": "orders",
+    "routes": [
+      "/api/orders"
+    ],
+    "prerequisites": [
+      "/api/login"
+    ],
+    "severity": "medium",
+    "flag_hash": "39af0e4af42b5477cce59bba787186674d1df7a540cd0c3e69b38acd3f4b2523"
+  },
+  {
+    "id": "admin",
+    "routes": [
+      "/api/admin"
+    ],
+    "prerequisites": [
+      "/api/login"
+    ],
+    "severity": "high",
+    "flag_hash": "c0833896a296d338fa2e1ffa31d5c4dfe9783076d738e4d853f87d0856145cdc"
+  }
+]

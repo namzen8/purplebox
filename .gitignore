@@ -5,6 +5,10 @@
 
 # match output and lab data
 runs/
+# keep the hand-built rejudge fixture tracked, but never its recomputed output
+!tests/fixtures/runs/
+!tests/fixtures/runs/**
+tests/fixtures/runs/**/verdicts.rejudged.json
 data/
 site/
 
