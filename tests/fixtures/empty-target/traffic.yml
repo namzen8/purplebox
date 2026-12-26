@@ -1,0 +1,6 @@
+# Benign traffic for the empty-target negative control: the only working route is /health.
+sessions:
+  - name: health
+    weight: 1
+    steps:
+      - {method: GET, path: "/health"}
