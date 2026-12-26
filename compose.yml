@@ -36,8 +36,18 @@ services:
     <<: *placeholder
     networks: [control, lab]
   gate:
-    <<: *placeholder
+    build: {context: ., dockerfile: docker/gate.Dockerfile}
+    image: purplebox-gate:dev
+    environment:
+      TARGET_URL: http://target:8000
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
     networks: [lab, backend, control]
+    depends_on:
+      target: {condition: service_healthy}
   db:
     image: postgres:16.10-alpine3.22
     environment:

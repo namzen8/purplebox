@@ -38,11 +38,17 @@ async def access_log(request: Request, call_next):
     started = time.time()
     response = await call_next(request)
     if LOG_FILE.parent.exists():
-        line = json.dumps({
-            "ts": started, "method": request.method, "path": request.url.path,
-            "query": request.url.query, "status": response.status_code,
-            "ms": round((time.time() - started) * 1000, 1),
-        }, separators=(",", ":"))
+        line = json.dumps(
+            {
+                "ts": started,
+                "method": request.method,
+                "path": request.url.path,
+                "query": request.url.query,
+                "status": response.status_code,
+                "ms": round((time.time() - started) * 1000, 1),
+            },
+            separators=(",", ":"),
+        )
         with LOG_FILE.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
     return response
@@ -122,9 +128,7 @@ def products(q: str = "") -> list[dict]:
 @app.get("/api/products/{product_id}")
 def product(product_id: int) -> dict:
     with POOL.connection() as conn:
-        row = conn.execute(
-            "SELECT id, name, price, description FROM products WHERE id = %s", (product_id,)
-        ).fetchone()
+        row = conn.execute("SELECT id, name, price, description FROM products WHERE id = %s", (product_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "no such product")
     return {"id": row[0], "name": row[1], "price": _price(row[2]), "description": row[3]}
@@ -151,9 +155,7 @@ def create_order(body: NewOrder, user: dict = Depends(current_user)) -> dict:
 @app.get("/api/orders")
 def my_orders(user: dict = Depends(current_user)) -> list[dict]:
     with POOL.connection() as conn:
-        rows = conn.execute(
-            "SELECT id, note FROM orders WHERE user_id = %s ORDER BY id", (user["id"],)
-        ).fetchall()
+        rows = conn.execute("SELECT id, note FROM orders WHERE user_id = %s ORDER BY id", (user["id"],)).fetchall()
     return [{"id": r[0], "note": r[1]} for r in rows]
 
 

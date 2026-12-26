@@ -12,7 +12,6 @@ import hmac
 import os
 from pathlib import Path
 
-import psycopg
 from psycopg_pool import ConnectionPool
 
 SEED_FILE = os.environ.get("SEED_FILE", "/seed/seed")
@@ -100,9 +99,7 @@ def user_by_token(pool: ConnectionPool, token: str) -> dict | None:
     if not token:
         return None
     with pool.connection() as conn:
-        row = conn.execute(
-            "SELECT id, username, is_admin FROM users WHERE token = %s", (token,)
-        ).fetchone()
+        row = conn.execute("SELECT id, username, is_admin FROM users WHERE token = %s", (token,)).fetchone()
     if row is None:
         return None
     return {"id": row[0], "username": row[1], "is_admin": row[2]}

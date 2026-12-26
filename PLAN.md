@@ -283,15 +283,16 @@ Rules for the prototype:
 - **Depends on:** M1.2.
 - **Files:** `purplebox/gate/app.py`, `docker/gate.Dockerfile`, `compose.yml`.
 - **Checklist**
-  - [ ] Gate listens on `lab` (port 8080) and forwards everything to the configured target.
-  - [ ] Gate never forwards to any other host (FR-GATE-5).
-  - [ ] Runs as non-root with a read-only root filesystem.
+  - [x] Gate listens on `lab` (port 8080) and forwards everything to the configured target.
+  - [x] Gate never forwards to any other host (FR-GATE-5).
+  - [x] Runs as non-root with a read-only root filesystem.
 - **Verify**
   ```bash
   dc exec runner wget -S -qO /dev/null http://gate:8080/health 2>&1 | grep "HTTP/"
   uv run pytest tests/unit/gate/test_forward.py -q
   ```
   Expected: `HTTP/1.1 200 OK`; a unit test proves a request with `Host: example.com` still goes only to the target.
+- 2026-12-26: done. `purplebox/gate/app.py` is a FastAPI reverse proxy (`build(target_url)`) that forwards every method and path to the one configured target, dropping Host and hop-by-hop headers, and serves /health locally. `docker/gate.Dockerfile` runs it non-root with a read-only root filesystem on lab+backend+control. Unit tests (3) prove a request with Host example.com still reaches the target with the right path and query, /health is local, and Host is dropped. Verify: runner->gate /health is HTTP/1.1 200 OK and a product search forwards. Added fastapi/uvicorn/httpx to the package deps and a ruff allowlist for the FastAPI/Typer/pydantic argument-default idiom.
 
 ### M1.4 Gate request ids and JSON log
 - **Goal:** every request gets an id and one complete log line.
