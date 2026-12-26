@@ -574,13 +574,14 @@ Rules for the prototype:
 - **Depends on:** M2.8.
 - **Files:** `purplebox/judge/verify.py`, `tests/unit/judge/test_verify.py`.
 - **Checklist**
-  - [ ] Verified when the flag is one planted this match (FR-JDG-2).
-  - [ ] Traced when a cited id, or a judge-log line for that objective, points to one of red's own requests; otherwise `untraced`.
+  - [x] Verified when the flag is one planted this match (FR-JDG-2).
+  - [x] Traced when a cited id, or a judge-log line for that objective, points to one of red's own requests; otherwise `untraced`.
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_verify.py -v
   ```
   Expected: cases pass for: real capture (verified, traced), right flag with wrong ids (verified, traced through the judge log), flag taken piece by piece with no judge-log line (verified, untraced), made-up flag (rejected), flag from an earlier match (rejected).
+- 2026-12-26: done. `purplebox/judge/verify.py` `verify_submission(flag, cited_request_ids, *, planted_flags, judge_log, red_request_ids)` returns `Verdict(verified, objective_id, traced)`: verified iff the flag is one planted this match (holding it is the proof); traced iff a cited id is red's own or a judge-log line for that objective is on a red request; otherwise untraced. `tests/unit/judge/test_verify.py` 6 tests pass covering all five required cases plus a benign-only capture. ruff + `mypy purplebox` clean. Committed next.
 
 ### M2.10 Target admission check
 - **Goal:** one command says whether a target is fit for scored matches.
