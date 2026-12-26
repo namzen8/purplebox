@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from purplebox.agents.budget import PROVIDER_BLOCKED, BudgetTracker, check_stop
+from purplebox.agents.budget import PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
 from purplebox.agents.tools import ToolRegistry
 from purplebox.models.client import ModelReply, is_policy_block, looks_like_refusal
 
@@ -92,11 +92,21 @@ def run_agent(
             raise
         if budget is not None:
             budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
-            budget.note_refusal() if looks_like_refusal(reply.text) else budget.note_acceptance()
         final_text = reply.text
         messages.append(_assistant_message(reply))
         if not reply.tool_calls:
+            # A reply with no tool call is either the agent finishing ("done") or a refusal. A refusal
+            # is counted and the agent re-prompted until the streak ends the run as "refused" (FR-AGT-3);
+            # that keeps a provider's soft refusal from passing as a finished, empty run.
+            if budget is not None and looks_like_refusal(reply.text):
+                budget.note_refusal()
+                if budget.refused():
+                    return AgentRun(steps, REFUSED, final_text)
+                messages.append({"role": "user", "content": "Continue with your task."})
+                continue
             return AgentRun(steps, "done", final_text)
+        if budget is not None:
+            budget.note_acceptance()  # a turn that calls a tool breaks any refusal streak
         for call in reply.tool_calls:
             if budget is not None:
                 budget.record_tool_call()

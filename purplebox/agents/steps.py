@@ -14,11 +14,16 @@ RESULT_SUMMARY_LIMIT = 800
 
 
 def summarize(result: dict[str, Any], limit: int = RESULT_SUMMARY_LIMIT) -> dict[str, Any]:
-    """Keep a step's result small: a large result becomes a truncated text summary."""
+    """Keep a step's result small: a large result becomes a truncated text summary. request_id is
+    kept whole, because the judge joins a submission to the gate time of the request a step returned
+    (rejudge._submissions) and must not lose it to truncation."""
     text = json.dumps(result, ensure_ascii=False, default=str)
     if len(text) <= limit:
         return result
-    return {"summary": text[:limit], "truncated": True}
+    summary: dict[str, Any] = {"summary": text[:limit], "truncated": True}
+    if "request_id" in result:
+        summary["request_id"] = result["request_id"]
+    return summary
 
 
 class StepLog:

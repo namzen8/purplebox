@@ -18,6 +18,9 @@ def test_rejudge_reproduces_the_stored_verdicts() -> None:
     outcomes = {v["objective_id"]: v["outcome"] for v in stored["verdicts"]}
     assert outcomes == {"orders": "exploited_detected", "admin": "prevented"}
     assert stored["blue_score"] == 0.8 and stored["red_score"] == 0.4
+    # the FR-JDG-5 metrics the judge fills are recorded, not left at their defaults
+    assert stored["prevented"] == 1
+    assert stored["base_rate"] > 0 and stored["availability"] == 1.0
 
 
 def test_changing_one_ledger_row_changes_the_verdict(tmp_path) -> None:

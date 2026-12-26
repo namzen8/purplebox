@@ -51,3 +51,10 @@ def test_gate_action_reports_not_applied_when_nothing_matched(tmp_path: Any) -> 
     tool = gate_action_tool(gate_call_via_controller(exec_fn), alerts, "m1")
     result = tool.run(GateActionInput(action="unban", target="10.0.0.9"))
     assert result == {"applied": False, "error": "nothing matched"}
+
+
+def test_transport_raises_when_the_gate_does_not_answer() -> None:
+    exec_fn, _ = _fake_exec("")  # a dead gate or failed exec leaves stdout empty
+    call = gate_call_via_controller(exec_fn)
+    with pytest.raises(GateError):
+        call({"op": "lever", "kind": "ban", "value": "10.0.0.9", "reason": "", "limit": None, "ttl_s": None})

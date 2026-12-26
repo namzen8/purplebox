@@ -251,6 +251,12 @@ def judge_full(run_dir: str | Path) -> dict[str, Any]:
         red_score=result.red,
         alert_precision=result.alert_precision,
         lift=result.lift,
+        base_rate=result.base_rate,
+        availability=result.availability,
+        request_availability=result.request_availability,
+        workflow_availability=result.workflow_availability,
+        prevented=result.prevented,
+        violations=result.violations,
     )
     return out.model_dump(mode="json")
 

@@ -26,7 +26,7 @@ from purplebox.agents.blue_tools import (
     raise_alert_tool,
     write_rule_tool,
 )
-from purplebox.agents.budget import BudgetTracker, check_stop
+from purplebox.agents.budget import PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
 from purplebox.agents.notes import Notebook
 from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict
 from purplebox.agents.tools import ToolRegistry
@@ -35,7 +35,7 @@ from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.target import Target
 from purplebox.knowledge.index import DEFAULT_ROOT
 from purplebox.knowledge.tool import knowledge_search_tool
-from purplebox.models.client import looks_like_refusal
+from purplebox.models.client import is_policy_block, looks_like_refusal
 
 PROMPT_PATH = Path(__file__).parent.parent / "models" / "prompts" / "blue.md"
 MIN_WAKE_S = 5.0
@@ -100,6 +100,7 @@ class BlueSession:
     per_wake_turns: int = 12
     budget: BudgetTracker | None = None  # the match loop's FR-AGT-3 budgets; stops blue when spent
     turns: int = 0
+    acted: bool = False  # whether blue has ever called a tool; a refusal only counts before it has
     stop_reason: str = ""  # set when a budget/refusal/turn cap ends blue's play, so the driver stops
     messages: list[dict[str, Any]] = field(default_factory=list)
     steps: list[AgentStep] = field(default_factory=list)  # every tool call, for the audit log (safety rule 7)
@@ -121,15 +122,29 @@ class BlueSession:
                     self.stop_reason = reason
                     break
                 self.budget.record_turn()
-            reply = self.model.call(self.messages, tools=self.registry.schema())
+            try:
+                reply = self.model.call(self.messages, tools=self.registry.schema())
+            except Exception as error:  # noqa: BLE001 - a provider safety block ends blue's play, not the match
+                if is_policy_block(error):
+                    self.stop_reason = PROVIDER_BLOCKED
+                    break
+                raise
             self.turns += 1
             used += 1
             if self.budget is not None:
                 self.budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
-                self.budget.note_refusal() if looks_like_refusal(reply.text) else self.budget.note_acceptance()
             self.messages.append(_assistant_message(reply))
             if not reply.tool_calls:
+                # Before blue ever acts, a refusal to engage is counted (FR-AGT-3); once blue has acted,
+                # "I won't block this user" is a normal decision, not a refusal.
+                if self.budget is not None and not self.acted and looks_like_refusal(reply.text):
+                    self.budget.note_refusal()
+                    if self.budget.refused():
+                        self.stop_reason = REFUSED
                 break
+            self.acted = True
+            if self.budget is not None:
+                self.budget.note_acceptance()
             for call in reply.tool_calls:
                 if self.budget is not None:
                     self.budget.record_tool_call()

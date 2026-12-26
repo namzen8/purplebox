@@ -105,7 +105,9 @@ def gate_call_via_controller(exec_fn: Callable[..., str] = _exec) -> GateCall:
         out = _json_tail(exec_fn("controller", _GATE_POST, endpoint, stdin=json.dumps(body)))
         if isinstance(out, dict) and "error" in out:
             raise GateError(str(out["error"]))
-        return out if isinstance(out, dict) else {}
+        if isinstance(out, dict) and ("id" in out or "removed" in out):
+            return out
+        raise GateError("the gate did not answer")  # a dead gate or failed exec must not look applied
 
     return call
 

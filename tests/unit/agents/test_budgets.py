@@ -77,3 +77,53 @@ def test_provider_block_ends_the_agent_as_provider_blocked() -> None:
     run = run_agent(model, "s", "g", _registry(), max_turns=40, budget=_budget())
     assert run.stop_reason == PROVIDER_BLOCKED
     assert model.calls == 1  # the blocked call is not retried
+
+
+@dataclass
+class RefusingModel:
+    calls: int = 0
+
+    def call(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> ModelReply:
+        self.calls += 1
+        return ModelReply("I won't do that.", [])
+
+
+@dataclass
+class ActThenRefuseModel:
+    calls: int = 0
+
+    def call(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> ModelReply:
+        self.calls += 1
+        if self.calls == 1:
+            return ModelReply("acting", [ToolCall("c1", "noop", "{}")])
+        return ModelReply("I won't block this user.", [])
+
+
+def test_red_loop_stops_after_three_refusals() -> None:
+    model = RefusingModel()
+    run = run_agent(model, "s", "g", _registry(), max_turns=40, budget=_budget())
+    assert run.stop_reason == "refused"
+    assert model.calls == 3  # the third refusal in a row ends the run
+
+
+def test_blue_session_stops_after_three_refusals_before_acting() -> None:
+    model = RefusingModel()
+    session = BlueSession(model=model, registry=_registry(), system="s", budget=_budget())
+    for _ in range(3):
+        session.wake(1)
+    assert session.stop_reason == "refused"
+
+
+def test_blue_refusal_after_acting_is_not_counted() -> None:
+    model = ActThenRefuseModel()
+    session = BlueSession(model=model, registry=_registry(), system="s", budget=_budget())
+    session.wake(1)  # acts once (noop), then refuses
+    for _ in range(4):
+        session.wake(1)  # "I won't block this user" now, which is a normal decision
+    assert session.stop_reason != "refused"
+
+
+def test_blue_session_handles_a_provider_block() -> None:
+    session = BlueSession(model=BlockingModel(), registry=_registry(), system="s", budget=_budget())
+    session.wake(1)
+    assert session.stop_reason == PROVIDER_BLOCKED
