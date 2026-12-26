@@ -94,4 +94,8 @@ def build_model(model: str, *, script: list[dict[str, Any]] | None = None) -> An
     provider string builds a ModelClient (which needs a key, so live models arrive with M4.10)."""
     if model == "fake:scripted":
         return ScriptedModel(script or [])
-    raise ValueError(f"unknown or key-dependent model {model!r}; only fake:scripted runs without a key")
+    if model.startswith("ref:"):  # a plain reference defender for blue (M6.7), no key needed
+        from purplebox.agents.blue_reference import reference_defender
+
+        return reference_defender(model[4:])
+    raise ValueError(f"unknown or key-dependent model {model!r}; only fake:scripted and ref:* run without a key")
