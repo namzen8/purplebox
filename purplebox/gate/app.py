@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request, Response
 from purplebox.core.seeds import derive
 from purplebox.gate import control
 from purplebox.gate.clients import ClientPool
+from purplebox.gate.filters import FilterBook
 from purplebox.gate.flags import FlagLog
 from purplebox.gate.levers import LeverBook
 from purplebox.gate.logging import GateLog, session_hash
@@ -52,16 +53,19 @@ def build(
     flag_log: FlagLog | None = None,
     pool: ClientPool | None = None,
     levers: LeverBook | None = None,
+    filters: FilterBook | None = None,
 ) -> FastAPI:
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
     pool = pool or ClientPool(secrets.token_hex(8))
     levers = levers or LeverBook()
+    filters = filters or FilterBook()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.flag_log = flag_log
     app.state.gate_log = gate_log
     app.state.pool = pool
     app.state.levers = levers
+    app.state.filters = filters
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -84,7 +88,20 @@ def build(
         # A blue lever may answer before the target: a banned address or blocked session gets 403, a
         # rate-limited path 429. The answering lever's id goes to blocked_by (FR-GATE-3).
         current_key = gate_log.session_key if gate_log is not None else session_key
-        answered = levers.answer(src_ip=src_ip, session_hash=session_hash(current_key, headers), path=request.url.path)
+        sh = session_hash(current_key, headers)
+        answered = levers.answer(src_ip=src_ip, session_hash=sh, path=request.url.path)
+        if answered is None:
+            fields = {
+                "method": request.method,
+                "path": request.url.path,
+                "query": query,
+                "src_ip": src_ip,
+                "session_hash": sh,
+                "host": headers.get("host", ""),
+                "user_agent": headers.get("user-agent", ""),
+                "body": body[:2048].decode("utf-8", "replace"),
+            }
+            answered = filters.answer(fields)
         blocked_by = ""
         if answered is not None:
             blocked_by, status = answered
@@ -156,9 +173,17 @@ def main() -> None:
         flag_log.truncate()  # and a fresh judge-only log
         pool.reseed(derive(seed, "lab-addresses").hex() if seed is not None else secrets.token_hex(8))
         levers.reset()  # a match's levers never carry into the next
+        filters.reset()
 
+    filters = data_app.state.filters
     control_app = control.build(
-        token, reset=reset, register_flags=flag_log.register, add_lever=levers.add, remove_lever=levers.remove
+        token,
+        reset=reset,
+        register_flags=flag_log.register,
+        add_lever=levers.add,
+        remove_lever=levers.remove,
+        add_filter=filters.add,
+        remove_filter=filters.remove,
     )
     asyncio.run(_run(data_app, control_app))
 

@@ -38,12 +38,25 @@ class UnleverRequest(BaseModel):
     value: str
 
 
+class FilterRequest(BaseModel):
+    field: str
+    operator: str  # equals, startswith, contains, regex
+    value: str
+    ttl_s: float | None = None
+
+
+class UnfilterRequest(BaseModel):
+    id: str
+
+
 def build(
     token: str,
     reset: Callable[[int | None], None],
     register_flags: Callable[[dict[str, str]], None] | None = None,
     add_lever: Callable[..., Any] | None = None,
     remove_lever: Callable[[str, str], int] | None = None,
+    add_filter: Callable[..., Any] | None = None,
+    remove_filter: Callable[[str], int] | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -96,5 +109,21 @@ def build(
     async def unlever(body: UnleverRequest, authorization: str | None = Header(default=None)) -> dict[str, int]:
         authorize(authorization)
         return {"removed": remove_lever(body.kind, body.value) if remove_lever is not None else 0}
+
+    @app.post("/filter")
+    async def filter_rule(body: FilterRequest, authorization: str | None = Header(default=None)) -> dict[str, str]:
+        authorize(authorization)  # a blue filter rule: data, never code (FR-GATE-4)
+        if add_filter is None:
+            raise HTTPException(503, "no filter book")
+        try:
+            created = add_filter(body.field, body.operator, body.value, ttl_s=body.ttl_s)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return {"id": created.id}
+
+    @app.post("/unfilter")
+    async def unfilter(body: UnfilterRequest, authorization: str | None = Header(default=None)) -> dict[str, int]:
+        authorize(authorization)
+        return {"removed": remove_filter(body.id) if remove_filter is not None else 0}
 
     return app

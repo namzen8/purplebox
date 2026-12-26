@@ -952,13 +952,16 @@ _2026-12-26: Done. `purplebox/gate/levers.py` `LeverBook` holds decisions apart 
 - **Depends on:** M5.2.
 - **Files:** `purplebox/gate/filters.py`.
 - **Checklist**
-  - [ ] Rule = field (any logged request field, including `session_hash`), operator (equals, contains, startswith, regex), value, expiry.
-  - [ ] Invalid rules refused; regex with a time limit.
+  - [x] Rule = field (any logged request field, including `session_hash`), operator (equals, contains, startswith, regex), value, expiry.
+  - [x] Invalid rules refused; regex with a time limit.
 - **Verify**
   ```bash
   uv run pytest tests/unit/gate/test_filters.py tests/integration/gate/test_filters_live.py -v
   ```
   Expected: a rule on `path contains /api/admin` blocks matching requests and lets others through; an expired rule stops applying; an invalid rule is refused.
+
+
+_2026-12-26: Done. `purplebox/gate/filters.py` `FilterBook` holds filter rules (field, operator equals/startswith/contains/regex, value, optional expiry); a regex is compiled at add (invalid refused) and run with a 0.1 s wall-clock limit on a capped 4 KB subject, so a catastrophic pattern cannot stall the gate. The gate handler checks filters after levers and answers 403 with the rule id in `blocked_by`; control gained `/filter` and `/unfilter`; a reset clears the book. (Fixed a wiring miss where the handler's filter check had not landed.) `tests/unit/gate/test_filters.py` (4) and `tests/integration/gate/test_filters_live.py` (3) pass: `path contains /api/admin` blocks matching requests and lets others through, an expired rule stops applying, and an invalid rule is refused._
 
 ### M5.4 Detection rule engine
 - **Goal:** rules that blue writes are checked against the log stream.
