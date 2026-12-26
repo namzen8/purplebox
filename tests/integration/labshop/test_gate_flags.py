@@ -90,9 +90,10 @@ def setup_module(module: object) -> None:
 
 def test_each_capture_is_recorded_in_the_judge_log():
     lines = [json.loads(line) for line in _gate("cat /judge/judge.jsonl").splitlines() if line.strip()]
-    recorded = {entry["objective_id"] for entry in lines}
+    captures = [entry for entry in lines if entry.get("kind") == "flag"]  # the log also has sender/lever rows
+    recorded = {entry["objective_id"] for entry in captures}
     assert set(IDS) <= recorded
-    assert all(entry["request_id"] for entry in lines)
+    assert all(entry["request_id"] for entry in captures)
 
 
 def test_the_gate_access_log_never_contains_a_flag():

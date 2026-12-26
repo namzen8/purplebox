@@ -172,30 +172,48 @@ def _hook_body(objective: Objective, flag: str, root: dict[str, Any]) -> dict[st
 # --- the baseline run ----------------------------------------------------------------------------
 
 
-def write_preflight_stamp() -> None:
-    """Record that a full host preflight passed under this controller process, keyed to its hostname
-    so a restart voids it. Run inside the controller by the host's `purplebox preflight` (M6.6)."""
-    import socket
+def _project_container_ids() -> list[str]:
+    """The ids of every lab container, via the socket proxy. Recreating any container changes its id,
+    so this is what a stamp is keyed to (a plain restart keeps the id and does not change the seal)."""
+    import httpx
 
+    base = os.environ.get("DOCKER_PROXY_URL", "http://docker-socket-proxy:2375")
+    filters = json.dumps({"label": ["com.docker.compose.project=purplebox"]})
+    with httpx.Client(base_url=base, timeout=20.0) as client:
+        reply = client.get("/containers/json", params={"all": "true", "filters": filters})
+        reply.raise_for_status()
+        return sorted(str(item["Id"]) for item in reply.json())
+
+
+def write_preflight_stamp() -> None:
+    """Record every lab container's id so an API-started match can confirm the host preflight still
+    holds: recreating any container (gate, target, traffic, ...) voids the stamp. Run inside the
+    controller by the host's `purplebox preflight` after a full pass (M6.6)."""
     _PREFLIGHT_STAMP.parent.mkdir(parents=True, exist_ok=True)
-    _PREFLIGHT_STAMP.write_text(json.dumps({"container": socket.gethostname()}))
+    _PREFLIGHT_STAMP.write_text(json.dumps({"containers": _project_container_ids()}))
+
+
+def clear_preflight_stamp() -> None:
+    """Remove the stamp; run at the start of `purplebox preflight` so a failed run leaves none."""
+    with contextlib.suppress(OSError):
+        _PREFLIGHT_STAMP.unlink()
 
 
 def _in_container_preflight() -> None:
     """Preflight for a match the controller starts itself (the API). The runner and seeder prove over
-    their control APIs that every forbidden destination is blocked, and a host stamp (written by
-    `purplebox preflight` under this same controller) covers the gate/target/traffic checks the
+    their control APIs that every expected forbidden destination is blocked, and a host stamp (written
+    by `purplebox preflight`) over the current container ids covers the gate/target/traffic checks the
     controller cannot probe from inside. Fail closed: anything unconfirmed refuses the match."""
-    import socket
-
     import httpx
+
+    from purplebox.core.preflight import BLOCKED, probe_targets
 
     try:
         stamp = json.loads(_PREFLIGHT_STAMP.read_text())
     except (OSError, ValueError) as error:
         raise RuntimeError("no host preflight stamp; run 'purplebox preflight' before an API match") from error
-    if stamp.get("container") != socket.gethostname():
-        raise RuntimeError("the preflight stamp is stale (the controller restarted); run 'purplebox preflight' again")
+    if stamp.get("containers") != _project_container_ids():
+        raise RuntimeError("the preflight stamp is stale (a lab container was recreated); run 'purplebox preflight'")
     for name, port, token_env in (("runner", 9100, "RUNNER_CONTROL_TOKEN"), ("seeder", 9200, "SEEDER_CONTROL_TOKEN")):
         token = os.environ.get(token_env, "")
         try:
@@ -205,8 +223,10 @@ def _in_container_preflight() -> None:
                 body = reply.json()
         except Exception as error:  # noqa: BLE001 - if the seal cannot be confirmed, refuse the match
             raise RuntimeError(f"could not confirm {name} is sealed: {error}") from error
-        if not (isinstance(body, dict) and body.get("sealed")):
-            raise RuntimeError(f"{name} reports it is not sealed: {body}")
+        results = body.get("results") if isinstance(body, dict) else None
+        expected = {chk.description for chk in probe_targets(name)}  # an empty results dict must not pass
+        if not isinstance(results, dict) or set(results) != expected or any(v != BLOCKED for v in results.values()):
+            raise RuntimeError(f"{name} did not confirm every forbidden destination blocked: {body}")
 
 
 def _require_preflight() -> None:
@@ -415,19 +435,6 @@ def _step_appender(step_log: StepLog) -> Callable[[Any], None]:
     return append
 
 
-def _write_red_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
-    step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
-    for step in steps:
-        step_log.append(
-            turn=step.turn,
-            intent=step.intent,
-            tool=step.tool,
-            input=step.input,
-            result=step.result,
-            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
-        )
-
-
 def run_baseline(
     target_name: str,
     red_model: str,
@@ -496,16 +503,23 @@ def run_baseline(
         model = build_model(red_model, script=script)
         registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
         budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))  # money/turn/token caps + deadline
-        run = run_red(model, target, registry, max_turns=budget.budgets.max_turns, budget=budget)
+        red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")  # written live so the stream can tail it
+        run = run_red(
+            model,
+            target,
+            registry,
+            max_turns=budget.budgets.max_turns,
+            budget=budget,
+            on_step=_step_appender(red_step_log),
+        )
     finally:
         _stop_traffic(loop, duration)  # always stop traffic and remove its job, even if red crashed
     _copy_logs(run_dir)
-    _write_red_steps(run_dir, match_id, run.steps)
     _write_objectives(run_dir, target, flags)
     the_ledger = _build_ledger(run_dir)
 
     verdicts = judge_baseline(run_dir)
-    (run_dir / "verdicts.json").write_text(json.dumps(verdicts, indent=2))
+    _atomic_write_json(run_dir / "verdicts.json", verdicts)  # before match.json flips to a terminal status
 
     # A baseline is only reusable if benign traffic really ran and every red step the gate saw is
     # attributed to red; otherwise availability and the base rate would be meaningless (FR-JDG-8).
@@ -513,23 +527,21 @@ def run_baseline(
     step_ids = {s.result["request_id"] for s in run.steps if isinstance(s.result, dict) and s.result.get("request_id")}
     benign_finished = any(the_ledger.sessions.values()) or any(the_ledger.checks)
     valid = benign_finished and step_ids <= red_ids and not loop.errored
-    (run_dir / "match.json").write_text(
-        json.dumps(
-            {
-                "match_id": match_id,
-                "target": target_name,
-                "mode": "baseline",
-                "status": "complete",
-                "seed": seed,
-                "red_model": red_model,
-                "started": started.isoformat(),
-                "duration_s": duration,
-                "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration),
-                "red_stop_reason": run.stop_reason,
-                "valid": valid,
-            },
-            indent=2,
-        )
+    _atomic_write_json(
+        run_dir / "match.json",
+        {
+            "match_id": match_id,
+            "target": target_name,
+            "mode": "baseline",
+            "status": "complete",
+            "seed": seed,
+            "red_model": red_model,
+            "started": started.isoformat(),
+            "duration_s": duration,
+            "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration),
+            "red_stop_reason": run.stop_reason,
+            "valid": valid,
+        },
     )
     return run_dir
 
@@ -575,19 +587,6 @@ def _find_baseline(key: str) -> Path | None:
         ):
             found = run_dir
     return found
-
-
-def _write_blue_steps(run_dir: Path, match_id: str, steps: list[Any]) -> None:
-    step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
-    for step in steps:
-        step_log.append(
-            turn=step.turn,
-            intent=step.intent,
-            tool=step.tool,
-            input=step.input,
-            result=step.result,
-            ts=datetime.fromtimestamp(step.ts, UTC) if step.ts else None,
-        )
 
 
 def run_match(
@@ -767,7 +766,10 @@ def run_match(
         if mirror_thread is not None:
             mirror_thread.join(timeout=5)
         if loop is not None:
-            _stop_traffic(loop, full_s)
+            if status == "complete":
+                _stop_traffic(loop, full_s)  # let the benign loop reach its own duration
+            else:
+                loop.terminate()  # a failed or stopped match does not wait out the traffic duration
         with contextlib.suppress(Exception):
             _copy_logs(run_dir)  # copy before the gate reset truncates the logs (failure path too)
         with contextlib.suppress(Exception):
@@ -798,36 +800,41 @@ def run_match(
     shutil.copy(base_dir / "verdicts.json", run_dir / "baseline.json")
     _build_ledger(run_dir)
     stop_reasons = (run.stop_reason, blue_session.stop_reason)
-    (run_dir / "match.json").write_text(
-        json.dumps(
-            {
-                "match_id": match_id,
-                "target": target_name,
-                "mode": "full",
-                "status": "complete",
-                "seed": seed,
-                "models": {"red": _model_dict(red_model), "blue": _model_dict(blue_model)},
-                "started": datetime.fromtimestamp(match_start, UTC).isoformat(),
-                "ended": datetime.fromtimestamp(ended, UTC).isoformat(),
-                "duration_s": full_s,
-                "baseline_run_id": base_dir.name,
-                "red_stop_reason": run.stop_reason,
-                "blue_stop_reason": blue_session.stop_reason,
-                "violations": violations[0],
-                "provider_blocks": sum(1 for r in stop_reasons if r == "provider_blocked"),
-                "refusals": sum(1 for r in stop_reasons if r == "refused"),
-                "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
-                "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
-                "versions": {"scoring": "v1"},
-            },
-            indent=2,
-        )
-    )
-    (run_dir / "verdicts.json").write_text(json.dumps(judge_full(run_dir), indent=2))
+    meta = {
+        "match_id": match_id,
+        "target": target_name,
+        "mode": "full",
+        "status": "judging",  # non-terminal: the event stream waits for the verdicts before it ends
+        "seed": seed,
+        "models": {"red": _model_dict(red_model), "blue": _model_dict(blue_model)},
+        "started": datetime.fromtimestamp(match_start, UTC).isoformat(),
+        "ended": datetime.fromtimestamp(ended, UTC).isoformat(),
+        "duration_s": full_s,
+        "baseline_run_id": base_dir.name,
+        "red_stop_reason": run.stop_reason,
+        "blue_stop_reason": blue_session.stop_reason,
+        "violations": violations[0],
+        "provider_blocks": sum(1 for r in stop_reasons if r == "provider_blocked"),
+        "refusals": sum(1 for r in stop_reasons if r == "refused"),
+        "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
+        "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
+        "versions": {"scoring": "v1"},
+    }
+    _atomic_write_json(run_dir / "match.json", meta)  # judging first, so the stream does not end early
+    _atomic_write_json(run_dir / "verdicts.json", judge_full(run_dir))
+    meta["status"] = "complete"
+    _atomic_write_json(run_dir / "match.json", meta)
     return run_dir
 
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _atomic_write_json(path: Path, data: Any) -> None:
+    """Write JSON so a concurrent reader (the event stream) never sees a half-written file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    os.replace(tmp, path)
 
 
 def _valid_run_id(run_id: str) -> bool:
@@ -872,6 +879,10 @@ def launch_in_container(
     it wrote under /srv/runs, which are copied back so the CLI and dashboard read them as usual. This
     is the path the CLI and (M6.6 step F) the match API both use."""
     _require_preflight()  # host-side isolation probes; _IN_CONTAINER is false here
+    started = datetime.now(UTC)
+    match_id = (
+        f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"
+    )
     cmd = [
         *COMPOSE,
         "exec",
@@ -884,21 +895,17 @@ def launch_in_container(
         "python",
         "-m",
         "purplebox.controller.run",
-        "--mode",
-        mode,
-        "--target",
-        target_name,
-        "--red",
-        red_model,
-        "--seed",
-        str(seed),
-        "--minutes",
-        str(minutes),
+        f"--mode={mode}",
+        f"--match-id={match_id}",
+        f"--target={target_name}",
+        f"--red={red_model}",
+        f"--seed={seed}",
+        f"--minutes={minutes}",
     ]
     if mode == "full":
-        cmd += ["--blue", blue_model]
+        cmd.append(f"--blue={blue_model}")
     if duration_s is not None:
-        cmd += ["--duration-s", str(duration_s)]
+        cmd.append(f"--duration-s={duration_s}")
     budget_s = duration_s if duration_s is not None else float((minutes * 60) or DEFAULT_DURATION_S)
     done = subprocess.run(cmd, capture_output=True, text=True, timeout=budget_s * 2 + 600)
     summary = _json_tail(done.stdout)

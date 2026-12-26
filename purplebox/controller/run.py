@@ -21,23 +21,10 @@ import signal
 from pathlib import Path
 from typing import Any
 
+from purplebox.controller import matchlock
 from purplebox.controller.match import run_baseline, run_match
 
-_LOCK_PATH = Path("/tmp/purplebox-match.lock")
 _JOBS_DIR = Path("/trafficjobs")
-
-
-def _acquire_lock(match_id: str | None) -> int:
-    """Take the single-match lock (held for CLI and API runs alike); raise if one already runs."""
-    fd = os.open(_LOCK_PATH, os.O_WRONLY | os.O_CREAT, 0o644)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as error:
-        os.close(fd)
-        raise RuntimeError("a match is already running") from error
-    os.ftruncate(fd, 0)
-    os.write(fd, json.dumps({"match_id": match_id, "pid": os.getpid()}).encode())
-    return fd
 
 
 def _install_stop(run_dir: Path) -> None:
@@ -69,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        lock_fd = _acquire_lock(args.match_id)
+        lock_fd = matchlock.acquire(args.match_id)
     except RuntimeError as error:
         print(json.dumps({"error": str(error)}))
         return 2

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import socket
+import os
 from pathlib import Path
 from typing import Any
 
@@ -91,10 +91,27 @@ def test_event_stream_connects_and_ends_without_steps(tmp_path: Path) -> None:
     assert "event: match" in text and "event: verdicts" in text and "event: end" in text
 
 
+def test_in_container_preflight_refuses_without_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", tmp_path / "missing")
+    with pytest.raises(RuntimeError, match="no host preflight stamp"):
+        match_mod._in_container_preflight()
+
+
+def test_in_container_preflight_refuses_when_stamp_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stamp = tmp_path / "stamp"
+    stamp.write_text(json.dumps({"containers": ["old-id"]}))  # a different set than the live containers
+    monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", stamp)
+    monkeypatch.setattr(match_mod, "_project_container_ids", lambda: ["new-id"])
+    with pytest.raises(RuntimeError, match="stale"):
+        match_mod._in_container_preflight()
+
+
 def test_in_container_preflight_refuses_when_not_sealed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stamp = tmp_path / "stamp"
-    stamp.write_text(json.dumps({"container": socket.gethostname()}))
+    ids = ["id-a", "id-b"]
+    stamp.write_text(json.dumps({"containers": ids}))
     monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", stamp)
+    monkeypatch.setattr(match_mod, "_project_container_ids", lambda: ids)  # stamp matches the live ids
 
     class FakeResp:
         def raise_for_status(self) -> None: ...
@@ -115,11 +132,21 @@ def test_in_container_preflight_refuses_when_not_sealed(tmp_path: Path, monkeypa
             return FakeResp()
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
-    with pytest.raises(RuntimeError, match="not sealed"):
+    with pytest.raises(RuntimeError, match="did not confirm"):
         match_mod._in_container_preflight()
 
 
-def test_in_container_preflight_refuses_without_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(match_mod, "_PREFLIGHT_STAMP", tmp_path / "missing")
-    with pytest.raises(RuntimeError, match="no host preflight stamp"):
-        match_mod._in_container_preflight()
+def test_matchlock_acquire_holder_and_second_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import purplebox.controller.matchlock as ml
+
+    monkeypatch.setattr(ml, "LOCK_PATH", tmp_path / "lock")
+    fd = ml.acquire("m1")
+    try:
+        held = ml.holder()
+        assert held is not None and held["match_id"] == "m1" and held["pid"] == os.getpid()
+        with pytest.raises(RuntimeError, match="already running"):  # the lock is held, so a second start fails
+            ml.acquire("m2", tries=1, delay=0.0)
+    finally:
+        os.close(fd)
+    (tmp_path / "lock").write_text(json.dumps({"match_id": "m1", "pid": 2**31 - 1}))  # a dead pid
+    assert ml.holder() is None

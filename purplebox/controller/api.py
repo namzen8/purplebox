@@ -9,10 +9,13 @@ at a time (run.py also holds a lock); a second start returns 409.
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
+import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -23,7 +26,9 @@ from fastapi import APIRouter, FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from purplebox.controller.events import _read_json, event_stream
+from purplebox.controller import matchlock
+from purplebox.controller.events import event_stream, finalize_orphan
+from purplebox.targets.check import resolve_target_dir
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -73,17 +78,24 @@ class TokenGuard:
 def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
     """Mount the match API on the controller app behind the token guard."""
     ctl: dict[str, Any] = {"proc": None, "id": None}
-
-    def _running() -> bool:
-        proc = ctl["proc"]
-        return proc is not None and proc.poll() is None
-
     router = APIRouter(prefix="/api")
 
     @router.post("/matches")
     async def start(body: StartBody) -> JSONResponse:
-        if _running():
+        if not _valid(body.target):  # the id (and run folder path) is built from the target name
+            return JSONResponse({"error": "bad target name"}, status_code=422)
+        try:
+            resolve_target_dir(body.target)
+        except Exception:  # noqa: BLE001 - an unknown or unreadable target is a client error, not a crash
+            return JSONResponse({"error": "no such target"}, status_code=422)
+        proc = ctl["proc"]  # the in-memory child closes the API-vs-API race before the child takes the lock
+        if proc is not None and proc.poll() is None:
             return JSONResponse({"error": "a match is already running", "match_id": ctl["id"]}, status_code=409)
+        held = matchlock.holder()  # the lock holder catches a CLI-started match or another process
+        if held is not None:
+            return JSONResponse(
+                {"error": "a match is already running", "match_id": held.get("match_id")}, status_code=409
+            )
         started = datetime.now(UTC)
         match_id = f"{body.target}-s{body.seed}-{started:%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
         mode = "full" if body.blue else "baseline"
@@ -106,21 +118,16 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
             sys.executable,
             "-m",
             "purplebox.controller.run",
-            "--mode",
-            mode,
-            "--match-id",
-            match_id,
-            "--target",
-            body.target,
-            "--red",
-            body.red,
-            "--seed",
-            str(body.seed),
+            f"--mode={mode}",
+            f"--match-id={match_id}",
+            f"--target={body.target}",
+            f"--red={body.red}",
+            f"--seed={body.seed}",
         ]
         if body.minutes:
-            cmd += ["--minutes", str(body.minutes)]
+            cmd.append(f"--minutes={body.minutes}")
         if mode == "full":
-            cmd += ["--blue", body.blue]
+            cmd.append(f"--blue={body.blue}")
         log = (run_dir / "run.log").open("wb")  # drain the child's output so its pipe never blocks
         ctl["proc"] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)  # inherits PURPLEBOX_IN_CONTAINER=1
         ctl["id"] = match_id
@@ -131,7 +138,7 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
         out: list[dict[str, Any]] = []
         if runs_dir.exists():
             for folder in sorted(runs_dir.iterdir()):
-                meta = _read_json(folder / "match.json")
+                meta = finalize_orphan(folder)  # a match whose process died is reported as failed, not running
                 if meta is not None:
                     out.append(meta)
         return out
@@ -140,7 +147,7 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
     async def get_match(match_id: str) -> Any:
         if not _valid(match_id):
             return JSONResponse({"error": "bad match id"}, status_code=404)
-        meta = _read_json(runs_dir / match_id / "match.json")
+        meta = finalize_orphan(runs_dir / match_id)
         if meta is None:
             return JSONResponse({"error": "no such match"}, status_code=404)
         return meta
@@ -149,8 +156,10 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
     async def stop_match(match_id: str) -> Any:
         if not _valid(match_id):
             return JSONResponse({"error": "bad match id"}, status_code=404)
-        if ctl["id"] == match_id and _running():
-            ctl["proc"].terminate()  # run.py's SIGTERM handler writes a terminal status and cleans up
+        held = matchlock.holder()
+        if held is not None and held.get("match_id") == match_id:
+            with contextlib.suppress(ProcessLookupError, PermissionError, TypeError, ValueError):
+                os.kill(int(held["pid"]), signal.SIGTERM)  # run.py writes a terminal status and cleans up
             return {"stopped": match_id}
         return JSONResponse({"error": "that match is not running"}, status_code=409)
 
@@ -158,7 +167,10 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
     async def events(match_id: str) -> Any:
         if not _valid(match_id):
             return JSONResponse({"error": "bad match id"}, status_code=404)
-        return StreamingResponse(event_stream(runs_dir / match_id), media_type="text/event-stream")
+        run_dir = runs_dir / match_id
+        if not (run_dir / "match.json").exists():
+            return JSONResponse({"error": "no such match"}, status_code=404)
+        return StreamingResponse(event_stream(run_dir), media_type="text/event-stream")
 
     app.add_middleware(TokenGuard, token=token)
     app.include_router(router)

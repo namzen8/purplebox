@@ -33,6 +33,24 @@ def _sse(kind: str, payload: Any) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload)}\n\n"
 
 
+def finalize_orphan(run_dir: Path) -> dict[str, Any] | None:
+    """Read a match's record; if it says running/judging but no live process holds the lock for it,
+    rewrite it as failed, so a watcher never waits forever on a match whose process died."""
+    meta = _read_json(run_dir / "match.json")
+    if meta is None:
+        return None
+    if meta.get("status") in ("running", "judging"):
+        from purplebox.controller import matchlock
+
+        held = matchlock.holder()
+        if held is None or held.get("match_id") != meta.get("match_id"):
+            meta = {**meta, "status": "failed", "error": "the match process ended without writing a result"}
+            tmp = (run_dir / "match.json").with_name("match.json.tmp")
+            tmp.write_text(json.dumps(meta, indent=2))
+            tmp.replace(run_dir / "match.json")
+    return meta
+
+
 def _tail(path: Path, offset: int) -> tuple[list[str], int]:
     """New whole lines since the character offset, never a half-written trailing line."""
     try:
@@ -60,11 +78,10 @@ async def event_stream(
     run_dir: Path, *, clock: Callable[[], float] = time.monotonic, poll_s: float = _POLL_S
 ) -> AsyncIterator[str]:
     """Yield SSE frames for a match until it reaches a terminal status (then verdicts and a close)."""
-    match_path = run_dir / "match.json"
     steps_path = run_dir / "steps.jsonl"
     alerts_path = run_dir / "alerts.jsonl"
 
-    meta = _read_json(match_path) or {"match_id": run_dir.name, "status": "unknown"}
+    meta = finalize_orphan(run_dir) or {"match_id": run_dir.name, "status": "unknown"}
     yield _sse("match", meta)  # two events on connect, so a reader sees several lines at once
     yield _sse("status", {"status": meta.get("status", "unknown")})
 
@@ -78,7 +95,7 @@ async def event_stream(
         alert_lines, alerts_off = _tail(alerts_path, alerts_off)
         for frame in _emit("alert", alert_lines):
             yield frame
-        meta = _read_json(match_path) or meta
+        meta = finalize_orphan(run_dir) or meta  # a match whose process died becomes failed here
         if meta.get("status") in _TERMINAL:
             step_lines, steps_off = _tail(steps_path, steps_off)  # flush any lines written just before
             for frame in _emit("step", step_lines):

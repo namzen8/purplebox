@@ -50,8 +50,23 @@ def down() -> None:
 @app.command()
 def preflight() -> None:
     """Run the isolation safety checks and refuse to go on if one fails."""
+    import subprocess
+
     from purplebox.core.preflight import run_preflight
 
+    subprocess.run(  # clear any old stamp first, so a failed preflight leaves no stale pass behind
+        [
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "controller",
+            "python",
+            "-c",
+            "from purplebox.controller.match import clear_preflight_stamp; clear_preflight_stamp()",
+        ],
+        check=False,
+    )
     results = run_preflight()
     for result in results:
         if result.ok:
@@ -59,8 +74,6 @@ def preflight() -> None:
         else:
             typer.echo(f"FAIL {result.description} (got {result.result}, want {result.expect})")
     if all(result.ok for result in results):
-        import subprocess
-
         subprocess.run(  # stamp the controller so an API-started match can confirm the full preflight ran
             [
                 "docker",
