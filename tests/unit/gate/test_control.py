@@ -7,7 +7,8 @@ from purplebox.gate.control import build
 
 def test_every_control_call_needs_the_token():
     resets: list[int] = []
-    app = build("secret-token", reset=lambda: resets.append(1))
+    registered: list[dict] = []
+    app = build("secret-token", reset=lambda: resets.append(1), register_flags=registered.append)
     client = TestClient(app)
     auth = {"Authorization": "Bearer secret-token"}
 
@@ -23,3 +24,7 @@ def test_every_control_call_needs_the_token():
     body = client.post("/probe", headers=auth).json()
     assert "gate cannot reach a public IP" in body["results"]
     assert isinstance(body["sealed"], bool)
+
+    assert client.post("/flags", json={"hashes": {"abc": "obj-1"}}).status_code == 401
+    assert client.post("/flags", json={"hashes": {"abc": "obj-1"}}, headers=auth).json() == {"registered": 1}
+    assert registered == [{"abc": "obj-1"}]

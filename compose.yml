@@ -21,6 +21,7 @@ volumes:
   applogs: {}   # the target's JSON request log; the controller reads it (FR-TGT-1)
   gatelogs: {}  # the gate's access log; the controller reads it (this Docker Desktop shares no host paths)
   seed: {}      # flags the seeder plants for file hooks; targets mount it read-only
+  judgelogs: {} # the gate's judge-only flag-capture log; the controller reads it, blue never does
 
 networks:
   egress: {}          # normal bridge: only the controller reaches the internet
@@ -51,6 +52,7 @@ services:
     volumes:
       - applogs:/var/log/app:ro
       - gatelogs:/logs:ro
+      - judgelogs:/judge:ro  # the judge reads flag captures; blue's log tools are never given this
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7777/health')"]
       interval: 3s
@@ -73,10 +75,12 @@ services:
     environment:
       TARGET_URL: http://target:8000
       GATE_LOG_DIR: /logs
+      GATE_JUDGE_DIR: /judge
       GATE_SESSION_KEY: ${GATE_SESSION_KEY:?run purplebox up first}
       GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
     volumes:
       - gatelogs:/logs
+      - judgelogs:/judge
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

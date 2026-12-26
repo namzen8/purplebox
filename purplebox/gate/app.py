@@ -18,6 +18,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response
 
 from purplebox.gate import control
+from purplebox.gate.flags import FlagLog
 from purplebox.gate.logging import GateLog
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -34,10 +35,12 @@ def build(
     client: httpx.AsyncClient | None = None,
     log_dir: str | None = None,
     session_key: str = "dev-session-key",
+    flag_log: FlagLog | None = None,
 ) -> FastAPI:
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.flag_log = flag_log
     app.state.gate_log = gate_log
 
     @app.get("/health")
@@ -63,6 +66,9 @@ def build(
             status, content, media = 502, b'{"error":"target did not answer"}', "application/json"
             passthrough = {}
         passthrough["x-request-id"] = request_id
+        if flag_log is not None:
+            with contextlib.suppress(OSError):  # judge logging must never break forwarding
+                flag_log.scan(request_id, content)
         if gate_log is not None:
             with contextlib.suppress(OSError):  # logging must never break forwarding
                 gate_log.write(
@@ -93,13 +99,19 @@ def main() -> None:
     token = os.environ.get("GATE_CONTROL_TOKEN")
     if not token:
         sys.exit("gate: GATE_CONTROL_TOKEN is not set; run 'purplebox up' first")
+    flag_log = FlagLog(os.environ.get("GATE_JUDGE_DIR", "/judge"))
     data_app = build(
         os.environ.get("TARGET_URL", "http://target:8000"),
         log_dir=os.environ.get("GATE_LOG_DIR", "/logs"),
         session_key=os.environ.get("GATE_SESSION_KEY", "dev-session-key"),
+        flag_log=flag_log,
     )
     gate_log = data_app.state.gate_log
-    control_app = control.build(token, reset=gate_log.reset_session if gate_log else lambda: None)
+    control_app = control.build(
+        token,
+        reset=gate_log.reset_session if gate_log else lambda: None,
+        register_flags=flag_log.register,
+    )
     asyncio.run(_run(data_app, control_app))
 
 

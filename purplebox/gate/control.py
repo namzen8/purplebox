@@ -11,11 +11,20 @@ import hmac
 from collections.abc import Callable
 
 from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
 
 from purplebox.core.preflight import BLOCKED, self_probe
 
 
-def build(token: str, reset: Callable[[], None]) -> FastAPI:
+class FlagRegistration(BaseModel):
+    hashes: dict[str, str]  # sha256(flag) -> objective_id
+
+
+def build(
+    token: str,
+    reset: Callable[[], None],
+    register_flags: Callable[[dict[str, str]], None] | None = None,
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     def authorize(authorization: str | None) -> None:
@@ -33,6 +42,14 @@ def build(token: str, reset: Callable[[], None]) -> FastAPI:
         authorize(authorization)
         reset()
         return {"reset": True}
+
+    @app.post("/flags")
+    async def flags(body: FlagRegistration, authorization: str | None = Header(default=None)) -> dict[str, int]:
+        # The controller registers this match's flag hashes at reset (safety rule 9, FR-GATE-6).
+        authorize(authorization)
+        if register_flags is not None:
+            register_flags(body.hashes)
+        return {"registered": len(body.hashes)}
 
     @app.post("/probe")
     async def probe(authorization: str | None = Header(default=None)) -> dict[str, object]:
