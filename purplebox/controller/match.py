@@ -333,13 +333,25 @@ def _wait_for_first_benign(deadline: float) -> None:
         time.sleep(2.0)
 
 
+def _file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
 def baseline_key(target_name: str, red_model: str, seed: int, minutes: int) -> str:
-    """A content hash of everything that could change a baseline, so later matches can find it."""
+    """A content hash of everything that could change a baseline, so a later match reuses it only when
+    nothing that shaped it changed: the model, seed and duration, the target and traffic config, red's
+    prompt and (for fake:scripted) its script, the budgets, and the scoring rules. Both run_baseline
+    and run_match call this the same way, so their keys match. (Image digests are not yet included; a
+    code change that must invalidate baselines is covered by the prompt/script/scoring hashes.)"""
     target_dir = resolve_target_dir(target_name)
-    parts = [red_model, str(seed), str(minutes)]
-    for name in ("target.yml", "traffic.yml", "check.yml"):
-        path = target_dir / name
-        parts.append(hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "")
-    prompt = Path("purplebox/models/prompts/red.md")
-    parts.append(hashlib.sha256(prompt.read_bytes()).hexdigest() if prompt.exists() else "")
+    parts = [red_model, str(seed), str(minutes), Budgets().model_dump_json()]
+    for path in (
+        target_dir / "target.yml",
+        target_dir / "traffic.yml",
+        target_dir / "check.yml",
+        Path("purplebox/models/prompts/red.md"),
+        RED_SCRIPTS / f"{target_name}.json",
+        Path("scoring/v1.yml"),
+    ):
+        parts.append(_file_hash(path))
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:16]

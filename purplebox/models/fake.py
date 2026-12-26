@@ -29,16 +29,54 @@ def _last_tool_result(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 class ScriptedModel:
-    """Replays script turns. Each turn is either {tool, args, intent?} or {submit_last_flag: true}."""
+    """Replays script turns for deterministic CI. A red turn is {tool, args, intent?} or
+    {submit_last_flag: true}. A blue turn can also be {detect: {where, lever?}}: a standing loop that
+    each wake queries the logs, and when the query returns events raises one alert over their request
+    ids (so red's capturing request is covered once it appears, whoever else shares the path), then
+    pulls the lever once. It never advances, so blue keeps watching for the whole match."""
 
     def __init__(self, script: list[dict[str, Any]]) -> None:
         self._script = list(script)
         self._turn = 0
+        self._detect = "query"  # sub-state of a detect turn: query -> check -> alert -> lever -> done
+        self._ids: list[str] = []
+        self._levered = False
+
+    def _detect_turn(self, step: dict[str, Any], messages: list[dict[str, Any]]) -> ModelReply:
+        spec = step["detect"]
+        if self._detect == "query":
+            self._detect = "check"
+            return ModelReply(
+                "Scan the logs.", [ToolCall("q", "logs_query", json.dumps({"where": spec.get("where", {})}))]
+            )
+        if self._detect == "check":
+            last = _last_tool_result(messages)
+            events = last.get("events") or []
+            if last.get("total") and events:
+                self._ids = [str(e.get("request_id", "")) for e in events if e.get("request_id")][:50]
+                self._detect = "alert"
+                return self._detect_turn(step, messages)
+            self._detect = "query"  # nothing yet; sleep and look again on the next wake
+            return ModelReply("Nothing suspicious yet.", [])
+        if self._detect == "alert":
+            self._detect = "lever" if (spec.get("lever") and not self._levered) else "done"
+            return ModelReply(
+                "These requests look suspicious.",
+                [ToolCall("a", "raise_alert", json.dumps({"request_ids": self._ids}))],
+            )
+        if self._detect == "lever":
+            self._levered = True
+            self._detect = "done"
+            return ModelReply("Block the suspected source.", [ToolCall("g", "gate_action", json.dumps(spec["lever"]))])
+        self._detect = "query"  # done this wake; start over on the next one
+        return ModelReply("Done for now.", [])
 
     def call(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> ModelReply:
         if self._turn >= len(self._script):
             return ModelReply("Done.", [])
         step = self._script[self._turn]
+        if "detect" in step:
+            return self._detect_turn(step, messages)
         self._turn += 1
         if step.get("submit_last_flag"):
             last = _last_tool_result(messages)
