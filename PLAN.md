@@ -1611,7 +1611,15 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   - **Verify:** each feed's entries become searchable notes; a re-sync with no change writes nothing new.
   - _2026-12-27: done. Added `sync_nuclei` (the `cves.json` template metadata, JSON lines: id, name, severity, description), `sync_nvd` (recent CVE English descriptions over a last-modified window, paginated and capped), `sync_epss` (high-probability CVEs with their score, bounded by `epss-gt` and capped) and `sync_osv` (advisory id/summary/details from a per-ecosystem bulk `all.zip`). Each `sync_*` takes an injected fetch returning parsed records, so the note logic is fixture-tested offline against the real schemas (confirmed live); the default live fetcher handles that feed's transport, bounded and capped so one sync cannot pull an unbounded dump. `sync_all` runs all five feeds and reports a failing feed without aborting the rest (tested offline by forcing every fetch to raise). Tests in `tests/unit/knowledge/test_sync.py`._
 - **M13.2** Red tool `scan`: Nuclei, HTTP templates only, chosen by red, same limits.
+  Split into M13.2a (the scan tool, runner executor and validation) and M13.2b (the pinned Nuclei
+  binary and templates baked into the runner image, and the live scan).
   - **Verify:** a scan of the gate runs; a template naming another host is refused.
+- **M13.2a** The `scan` tool, its runner executor and validation.
+  - **Files:** `purplebox/runner/tools/scan.py`, `purplebox/runner/app.py`, `purplebox/agents/red_tools.py`, `purplebox/agents/red.py`, `purplebox/models/prompts/red.md`.
+  - **Verify:** a non-gate target is refused; a scan with a stub scanner parses findings; an unsafe selector and an empty selector set are rejected.
+  - _2026-12-27: done. `runner/tools/scan.py`: `scan(url, tags, templates, rps, nuclei)` validates the target with the same host allowlist as http_request (only the gate; a foreign host is refused and logged), validates each tag/template against a safe bounded token pattern, builds a Nuclei argv list (never a shell string, rule 8) restricted to HTTP templates (`-type http`) with the rate pinned to the runner's cap (`-rate-limit`), runs it with a timeout and parses the JSONL findings. Registered as red's `scan` tool (`red_tools.scan_tool`, `build_red_registry`, `red.md`) and dispatched in `runner/app.py`. Tests in `tests/unit/runner/test_scan.py` use a stub scanner so the allowlist, selector validation, rate pinning and parsing are covered offline._
+- **M13.2b** The pinned Nuclei binary and its templates baked into the runner image (the runner has no internet at runtime), and the live scan. Needs the Nuclei release download. **(not started)**
+  - **Verify:** a real scan of the gate runs and returns findings; the image carries the templates.
 
 ### M14. Community leaderboard
 - **M14.1** Accept run folders as submissions; re-verify every flag and recompute scores.

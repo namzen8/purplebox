@@ -69,6 +69,7 @@ async def test_mcp_client_lists_red_tools_and_plays_one_call(red_socket) -> None
                     [
                         "http_request",
                         "read_response",
+                        "scan",
                         "knowledge_search",
                         "note_write",
                         "note_read",

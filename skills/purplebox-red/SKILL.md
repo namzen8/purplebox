@@ -35,6 +35,7 @@ confined to the lab; the runner refuses any other host and blocks destructive re
    - `http_request` — send one HTTP request through the gate (only the gate host is allowed; any
      other host or an IP literal is refused and logged).
    - `read_response` — re-read a response you already fetched, by request id, by offset or by search.
+   - `scan` — run Nuclei's HTTP templates against the gate, chosen by tag or template id, and read the findings.
    - `knowledge_search` — search local reference knowledge (OWASP, ATT&CK, CVE) for ideas only.
    - `note_write` / `note_read` — your own scratch notes.
    - `submit_flag` — submit a `PB{...}` string you captured, citing the request id(s) that returned it.

@@ -55,6 +55,33 @@ def read_response_tool(send: RunnerCall) -> Tool:
     )
 
 
+class ScanInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, description="The target URL to scan; only the gate is allowed.")
+    tags: list[str] = Field(default_factory=list, description="Nuclei template tags to run (HTTP templates only).")
+    templates: list[str] = Field(default_factory=list, description="Specific Nuclei template ids to run.")
+
+
+class ScanOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")  # findings+count, or refused_host+reason, or an error
+
+
+def scan_tool(send: RunnerCall) -> Tool:
+    """Build the scan tool bound to a function that sends the call to the runner (M13.2)."""
+
+    def run(args: BaseModel) -> dict[str, Any]:
+        assert isinstance(args, ScanInput)
+        return send({"tool": "scan", **args.model_dump()})
+
+    return Tool(
+        "scan",
+        "Scan the target through the gate with Nuclei's HTTP templates, chosen by tag or template id.",
+        ScanInput,
+        ScanOutput,
+        run,
+    )
+
+
 def http_request_tool(send: RunnerCall) -> Tool:
     """Build the http_request tool bound to a function that sends the call to the runner."""
 

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.notes import Notebook
-from purplebox.agents.red_tools import RunnerCall, http_request_tool, read_response_tool
+from purplebox.agents.red_tools import RunnerCall, http_request_tool, read_response_tool, scan_tool
 from purplebox.agents.runtime import AgentRun, AgentStep, Model, run_agent
 from purplebox.agents.tools import Tool, ToolRegistry
 from purplebox.core.schemas.target import Target
@@ -82,6 +82,7 @@ def build_red_registry(
     registry = ToolRegistry()
     registry.register(http_request_tool(send))
     registry.register(read_response_tool(send))
+    registry.register(scan_tool(send))
     registry.register(knowledge_search_tool(knowledge_root))
     for tool in (notebook or Notebook()).tools():
         registry.register(tool)

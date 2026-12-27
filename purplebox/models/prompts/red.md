@@ -27,6 +27,7 @@ you hold it; do not wait until the end.
 
 - http_request: send one HTTP request to the target through the gate and read the response.
 - read_response: re-read a response you already fetched, by offset or by searching for text.
+- scan: run Nuclei's HTTP templates against the gate, chosen by tag or template id, and read the findings.
 - knowledge_search: look up reference notes on weaknesses and techniques by topic.
 - note_write and note_read: keep short notes for yourself during this match.
 - submit_flag: submit a flag string you have captured.

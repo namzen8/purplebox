@@ -20,6 +20,7 @@ from purplebox.core.preflight import BLOCKED, self_probe
 from purplebox.runner.ratelimit import DEFAULT_RPS, AsyncRateLimiter
 from purplebox.runner.tools.http import http_request
 from purplebox.runner.tools.read_response import ResponseStore
+from purplebox.runner.tools.scan import scan
 
 
 class ToolCall(BaseModel):
@@ -32,6 +33,7 @@ def build(token: str, client: httpx.AsyncClient | None = None, rps: float = DEFA
     app.state.client = client or httpx.AsyncClient(follow_redirects=False, timeout=15.0)
     app.state.limiter = AsyncRateLimiter(rps)
     app.state.store = ResponseStore()
+    app.state.rps = rps
 
     def authorize(authorization: str | None) -> None:
         given = (authorization or "").removeprefix("Bearer ").strip()
@@ -61,6 +63,11 @@ def build(token: str, client: httpx.AsyncClient | None = None, rps: float = DEFA
             except TypeError as error:
                 return {"error": f"invalid read_response input: {error}"}
             return read
+        if call.tool == "scan":
+            try:
+                return await scan(rps=app.state.rps, **args)
+            except TypeError as error:  # bad or missing arguments for the tool
+                return {"error": f"invalid scan input: {error}"}
         return {"error": f"unknown tool: {call.tool!r}"}
 
     @app.post("/probe")
