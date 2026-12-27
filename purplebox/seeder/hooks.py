@@ -9,6 +9,7 @@ the match (FR-TGT-12).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from purplebox.core.schemas.target import FileSeed, HttpSeed, SeedHook, ServiceSeed, SqlSeed
@@ -97,20 +98,29 @@ def _sql_read_back(hook: SqlSeed, flag: str, dsn: str | None) -> bool:
     return any(flag == str(cell) for row in rows for cell in row)
 
 
-def _request(method: str, url: str, content: bytes | None = None):  # type: ignore[no-untyped-def]
+def _request(method: str, url: str, content: bytes | None = None, headers: dict[str, str] | None = None):  # type: ignore[no-untyped-def]
     import httpx
 
     try:
         with httpx.Client(timeout=10.0) as client:
-            return client.request(method, url, content=content)
+            return client.request(method, url, content=content, headers=headers)
     except httpx.HTTPError as exc:  # pragma: no cover - exercised in integration
         raise HookError(f"http hook could not reach {url}: {exc}") from exc
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _http_plant(hook: HttpSeed, flag: str) -> None:
     body = hook.body.replace(FLAG, flag) if hook.body else flag
     url = f"http://{hook.service}:{hook.port}{hook.path}"
-    response = _request(hook.method, url, body.encode())
+    headers = {"Content-Type": "application/json"} if _is_json(body) else None  # a JSON body needs the type
+    response = _request(hook.method, url, body.encode(), headers)
     if response.status_code >= 400:
         raise HookError(f"http hook {hook.method} {url} returned {response.status_code}")
 

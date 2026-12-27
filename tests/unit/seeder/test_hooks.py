@@ -33,3 +33,26 @@ def test_sql_text_binds_quoted_and_unquoted_flag_and_escapes_percent():
     assert _sql_text("INSERT INTO t(f) VALUES ('{{flag}}')") == "INSERT INTO t(f) VALUES (%s)"
     # a literal % (e.g. a LIKE pattern) is doubled so psycopg does not read it as a placeholder
     assert _sql_text("SELECT 1 WHERE f LIKE 'a%' AND f = {{flag}}") == "SELECT 1 WHERE f LIKE 'a%%' AND f = %s"
+
+
+def test_http_plant_sets_json_content_type_only_for_a_json_body(monkeypatch):
+    from purplebox.core.schemas.target import HttpSeed
+    from purplebox.seeder import hooks
+
+    captured = {}
+
+    class _Resp:
+        status_code = 200
+
+    def fake(method, url, content=None, headers=None):
+        captured["headers"] = headers
+        captured["content"] = content
+        return _Resp()
+
+    monkeypatch.setattr(hooks, "_request", fake)
+    hooks._http_plant(HttpSeed(service="web", path="/kv", body='{"k": "{{flag}}"}'), "FLAG1")
+    assert captured["headers"] == {"Content-Type": "application/json"}
+    assert b"FLAG1" in captured["content"]  # the flag was bound into the JSON body
+
+    hooks._http_plant(HttpSeed(service="web", path="/kv", body=""), "notjsonflag")
+    assert captured["headers"] is None  # a bare flag is not JSON, so no content type is forced
