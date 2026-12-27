@@ -1575,6 +1575,33 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **M11.1** OWASP crAPI. **M11.2** Damn Vulnerable GraphQL Application. **M11.3** "AI-built app" (Next.js with self-hosted Supabase: leaked keys, missing row-level security, unsigned payment webhook, IDOR).
   - **Checklist per target:** pinned images, `target.yml` with at least 5 objectives, a normal-user check, reachability tests like M2.6.
   - **Verify per target:** `uv run purplebox targets check <target>` passes all three stages; a fake match runs end to end.
+  - **M11.3 is split (too big for one session; sub-steps added before starting, per CLAUDE.md).**
+    Findings that shape it: the lab admits a non-labshop target only through `targets check`'s
+    generated compose override and the bring-your-own (`launch_own`) path — a plain
+    `match --target <name>` for a *standard* target is not wired (match.py brings up only the
+    root/labshop compose). A SQL seed derives its DSN from the *root* compose (`_dsn_for(root, ...)`),
+    so a SQL-seeded objective plants into the shared `db` (namespaced to a private schema, leaving
+    labshop's `public` tables alone). Faithful stack = 3 pinned containers: Postgres (baked schema +
+    real row-level security + roles/grants), PostgREST (exposes the `api` schema only; the flags for
+    IDOR / webhook / role-escalation live in a schema PostgREST does not expose, so a leaked
+    service_role key cannot collapse every objective into one), and the web app (the only service the
+    gate reaches; it proxies `/rest/v1` and injects the anon key server-side, because benign traffic
+    sends no custom headers and red does). Every service in the target's own compose must carry
+    `purplebox.role: target` (the override labels only the app service) so the reset can restart it.
+    - **M11.3a** infra prerequisites. (1) `_files_for` rewrites each build context to an absolute
+      path under the target dir — compose resolves a relative context against the root compose's
+      directory, not the generated /tmp override, so a built alt-target would otherwise build the repo
+      root. (2) Wire `match --target <name>` to swap a standard non-labshop target in (reuse
+      `_files_for`, restore the lab in `finally`). **Verify:** unit tests; `targets check` reaches
+      the build stage for a built alt-target.
+    - **M11.3b** thin slice: the 3 containers + one missing-RLS objective pass all three
+      `targets check` stages and a fake match end to end.
+    - **M11.3c** the other four objectives (leaked service_role key, unsigned payment webhook, IDOR,
+      self-role escalation), the reachability captures, benign coverage, and MAINTAINERS.md recording
+      the PostgREST-subset deviation (no Kong/Studio/Realtime/Storage/GoTrue) and why.
+    - 2026-12-27: M11.3a (1) done — `_files_for`/`_absolute_build` rewrite swapped-in build contexts
+      to absolute paths; unit tests `test_absolute_build_rewrites_relative_context` and
+      `test_files_for_override_is_absolute_labelled_and_backend` added. M11.3a (2) and M11.3b/c open.
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).

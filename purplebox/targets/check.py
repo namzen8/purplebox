@@ -106,6 +106,19 @@ def check_static(target_dir: Path) -> StageResult:
 # --- compose plumbing ----------------------------------------------------------------------------
 
 
+def _absolute_build(build: Any, target_dir: Path) -> Any:
+    """Rewrite a service build context to an absolute path under target_dir. Compose resolves a
+    relative context against the root compose's directory (the first -f file), not the generated
+    override in /tmp, so a swapped-in target that builds its own image would otherwise build the
+    repo root instead of the target's own directory."""
+    base = target_dir.resolve()
+    if isinstance(build, str):
+        return str((base / build).resolve())
+    if isinstance(build, dict):
+        return {**build, "context": str((base / build.get("context", ".")).resolve())}
+    return build
+
+
 def _files_for(target: Target, target_dir: Path) -> list[str]:
     """The compose -f files for this target, generating an override for a non-default one."""
     if target.service == LAB_TARGET_SERVICE:
@@ -114,6 +127,8 @@ def _files_for(target: Target, target_dir: Path) -> list[str]:
     services = {}
     for name, service in (target_compose.get("services") or {}).items():
         service = {**(service or {}), "networks": ["backend"]}
+        if "build" in service:
+            service["build"] = _absolute_build(service["build"], target_dir)
         if name == target.service:
             service["labels"] = {**(service.get("labels") or {}), "purplebox.role": "target"}
         services[name] = service

@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 from purplebox.core.schemas.target import FileSeed, Objective, Target
-from purplebox.targets.check import _assess_capture, _confined, _unpinned, check_capture, check_static
+from purplebox.targets.check import (
+    _absolute_build,
+    _assess_capture,
+    _confined,
+    _files_for,
+    _unpinned,
+    check_capture,
+    check_static,
+)
 
 FLAG = "PB{abcdefghijklmnopqrstuv}"
 
@@ -99,3 +109,44 @@ def test_static_rejects_an_unpinned_image(tmp_path: Path) -> None:
     (tmp_path / "compose.yml").write_text("name: t\nservices:\n  web:\n    image: nginx\n")
     result = check_static(tmp_path)
     assert not result.ok and "not pinned" in result.detail
+
+
+def test_absolute_build_rewrites_relative_context() -> None:
+    base = Path("/srv/targets/vibecart")
+    assert _absolute_build(".", base) == "/srv/targets/vibecart"
+    assert _absolute_build("db", base) == "/srv/targets/vibecart/db"
+    assert _absolute_build({"context": "db", "dockerfile": "Dockerfile"}, base) == {
+        "context": "/srv/targets/vibecart/db",
+        "dockerfile": "Dockerfile",
+    }
+    assert _absolute_build({"dockerfile": "D"}, base) == {"context": "/srv/targets/vibecart", "dockerfile": "D"}
+
+
+def test_files_for_override_is_absolute_labelled_and_backend(tmp_path: Path) -> None:
+    # A swapped-in target that builds its own image: the override must resolve each build context to
+    # the target's own directory (compose resolves a relative one against the root compose, not /tmp),
+    # force every service onto the backend network, and label the app service role=target.
+    target_dir = tmp_path / "vibecart"
+    target_dir.mkdir()
+    (target_dir / "compose.yml").write_text(
+        "services:\n"
+        "  web: {build: '.', networks: [default]}\n"
+        "  db: {build: {context: db, dockerfile: Dockerfile}}\n"
+        "  rest: {image: postgrest/postgrest:v12.2.3}\n"
+    )
+    target = Target(
+        name="vibecart",
+        brief="b",
+        service="web",
+        port=3000,
+        objectives=[Objective(id="canary", routes=[], seed=FileSeed(service="web", path="/p"))],
+    )
+    files = _files_for(target, target_dir)
+    assert files[0] == "compose.yml"
+    override = yaml.safe_load(Path(files[1]).read_text())["services"]
+    assert override["web"]["build"] == str(target_dir.resolve())
+    assert override["db"]["build"]["context"] == str((target_dir / "db").resolve())
+    assert "build" not in override["rest"]  # an image-only service is left alone
+    assert override["web"]["networks"] == ["backend"]
+    assert override["web"]["labels"]["purplebox.role"] == "target"
+    assert override["gate"]["environment"]["TARGET_URL"] == "http://web:3000"
