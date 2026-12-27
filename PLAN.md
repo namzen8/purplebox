@@ -1440,13 +1440,14 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M9.4.
 - **Files:** `dashboard/playwright.config.ts`.
 - **Checklist**
-  - [ ] Playwright projects: chromium, firefox, webkit at 1280 and 800 px.
-  - [ ] All values from targets and models rendered as text, never HTML.
+  - [x] Playwright projects: chromium, firefox, webkit at 1280 and 800 px.
+  - [x] All values from targets and models rendered as text, never HTML.
 - **Verify**
   ```bash
   cd dashboard && npx playwright test
   ```
   Expected: all e2e tests pass in all six combinations, including a test that a step containing `<img src=x onerror=alert(1)>` shows as text.
+  - 2026-12-27: done. The Playwright config fans every spec across chromium, firefox and webkit at 1280 and 800 px (six projects). `xss.spec.ts` feeds a step whose intent is `<img src=x onerror=alert(1)>` and asserts it renders as literal text with no `img` element created (Vue `{{ }}` escapes it). 30 tests pass (5 specs x 6 projects). M9 (live view and replay) is complete.
 
 ---
 
