@@ -259,6 +259,25 @@ def _require_preflight() -> None:
             raise RuntimeError(f"preflight failed: {result.description}")
 
 
+def _wait_for_app(deadline: float) -> None:
+    """Poll the gate until an own target's app answers (any status below 500), so planting and red do
+    not race a container that reset reported running but has not finished booting. The reset health
+    check passes a container that declares no health check as soon as it runs, so for a user app with
+    none this poll is the only proof the app is actually serving. Raises if it never answers."""
+    import httpx
+
+    last = "no response"
+    while time.time() < deadline:
+        try:
+            if httpx.get("http://gate:8080/", timeout=5.0).status_code < 500:
+                return
+            last = "gate returned a 5xx (app not serving yet)"
+        except httpx.HTTPError as exc:
+            last = str(exc) or exc.__class__.__name__
+        time.sleep(1.0)
+    raise RuntimeError(f"own target did not answer through the gate before planting: {last}")
+
+
 def _reset_and_seed(
     target: Target,
     seed: int,
@@ -283,6 +302,8 @@ def _reset_and_seed(
     registered = _json_tail(_exec("controller", _GATE_POST, "flags", stdin=json.dumps({"hashes": flag_hashes})))
     if not (isinstance(registered, dict) and registered.get("registered") == len(flag_hashes)):
         raise RuntimeError(f"flag registration failed: {registered}")
+    if dsns is not None:  # own target: reset passes a no-health-check app on start, so prove it serves
+        _wait_for_app(time.time() + 60)  # through the gate before planting canaries or running red
     for objective in target.objectives:
         body = _hook_body(objective, flags[objective.id], root, dsns)
         planted = _json_tail(_exec("controller", _SEEDER_PLANT, stdin=json.dumps(body)))
@@ -582,7 +603,7 @@ def run_baseline(
             "red_model": red_model,
             "started": started.isoformat(),
             "duration_s": duration,
-            "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration),
+            "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration, own=own),
             "red_stop_reason": run.stop_reason,
             "valid": valid,
             "own_target": own is not None,
@@ -678,7 +699,7 @@ def run_match(
         if not target.replay_safe:
             raise RuntimeError(f"target {target_name!r} is not replay_safe; recorded requests do not survive a reset")
     else:
-        key = baseline_key(target_name, red_model, seed, minutes, duration=full_s)
+        key = baseline_key(target_name, red_model, seed, minutes, duration=full_s, own=own)
         existing = _find_baseline(key)
         if existing is None:  # the baseline runs the same full length (red + tail) as this match
             base_dir = run_baseline(
@@ -1241,14 +1262,23 @@ def _file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
-def baseline_key(target_name: str, red_model: str, seed: int, minutes: int, *, duration: float) -> str:
+def baseline_key(
+    target_name: str, red_model: str, seed: int, minutes: int, *, duration: float, own: OwnSpec | None = None
+) -> str:
     """A content hash of everything that could change a baseline, so a later match reuses it only when
     nothing that shaped it changed: the model, seed and duration, the target and traffic config, red's
     prompt and (for fake:scripted) its script, the budgets, and the scoring rules. Both run_baseline
     and run_match call this the same way, so their keys match. (Image digests are not yet included; a
-    code change that must invalidate baselines is covered by the prompt/script/scoring hashes.)"""
+    code change that must invalidate baselines is covered by the prompt/script/scoring hashes.)
+
+    An own target has no files in targets/, so the config hashes below would be identical for every own
+    app and two apps in folders of the same name would wrongly share a baseline. For an own target the
+    generated objectives, canaries, service, port and reset order are hashed instead."""
     target_dir = resolve_target_dir(target_name)
     parts = [red_model, str(seed), str(minutes), f"dur={round(duration, 3)}", Budgets().model_dump_json()]
+    if own is not None:
+        parts.append("own:" + own.target.model_dump_json())
+        parts.append("reset:" + "\x1e".join(own.reset_order))
     for path in (
         target_dir / "target.yml",
         target_dir / "traffic.yml",

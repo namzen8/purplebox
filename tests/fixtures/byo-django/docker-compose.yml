@@ -6,11 +6,6 @@ services:
       DB_PASSWORD: devsecret
       DJANGO_DEBUG: "0"
     depends_on: [db]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
   db:
     image: postgres:16.10-alpine3.22
     environment:
