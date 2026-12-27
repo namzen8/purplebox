@@ -37,7 +37,13 @@ class Eligibility:
 
 def target_version(target: Target) -> str:
     """The pinned target digest the current environment records for a match on this target. Must
-    produce the same value as the match loop's match.json meta (purplebox/controller/match.py)."""
+    produce the same value as the match loop's match.json meta (purplebox/controller/match.py).
+
+    Limitation: this hashes the parsed target.yml model (objectives, routes, seeds, entry), so it
+    catches target.yml changes but not changes to traffic.yml, check.yml or -- for a source-built
+    target like labshop (compose uses build:) -- the app code. The baseline key already keys baseline
+    reuse on target.yml/traffic.yml/check.yml, and the app image is the app-code pin; widening this
+    digest to those files would invalidate every recorded run, so it is kept narrow deliberately."""
     return hashlib.sha256(target.model_dump_json().encode("utf-8")).hexdigest()[:12]
 
 

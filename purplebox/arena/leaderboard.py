@@ -243,12 +243,23 @@ def _blue_rows(collected: Collected, out_dir: Path, runs_dir: Path) -> list[dict
     return assign_ranks(rows)
 
 
-def _replay_rows(collected: Collected) -> list[dict[str, Any]]:
-    return [
-        {"id": run_id, "red": _model_name(meta["models"]["red"]), "blue": _model_name(meta["models"]["blue"])}
-        for run_id, meta, _verdicts, elig in collected.runs
-        if elig.category == "replay"
-    ]
+def _replay_rows(collected: Collected, out_dir: Path, runs_dir: Path) -> list[dict[str, Any]]:
+    """Replay-red matches get their own table (FR-ARN-7): non-adaptive, never mixed with live rows."""
+    rows = []
+    for run_id, meta, verdicts, elig in collected.runs:
+        if elig.category != "replay":
+            continue
+        rows.append(
+            {
+                "id": run_id,
+                "red": _model_name(meta["models"]["red"]),
+                "blue": _model_name(meta["models"]["blue"]),
+                "blue_score": (verdicts or {}).get("blue_score"),
+                "red_score": (verdicts or {}).get("red_score"),
+                "link": _match_link(out_dir, runs_dir, run_id),
+            }
+        )
+    return rows
 
 
 def build_data(runs_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -259,7 +270,7 @@ def build_data(runs_dir: Path, out_dir: Path) -> dict[str, Any]:
         "purplebox": __version__,
         "red": _red_rows(collected, out_dir, runs_dir),
         "blue": _blue_rows(collected, out_dir, runs_dir),
-        "replay": _replay_rows(collected),
+        "replay": _replay_rows(collected, out_dir, runs_dir),
     }
 
 
@@ -311,10 +322,17 @@ def _blue_table(rows: list[dict[str, Any]]) -> str:
 def _html(data: dict[str, Any]) -> str:
     replay_note = ""
     if data["replay"]:
-        items = "".join(
-            f"<li>{escape(r['id'])}: {escape(r['red'])} vs {escape(r['blue'])}</li>" for r in data["replay"]
+        head = "<tr><th>Match</th><th>Red</th><th>Blue</th><th>Blue score</th><th>Red score</th><th>Replay</th></tr>"
+        body = "".join(
+            f"<tr><td>{escape(r['id'])}</td><td>{escape(r['red'])}</td><td>{escape(r['blue'])}</td>"
+            f"<td>{_fmt(r['blue_score'])}</td><td>{_fmt(r['red_score'])}</td>"
+            f'<td class="links"><a href="{escape(r["link"])}">{escape(r["id"][-4:])}</a></td></tr>'
+            for r in data["replay"]
         )
-        replay_note = f"<h2>Replay-red (non-adaptive, not mixed with live matches)</h2><ul>{items}</ul>"
+        replay_note = (
+            "<h2>Replay-red (non-adaptive, never mixed with live matches)</h2>"
+            f"<table><caption>Fixed, pre-recorded attacker (FR-ARN-7)</caption>{head}{body}</table>"
+        )
     style = (
         "body{font-family:system-ui,sans-serif;margin:2rem;color:#1a1a2e}"
         "table{border-collapse:collapse;margin:1rem 0;width:100%}"
