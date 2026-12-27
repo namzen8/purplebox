@@ -1582,7 +1582,16 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
+  Split into M12.1a (the external-player adapter and transport inside the match child) and M12.1b
+  (the MCP stdio server reached through `docker compose exec`). Rule 9: the MCP server runs inside
+  the controller container so the gate/runner tokens never leave it; it connects to a container-local
+  unix socket owned by the match child, needing no new `/api` route and no dashboard token on the host.
   - **Verify:** an MCP client test lists exactly that side's tools; calls are subject to the same allowlist and budgets.
+- **M12.1a** External player: a `Model` adapter whose `call()` returns the client's next tool call and whose results are delivered through `run_agent`'s `on_step`, so budgets, schema validation and audit are unchanged. A unix-socket transport carries calls from the MCP server to the adapter. `run_match` wires it on the chosen side; `external:red`/`external:blue` select it; `classify_run` excludes a match with an external side from ranking (a host agent can read `runs/` and does not use the standard prompt, so fairness and rule 10 cannot be guaranteed).
+  - **Files:** `purplebox/agents/external_player.py`, `purplebox/controller/match.py`, `purplebox/models/fake.py`, `purplebox/arena/eligibility.py`.
+  - **Verify:** the adapter returns each submitted call's result, the last allowed call returns its result and the next gets a clean match-over refusal, and a call over budget is refused; an external-side match is excluded from the leaderboard.
+- **M12.1b** The MCP stdio server (official `mcp` SDK) exposing exactly the running match's role tools, derived from the role registry's schemas, with the role brief served as an MCP prompt. `purplebox mcp --role X` runs it inside the controller via `docker compose exec`. Docs in `docs/mcp.md`; `mcp` added to the controller image.
+  - **Verify:** an MCP client lists exactly that side's tool names with no match running; a foreign-host call is refused by the real runner and audited; a scripted MCP client plays red through one live match without a model key.
 - **M12.2** Skill bundles and docs for Claude Code, Codex, Gemini CLI.
   - **Verify:** Claude Code plays one full match on each side by following the docs.
 
