@@ -16,6 +16,11 @@
       "minLength": 1,
       "title": "Path",
       "type": "string"
+    },
+    "seed_key": {
+      "default": "",
+      "title": "Seed Key",
+      "type": "string"
     }
   },
   "required": [

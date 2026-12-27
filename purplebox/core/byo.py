@@ -26,7 +26,7 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
@@ -34,7 +34,7 @@ from urllib.parse import quote
 import yaml
 
 from purplebox.core.safety import Refusal, UnsafeTarget, check_target_compose
-from purplebox.core.schemas.target import Canary, Labels, Objective, OwnTarget, SqlSeed, Target
+from purplebox.core.schemas.target import Canary, FileSeed, Labels, Objective, OwnTarget, SqlSeed, Target
 
 # Lab services the BYO compose replaces with the user's app; the rest of the root lab is kept as is.
 LAB_DROP = ("target", "db", "labshop-internal")
@@ -45,6 +45,7 @@ BACKEND = "backend"
 ROLE_LABEL = "purplebox.role"
 TARGET_ROLE = "target"
 APPLOGS_VOLUME = "applogs"
+SEED_VOLUME = "seed"  # the shared volume the seeder plants file canaries into; targets mount subpaths ro
 # Only these Docker client variables are passed when loading a user compose, so a lab token or model
 # key can never resolve into a user value (hard rule 9). DOCKER_PASSWORD and the like are left out.
 _DOCKER_ENV = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
@@ -116,6 +117,7 @@ class ByoResult:
     log_basename: str  # the entry service's JSON log file name on the shared volume, or "" if none
     has_app_log: bool  # the entry service writes a JSON log blue can read; otherwise gate log only
     log_note: str  # "" when has_app_log, else why blue gets the gate log only
+    seed_files: list[str] = field(default_factory=list)  # seed-volume subpaths to pre-create empty before up
 
 
 def load_own_target(purplebox_yml: str | Path) -> OwnTarget:
@@ -284,6 +286,12 @@ def _reset_order(services: dict[str, Any]) -> list[str]:
     return order
 
 
+def file_seed_key(service: str, path: str) -> str:
+    """The isolated subpath a file canary occupies in the shared seed volume, namespaced by service so
+    two services never collide and each service mounts only its own (M8.2b)."""
+    return f"own/{service}/{path.lstrip('/')}"
+
+
 def build_lab_compose(
     root: dict[str, Any],
     user: dict[str, Any],
@@ -375,6 +383,37 @@ def build_lab_compose(
             out["volumes"] = vols
         rewritten[name] = out
 
+    # mount each file canary read-only into its service as an isolated single-file seed subpath; the
+    # driver pre-creates the empty file before up (a missing subpath fails the mount) and the seeder
+    # plants it in place at reset, which the already-running app then reads (M8.2b).
+    seed_files: list[str] = []
+    for canary in cfg.canaries:
+        seed = canary.seed
+        if not isinstance(seed, FileSeed):
+            continue
+        svc = rewritten.get(seed.service)
+        if svc is None:
+            refusals.append(
+                Refusal(
+                    f"canaries.{canary.id}.seed.service",
+                    f"file canary service {seed.service!r} is not a target service",
+                )
+            )
+            continue
+        subpath = file_seed_key(seed.service, seed.path)
+        seed_files.append(subpath)
+        vols = [v for v in svc.get("volumes", []) if not (isinstance(v, dict) and v.get("target") == seed.path)]
+        vols.append(
+            {
+                "type": "volume",
+                "source": SEED_VOLUME,
+                "target": seed.path,
+                "read_only": True,
+                "volume": {"subpath": subpath},
+            }
+        )
+        svc["volumes"] = vols
+
     if refusals:
         raise UnsafeTarget(refusals)
 
@@ -421,6 +460,7 @@ def build_lab_compose(
         log_basename=PurePosixPath(entry_log.path).name if (entry_log and has_app_log) else "",
         has_app_log=has_app_log,
         log_note=note,
+        seed_files=seed_files,
     )
 
 
@@ -450,6 +490,9 @@ def write_lab_compose(compose: dict[str, Any], dest: str | Path) -> Path:
 
 def _canary_to_objective(canary: Canary) -> Objective:
     """A canary is an objective the judge scores like any other; its id doubles as its name."""
+    seed = canary.seed
+    if isinstance(seed, FileSeed):  # the seeder plants into the isolated seed subpath, not the raw path
+        seed = seed.model_copy(update={"seed_key": file_seed_key(seed.service, seed.path)})
     return Objective(
         id=canary.id,
         name=canary.id,
@@ -457,7 +500,7 @@ def _canary_to_objective(canary: Canary) -> Objective:
         labels=Labels(),
         routes=list(canary.routes),
         prerequisites=[],
-        seed=canary.seed,
+        seed=seed,
     )
 
 

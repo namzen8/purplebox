@@ -30,9 +30,10 @@ class HookError(Exception):
 
 
 def _file_target(hook: FileSeed, root: str | Path) -> Path:
-    # hook.path is resolved inside the shared seed volume; it may not escape it.
+    # the flag lands at the hook's seed_key (an own target's isolated subpath) or its raw path (labshop),
+    # always resolved inside the shared seed volume; it may not escape it.
     base = Path(root).resolve()
-    destination = (base / hook.path.lstrip("/")).resolve()
+    destination = (base / (hook.seed_key or hook.path).lstrip("/")).resolve()
     if base != destination and base not in destination.parents:
         raise HookError(f"file hook path {hook.path!r} escapes the seed volume")
     return destination

@@ -1351,7 +1351,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M8.2a.
 - **Files:** `purplebox/targets/canaries.py`, `purplebox/core/byo.py` (file-canary subpath mounts), `purplebox/seeder/hooks.py` (http content-type and port).
 - **Checklist**
-  - [ ] File canaries: the generator mounts each canary file into its service as a read-only `seed` volume subpath (`own/<service>/<path>`), planted before the container starts; siblings and the match seed never leak. Parent-directory fallback is documented if single-file subpaths are unavailable.
+  - [x] File canaries: the generator mounts each canary file into its service as a read-only `seed` volume subpath (`own/<service>/<path>`), planted before the container starts; siblings and the match seed never leak. (Single-file subpaths work on Docker 29; the driver pre-creates the empty file before `up` since a missing subpath fails the mount, and the seeder's in-place plant is read live.)
   - [ ] Http canaries: send `Content-Type: application/json` for a JSON body; default the port to the entry service's port.
   - [ ] Generic canaries expand into the existing hook types (victim account = a sql template, admin marker, secret file). A canary with `routes` can be scored as prevented; one without is detection-only, and the report says so.
 - **Verify**
@@ -1359,6 +1359,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   uv run pytest tests/integration/byo/test_canaries.py -v
   ```
   Expected: a scripted red captures a file canary and an http canary on the Express fixture; a route-less canary never scores as `prevented`.
+- 2026-12-27 (part 1): file canaries and the http content-type are done and proven. `FileSeed` gained an internal `seed_key` (`own/<service>/<path>`); `build_lab_compose` mounts each file canary read-only as that single-file seed subpath and returns the list to pre-create; `launch_own` builds and creates, pre-creates the empty files in the seed volume, then starts (a missing single-file subpath fails the mount); the seeder plants into `seed_key` so the running app reads it live. Http canaries now send `Content-Type: application/json` for a JSON body. New fixture `tests/fixtures/byo-canary` + `own-byo-canary.json`; `test_canaries.py` runs a real full match where a scripted red captures the file and http canaries (both exploited_undetected) and the route-less canary is never prevented (325s). Still open: default an http canary's port to the entry service's port, generic canary templates, and a report line naming route-less canaries detection-only.
 
 ### M8.3 Unverified claims
 - **Goal:** findings without canaries are kept apart and never scored.

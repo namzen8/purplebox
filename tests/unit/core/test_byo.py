@@ -344,3 +344,44 @@ def test_refuse_unapplied_config_rejects_budgets_models_runner():
                 {**base, "models": {"red": {"provider": "p", "model": "a"}, "blue": {"provider": "p", "model": "b"}}}
             )
         )
+
+
+def test_file_canary_mounts_an_isolated_seed_subpath():
+    from purplebox.core.byo import _canary_to_objective
+    from purplebox.core.schemas.target import FileSeed
+
+    cfg = _cfg(
+        canaries=[
+            {
+                "id": "secret-file",
+                "severity": "high",
+                "routes": ["/read"],
+                "seed": {"type": "file", "service": "web", "path": "/data/secret.txt"},
+            }
+        ]
+    )
+    res = _build(cfg, _user(web=_web(), db=_db()))
+    web = res.compose["services"]["web"]
+    mounts = [v for v in web["volumes"] if isinstance(v, dict) and v.get("target") == "/data/secret.txt"]
+    assert len(mounts) == 1  # exactly one read-only seed subpath mount for this canary
+    m = mounts[0]
+    assert m["source"] == "seed" and m["read_only"] is True
+    assert m["volume"]["subpath"] == "own/web/data/secret.txt"  # isolated, namespaced by service
+    assert res.seed_files == ["own/web/data/secret.txt"]  # the driver pre-creates this empty before up
+    obj = _canary_to_objective(cfg.canaries[0])  # the seeder plants into the same isolated subpath
+    assert isinstance(obj.seed, FileSeed) and obj.seed.seed_key == "own/web/data/secret.txt"
+
+
+def test_file_canary_on_an_unknown_service_is_refused():
+    cfg = _cfg(
+        canaries=[
+            {
+                "id": "secret-file",
+                "severity": "high",
+                "routes": [],
+                "seed": {"type": "file", "service": "ghost", "path": "/x"},
+            }
+        ]
+    )
+    with pytest.raises(UnsafeTarget):
+        _build(cfg, _user(web=_web(), db=_db()))

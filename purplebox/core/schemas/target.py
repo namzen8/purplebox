@@ -25,6 +25,7 @@ class FileSeed(BaseModel):
     type: Literal["file"] = "file"
     service: str = Field(min_length=1)
     path: str = Field(min_length=1)
+    seed_key: str = ""  # internal: the generator's isolated subpath in the seed volume (own targets)
 
 
 class HttpSeed(BaseModel):

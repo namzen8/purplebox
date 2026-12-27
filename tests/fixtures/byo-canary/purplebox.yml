@@ -1,0 +1,32 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 3000
+  brief: "a node app with planted canaries"
+  stack: { language: node, framework: express, api: rest }
+logs:
+  - service: web
+    format: json
+    path: /var/log/app/app.jsonl
+scope:
+  i_own_this_target: true
+canaries:
+  - id: secret-file
+    severity: high
+    routes: ["/secret"]
+    seed: { type: file, service: web, path: /srv/flag.txt }
+  - id: admin-token
+    severity: high
+    routes: ["/kv"]
+    seed:
+      type: http
+      service: web
+      port: 3000
+      method: POST
+      path: /kv
+      body: '{"key": "tok", "value": "{{flag}}"}'
+      read_path: /kv?key=tok
+  - id: hidden-file
+    severity: medium
+    routes: []
+    seed: { type: file, service: web, path: /srv/hidden.txt }

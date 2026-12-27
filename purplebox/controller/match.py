@@ -104,6 +104,11 @@ _RESET = (
     "import sys,runpy; sys.argv=['r',sys.argv[1]]; runpy.run_module('purplebox.targets.reset', run_name='__main__')"
 )
 _TRUNCATE = "open('/trafficlog/traffic.jsonl','w').close()"
+_PRECREATE_SEED = (
+    "import sys,pathlib; "
+    "[(pathlib.Path('/seed',k).parent.mkdir(parents=True,exist_ok=True),pathlib.Path('/seed',k).touch()) "
+    "for k in sys.argv[1:]]"
+)
 
 
 def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float = 60.0) -> str:
@@ -1099,9 +1104,37 @@ def launch_own(
     log_note = res.log_note or "blue sees the gate log only"
     spec = OwnSpec(target=target, reset_order=res.services, dsns=dsns, log_note=log_note)
     gen = write_lab_compose(res.compose, Path("/tmp") / f"pbx-own-{name}.yml")
+    compose_base = [*COMPOSE, "--project-directory", ".", "-f", str(gen)]
     try:
+        if res.seed_files:
+            # a single-file volume subpath will not mount unless the file exists, so build and create
+            # everything, pre-create the empty canary files in the seed volume, then start (M8.2b).
+            created = subprocess.run(
+                [*compose_base, "create", "--build", "--remove-orphans"], capture_output=True, text=True, timeout=1800
+            )
+            if created.returncode != 0:
+                raise RuntimeError(f"own target {name!r} did not build: {created.stderr.strip()[-400:]}")
+            prep = subprocess.run(
+                [
+                    *compose_base,
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "-T",
+                    "seeder",
+                    "python",
+                    "-c",
+                    _PRECREATE_SEED,
+                    *res.seed_files,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if prep.returncode != 0:
+                raise RuntimeError(f"could not pre-create canary files for {name!r}: {prep.stderr.strip()[-400:]}")
         up = subprocess.run(
-            [*COMPOSE, "--project-directory", ".", "-f", str(gen), "up", "-d", "--build", "--wait", "--remove-orphans"],
+            [*compose_base, "up", "-d", "--build", "--wait", "--remove-orphans"],
             capture_output=True,
             text=True,
             timeout=1800,
