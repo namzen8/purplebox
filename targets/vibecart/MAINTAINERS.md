@@ -24,3 +24,21 @@ and "leaked service_role key" are genuine, not app-level imitations.
 
 Every service carries `purplebox.role=target` so the reset restarts it. SQL flags plant into the
 lab's shared `db` (its DSN comes from the root compose).
+
+## Objectives (5) and the two leak surfaces
+
+PostgREST serves the `api` schema under Postgres roles and row-level security:
+
+- **missing-rls** - `api.notes` has no row-level security, so dropping the owner filter returns every row.
+- **leaked-service-key** - `/env.js` leaks a service_role JWT; it bypasses RLS and opens `api.secrets`.
+- **self-role-escalation** - the `api.profiles` update policy never pins the `role` column, so a user
+  can set their own role to admin, which `/api/admin` then trusts.
+
+The Next backend (`web_backend`, over the never-exposed `private` schema) serves its own /api routes
+with missing authorization checks:
+
+- **idor-order** - `GET /api/orders/:id` has no ownership check.
+- **unsigned-webhook** - `POST /api/webhook/payment` verifies no signature.
+
+Flags for the IDOR, webhook and role objectives live in `private`, which PostgREST never exposes, so a
+leaked service_role key alone cannot read them. Reachability proofs for all five are in reachability.py.

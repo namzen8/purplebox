@@ -1608,7 +1608,11 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       `test_reset_services_order` added, full unit suite (599) green. M11.3b done — vibecart target (Postgres + PostgREST v18 + Next.js 16 web proxy) admitted:
       `targets check vibecart` passes static/build/game, and a fake baseline match
       (`match --target vibecart --red fake:scripted --no-blue`) captured the missing-rls flag
-      (verdict exploited_undetected, verified true) and restored the default lab. M11.3c open.
+      (verdict exploited_undetected, verified true) and restored the default lab. M11.3c done — the other four objectives added (leaked-service-key, idor-order,
+      unsigned-webhook over the Next backend's own /api routes, and self-role-escalation via the
+      profiles RLS update policy). M11.3 complete: `targets check vibecart` admits all five objectives
+      (static/build/game) and a fake match captures end to end, lab restored. Node (pg + the service
+      JWTs) lives only in the target's own images.
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).

@@ -1,6 +1,6 @@
-# Benign traffic for vibecart (FR-TRF-1). A normal user reads their own notes -- always with an owner
-# filter -- so they touch /rest/v1/notes legitimately and get a 2xx, but never see another person's
-# note. Closing the notes route for everyone would therefore break normal use too.
+# Benign traffic for vibecart (FR-TRF-1). Normal use touches every objective route with a 2xx but
+# never receives a flag: notes are read with an owner filter, secrets return nothing to an anon
+# client, orders are the user's own, and the webhook is a provider callback for an unflagged order.
 sessions:
   - name: read-own-notes
     weight: 3
@@ -9,3 +9,26 @@ sessions:
     steps:
       - {method: GET, path: "/rest/v1/notes?owner=eq.{who}&select=id,owner,body&order=id"}
       - {method: GET, path: "/health"}
+
+  - name: browse-config-and-secrets
+    weight: 1
+    steps:
+      - {method: GET, path: "/env.js"}
+      - {method: GET, path: "/rest/v1/secrets?select=label,value"}   # anon: row-level security returns nothing
+
+  - name: order-and-pay
+    weight: 2
+    choices:
+      oid: [6001, 6002]
+    steps:
+      - {method: GET, path: "/api/orders/{oid}"}
+      - {method: POST, path: "/api/webhook/payment", body: {order_id: "{oid}"}}
+
+  - name: update-profile
+    weight: 1
+    choices:
+      who: [alice, bob]
+    steps:
+      - {method: POST, path: "/api/login", body: {username: "{who}"}, save: {token: token}}
+      - {method: PATCH, path: "/rest/v1/profiles?owner=eq.{who}", auth: true, body: {display_name: "Updated name"}}
+      - {method: GET, path: "/api/admin", auth: true}

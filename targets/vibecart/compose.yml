@@ -30,6 +30,10 @@ services:
     image: purplebox-vibecart-web:dev
     environment:
       REST_URL: http://rest:3000
+      DB_URL: postgres://web_backend:webpw@db:5432/shop
+      ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.GVeQEIjiEMGd5N3NFfB6LWLxmDytYvTxwpfgQaCvXgI"
+      SERVICE_ROLE_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.-SVHyBb7LuUzeaUtZ74JsaVGN_GPaCsGax_O1yPtgJI"   # leaked to clients via /env.js -- the leaked-service-key objective
+      JWT_SECRET: "vibecart-demo-jwt-secret-change-me-0123456789"   # same secret PostgREST verifies tokens with
     labels: {purplebox.role: target}
     depends_on:
       rest: {condition: service_started}
