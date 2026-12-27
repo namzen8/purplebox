@@ -1509,12 +1509,14 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M10.3, M9.1.
 - **Files:** `dashboard/src/views/Leaderboard.vue`.
 - **Checklist**
-  - [ ] Same numbers as `leaderboard.json`.
+  - [x] Same numbers as `leaderboard.json`.
 - **Verify**
   ```bash
   cd dashboard && npx playwright test tests/e2e/leaderboard.spec.ts
   ```
   Expected: values on screen equal the JSON.
+
+  _2026-12-27: done. `dashboard/src/views/Leaderboard.vue` fetches leaderboard.json and renders the red and blue tables with the same numbers as the file (rank, mean to 3dp, interval, measurable share, cost, times, block+refusal); each match links to this dashboard's `#/replay/:id`. Route `/leaderboard` + a nav link added. Dual-mode spec mocks a known leaderboard.json and asserts the on-screen values equal it, including all seven reference-defender rows. vue-tsc clean; 12 leaderboard e2e pass (2 x 6 engines/widths), full e2e 42 pass._
 
 ### M10.5 Real benchmarks
 - **Goal:** real numbers for the README and the first leaderboard.

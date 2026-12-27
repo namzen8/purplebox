@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from "vue-router";
+import Leaderboard from "./views/Leaderboard.vue";
 import Live from "./views/Live.vue";
 import Replay from "./views/Replay.vue";
 
@@ -8,5 +9,6 @@ export const router = createRouter({
   routes: [
     { path: "/", name: "live", component: Live },
     { path: "/replay/:id?", name: "replay", component: Replay },
+    { path: "/leaderboard", name: "leaderboard", component: Leaderboard },
   ],
 });

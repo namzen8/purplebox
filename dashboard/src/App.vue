@@ -6,6 +6,7 @@ import { RouterLink, RouterView } from "vue-router";
   <nav class="top">
     <RouterLink to="/" data-test="nav-live">Live</RouterLink>
     <RouterLink to="/replay" data-test="nav-replay">Replay</RouterLink>
+    <RouterLink to="/leaderboard" data-test="nav-leaderboard">Leaderboard</RouterLink>
   </nav>
   <RouterView />
 </template>
