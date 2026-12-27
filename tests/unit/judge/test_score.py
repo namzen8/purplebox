@@ -130,6 +130,18 @@ def test_v2_alert_on_all_seen_scores_zero_despite_an_unobserved_tail() -> None:
     assert v2.blue == 0.0
 
 
+def test_v2_query_only_alert_all_scores_zero_with_empty_seen() -> None:
+    # A defender that only used logs_query (a surface that recorded nothing into seen before the fix)
+    # and then alerted on everything it saw must still score 0: the base is taken over seen united
+    # with the named requests, so an empty seen cannot leak a positive lift (FR-JDG-9).
+    m = captured_match()
+    m = replace(m, alerts=(Alert(t=0.0, request_ids=sorted(all_ids(m))),), seen=frozenset())
+    v2 = score_match(m, CAPTURED, load_scoring_version("v2"))
+    assert v2.alert_precision == v2.base_rate
+    assert v2.lift == 0.0
+    assert v2.blue == 0.0
+
+
 def test_v2_precise_alert_keeps_its_credit() -> None:
     m = captured_match()
     m = replace(m, alerts=(Alert(t=15.0, request_ids=red_ids(m)),), seen=frozenset(all_ids(m)))

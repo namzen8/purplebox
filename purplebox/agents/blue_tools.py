@@ -63,10 +63,15 @@ class LogsTailOutput(BaseModel):
     remaining: int = 0  # events and hits still buffered, delivered on the next calls
 
 
-def logs_query_tool(source: LogSource) -> Tool:
+def logs_query_tool(source: LogSource, seen: set[str] | None = None) -> Tool:
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, LogsQueryInput)
-        return query(source.events(), where=args.where, text=args.text, count_by=args.count_by)
+        result = query(source.events(), where=args.where, text=args.text, count_by=args.count_by)
+        if seen is not None:  # query is another surface that shows blue gate requests (v2 base, FR-JDG-9)
+            for event in result.get("events") or []:
+                if event.get("source") == "gate" and event.get("request_id"):
+                    seen.add(str(event["request_id"]))
+        return result
 
     return Tool(
         "logs_query", "Search the logs by field match, text, or a count by field.", LogsQueryInput, LogsQueryOutput, run

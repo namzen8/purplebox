@@ -59,7 +59,7 @@ def build_blue_registry(
     seen: set[str] | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
-    registry.register(logs_query_tool(source))
+    registry.register(logs_query_tool(source, seen))
     registry.register(logs_tail_tool(source, rules, seen))
     registry.register(raise_alert_tool(alerts, match_id, now=now))
     registry.register(gate_action_tool(gate_call, alerts, match_id, now=now))

@@ -66,6 +66,8 @@ it, a defender that alerts on everything it saw still showed a tiny positive lif
 because blue's loop ends a few dozen requests before the match does and that unobserved tail went
 unalerted -- so alert-on-everything scored 6.9e-6 rather than exactly 0, breaking FR-JDG-9. v2 closes
 that: a live `ref:alert-all` match now scores exactly 0 (precision == base over the observed set).
+The observed set is every gate request blue was shown through `logs_tail` or `logs_query`, united
+with every request it named in an alert, so no surface and no alert can leave a request out of the base.
 Runs recorded under v1 still rejudge under v1 and are not mixed with v2 runs on the leaderboard. The eight-row benchmark table (five
 seeds per reference defender plus one AI blue) is **pending the live benchmark** (M6.7 part 2), which
 needs a model provider key; the ungameability invariant is already proven in the recorded-traffic

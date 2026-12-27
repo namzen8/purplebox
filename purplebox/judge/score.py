@@ -158,8 +158,13 @@ def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = No
     # v2 (cfg.base_over_seen): the base rate is measured over the requests blue actually observed, so a
     # defender that alerts on everything it saw has precision == base and no lift, even when a later,
     # unobserved tail of requests goes unalerted (FR-JDG-9). v1 measures it over every request.
+    # The observed set is seen united with every request blue named in an alert: an alert is itself
+    # proof blue acted on that request, so it belongs in the base even if the surface that delivered
+    # it did not record it. Without the union a defender that only queried (a surface that recorded
+    # nothing) and then alerted on all it saw would get an empty base and leak a positive lift.
     if cfg.base_over_seen and match.seen is not None:
-        seen_reqs = [r for r in reqs if r.id in match.seen]
+        observed = match.seen | named
+        seen_reqs = [r for r in reqs if r.id in observed]
         base = (sum(1 for r in seen_reqs if r.sender == RED) / len(seen_reqs)) if seen_reqs else 0.0
     else:
         base = n_red / len(reqs) if reqs else 0.0
