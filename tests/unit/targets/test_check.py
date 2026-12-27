@@ -9,6 +9,7 @@ import yaml
 from purplebox.core.schemas.target import FileSeed, Objective, Target
 from purplebox.targets.check import (
     _absolute_build,
+    _absolute_volume,
     _assess_capture,
     _confined,
     _files_for,
@@ -175,3 +176,46 @@ def test_reset_services_order(tmp_path: Path) -> None:
         objectives=[Objective(id="canary", routes=[], seed=FileSeed(service="target", path="/p"))],
     )
     assert _reset_services(lab, tmp_path) == ["db", "target"]
+
+
+def test_absolute_volume_rewrites_only_relative_bind_sources(tmp_path):
+    base = tmp_path / "crapi"
+    keys = str((base / "keys").resolve())
+    # a relative bind source becomes absolute under the target dir, preserving target and mode
+    assert _absolute_volume("./keys:/app/keys", base) == keys + ":/app/keys"
+    assert _absolute_volume("./keys:/app/keys:ro", base) == keys + ":/app/keys:ro"
+    # a named volume and an absolute source are left unchanged
+    assert _absolute_volume("seed:/seed:ro", base) == "seed:/seed:ro"
+    assert _absolute_volume("mongodb-data:/data/db", base) == "mongodb-data:/data/db"
+    assert _absolute_volume("/host/x:/y", base) == "/host/x:/y"
+    # long form
+    assert _absolute_volume({"type": "bind", "source": "./k", "target": "/app/k"}, base) == {
+        "type": "bind",
+        "source": str((base / "k").resolve()),
+        "target": "/app/k",
+    }
+
+
+def test_files_for_rewrites_volume_sources_to_absolute(tmp_path):
+    target_dir = tmp_path / "crapi"
+    target_dir.mkdir()
+    (target_dir / "compose.yml").write_text(
+        yaml.safe_dump(
+            {
+                "services": {
+                    "crapi-identity": {
+                        "image": "crapi/crapi-identity:1.1.6",
+                        "volumes": ["./keys:/app/keys", "named:/data:ro"],
+                    }
+                }
+            }
+        )
+    )
+    target = Target(
+        name="crapi", brief="x", service="crapi-identity", port=8080, health_path="/", objectives=[_objective()]
+    )
+    files = _files_for(target, target_dir)
+    override = yaml.safe_load(Path(files[-1]).read_text())
+    vols = override["services"]["crapi-identity"]["volumes"]
+    assert vols[0] == str((target_dir / "keys").resolve()) + ":/app/keys"  # relative bind made absolute
+    assert vols[1] == "named:/data:ro"  # named volume untouched

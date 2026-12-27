@@ -1752,6 +1752,9 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       `IDENTITY_SERVICE=crapi-identity:8080`, `JWT_SECRET=crapi`, `TLS_ENABLED=false`); mailhog is
       internal so email works with no egress; every back-end service has an `/app/health.sh`
       healthcheck. Postgres creds: db `crapi`, user `admin`, password `crapisecretpassword`.
+      - 2026-12-27: the `_files_for` volume-source rewrite is done (`_absolute_volume`/`_is_bind_path`,
+        mirroring `_absolute_build`; unit tests in test_check.py, 504 fast tests green). The rest of
+        M11.1a (vendor keys, author the trimmed pinned compose, sealed bring-up) remains.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.

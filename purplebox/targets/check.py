@@ -120,6 +120,28 @@ def _absolute_build(build: Any, target_dir: Path) -> Any:
     return build
 
 
+def _is_bind_path(source: str) -> bool:
+    # a bind-mount source is a path (relative, with a slash or a leading dot); a named volume is a
+    # bareword and an already-absolute source are both left unchanged.
+    return bool(source) and not source.startswith("/") and ("/" in source or source.startswith("."))
+
+
+def _absolute_volume(volume: Any, target_dir: Path) -> Any:
+    """Rewrite a relative bind-mount source to an absolute path under target_dir. Compose resolves a
+    relative source against the root compose's directory (the first -f file), not the generated
+    override, so a swapped-in target's "./keys:/app/keys" would otherwise mount a path under the repo
+    root. Named volumes and absolute sources are left unchanged."""
+    base = target_dir.resolve()
+    if isinstance(volume, str):
+        source, sep, rest = volume.partition(":")
+        if sep and _is_bind_path(source):
+            return str((base / source).resolve()) + ":" + rest
+        return volume
+    if isinstance(volume, dict) and volume.get("type") == "bind" and _is_bind_path(str(volume.get("source", ""))):
+        return {**volume, "source": str((base / str(volume["source"])).resolve())}
+    return volume
+
+
 def _files_for(target: Target, target_dir: Path) -> list[str]:
     """The compose -f files for this target, generating an override for a non-default one."""
     if target.service == LAB_TARGET_SERVICE:
@@ -130,6 +152,8 @@ def _files_for(target: Target, target_dir: Path) -> list[str]:
         service = {**(service or {}), "networks": ["backend"]}
         if "build" in service:
             service["build"] = _absolute_build(service["build"], target_dir)
+        if "volumes" in service:
+            service["volumes"] = [_absolute_volume(v, target_dir) for v in service["volumes"]]
         if name == target.service:
             service["labels"] = {**(service.get("labels") or {}), "purplebox.role": "target"}
         services[name] = service
