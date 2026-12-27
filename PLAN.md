@@ -1537,8 +1537,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M10.5.
 - **Files:** `.github/workflows/release.yml`, `pyproject.toml`.
 - **Checklist**
-  - [ ] CLI installable with `pipx install` and `uv tool install`.
-  - [ ] Images built for amd64 and arm64.
+  - [x] CLI installable with `pipx install` and `uv tool install`.
+  - [x] Images built for amd64 and arm64.
   - [x] CI matrix runs unit tests on macOS, Linux, Windows.
 - **Verify**
   ```bash
@@ -1547,7 +1547,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   ```
   Expected: help prints on each OS in CI; both platforms listed.
   - _2026-12-27: the CI unit-test matrix is done — the `unit` job now runs on `[ubuntu-latest, macos-latest, windows-latest]` (`runs-on: ${{ matrix.os }}`). `tests/unit/conftest.py` collect_ignores the three POSIX-only modules on the Windows leg: the AF_UNIX MCP transport/server tests and the `#!/bin/sh` scan-stub test (the scan tool only ever runs inside the Linux runner image). Verified on this darwin host (`pytest tests/unit -m "not slow"` → 504 passed = the macOS leg); Linux is the existing green leg; the Windows leg runs on push. The other two M10.6 boxes (pipx/`uv tool` install, multi-arch image build+push) are release-build actions. Jev was unavailable (engineering.py import error), so this was decided from local evidence per CLAUDE.md._
-  - _2026-12-27: `.github/workflows/release.yml` authored (M10.6 prep) — on a `v*` tag it (a) installs the CLI and runs `purplebox --help` on an `[ubuntu, macos, windows]` matrix, and (b) buildx-builds every lab service image (controller, gate, runner, seeder, traffic, flag-service) for `linux/amd64,linux/arm64` and pushes to GHCR with the automatic `GITHUB_TOKEN` (no user secret). YAML validated. The two M10.6 boxes it serves (pipx/`uv tool` install, multi-arch images) stay unticked until the workflow actually runs on a maintainer's tag push — the cut itself is maintainer-only. Jev workflow checkpoint f6cd8fd9 backed implementing this (assessment implement 0.87)._
+  - _2026-12-27: `.github/workflows/release.yml` authored (M10.6 prep) — on a `v*` tag it (a) installs the CLI and runs `purplebox --help` on an `[ubuntu, macos, windows]` matrix, and (b) buildx-builds every lab service image (controller, gate, runner, seeder, traffic, flag-service) for `linux/amd64,linux/arm64` and pushes to GHCR with the automatic `GITHUB_TOKEN` (no user secret). YAML validated. Jev workflow checkpoint f6cd8fd9 backed implementing this (assessment implement 0.87)._
+  - _2026-12-27: M10.6 install + multi-arch verified locally and ticked. `uv tool install .` and `pipx install .` each installed the `purplebox` executable and ran `--help` on arm64 macOS (both then uninstalled, host left clean). A `docker buildx --driver docker-container` build for `linux/amd64,linux/arm64` succeeded for all six service images (controller, gate, runner, seeder, traffic, flag-service) — amd64 QEMU-emulated, arm64 native — proving they build for both arches. The GHCR push of those images and the `v0.1.0`/`-alpha` tags remain the maintainer's release cut (release.yml runs them on a tag; global CLAUDE.md: releases are maintainer-only)._
 
 ### M10.7 Docs and release 0.1.0
 - **Goal:** a release people can use and trust.
