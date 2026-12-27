@@ -1793,6 +1793,18 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       confirmed-but-unflagged weaknesses (workshop SSRF in contact_mechanic, BFLA on /workshop/api/
       mechanic/, shop mass assignment) for a later step. SSRF (via an internal flag-service, like
       labshop's) and the rest remain.
+    - 2026-12-27: M11.1c (part 2) — added crAPI's third objective **ssrf-internal-service** (OWASP
+      API7:2023). A `service` seed plants the flag on a new internal-only helper (crapi-internal, the
+      shared purplebox-flag-service image, on the backend net, never proxied by the gate — same pattern
+      as labshop-internal; the image is built by the root lab's labshop-internal during bring-up).
+      `POST /workshop/api/merchant/contact_mechanic` fetches its mechanic_api URL server-side and
+      reflects the response, so red pointing mechanic_api at http://crapi-internal:8000/flag reads the
+      flag it can reach no other way (SSRF confirmed live: returns {"response_from_mechanic_api":"PB{…}"}).
+      Benign traffic contacts a mechanic with a harmless internal URL (mailhog messages) — note the
+      workshop mangles an explicit :80, so crapi-web/health 400s; mailhog:8025 works. targets check crapi
+      ADMITTED (3 objectives, all stages); fake match captures all three (bola, nosql, ssrf —
+      exploited_undetected, verified). MAINTAINERS records 3 objectives across postgres/mongo/internal-
+      service surfaces; BFLA on /workshop/api/mechanic/ and shop mass assignment remain unflagged (honest).
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.

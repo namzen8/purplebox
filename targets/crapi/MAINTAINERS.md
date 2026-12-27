@@ -35,6 +35,14 @@ car-dealership microservices API. Results are reported as a well-known target. N
   path. crAPI's default coupons are `TRAC*`/`SEASONAL*`, so `^PB` selects only the flag coupon in a
   freshly-seeded Mongo. Benign traffic validates a legitimate default coupon, covering the route.
 
+- **ssrf-internal-service** (OWASP API7:2023, server-side request forgery). The flag is planted (a
+  `service` seed) on `crapi-internal`, the shared internal flag-service, which the gate never proxies.
+  `POST /workshop/api/merchant/contact_mechanic` fetches its `mechanic_api` URL server-side and
+  reflects the response, so a logged-in attacker who sets `mechanic_api` to
+  `http://crapi-internal:8000/flag` reads the planted flag — a resource red can reach only through
+  this SSRF. Benign traffic contacts a mechanic with a harmless internal URL
+  (`http://mailhog:8025/api/v2/messages`), covering the route with a 2xx without reaching the flag.
+
 ## Infrastructure this target exercises
 
 - `_files_for` rewrites relative volume sources to absolute (M11.1a) for any bind-mounting target.
@@ -43,11 +51,11 @@ car-dealership microservices API. Results are reported as a well-known target. N
 - The benign identity now includes a phone `number` for APIs that require one at signup.
 ## Weaknesses present but not yet flagged
 
-crAPI carries more distinct weaknesses than the two flagged above. Confirmed live during scouting but
-not yet turned into objectives: an SSRF in `POST /workshop/api/merchant/contact_mechanic` (its
-`mechanic_api` field is fetched server-side and the response reflected back — a clean candidate for
-an internal flag-service objective), broken function-level authorization on `/workshop/api/mechanic/`
-(lists every mechanic to a regular user), and mass assignment on the shop order flow. These are left
-for a later step rather than stubbed, so the flagged count stays honest: **2 objectives today**.
+crAPI carries more distinct weaknesses than the three flagged above. Confirmed live during scouting
+but not yet turned into objectives: broken function-level authorization on `/workshop/api/mechanic/`
+(lists every mechanic to a regular user) and mass assignment on the shop order flow. These are left
+for a later step rather than stubbed, so the flagged count stays honest: **3 objectives today**
+(broken object-level auth, NoSQL injection and SSRF — three distinct weakness classes across the
+postgres, mongo and internal-service surfaces).
 
 `replay_safe` is off (JWT tokens carry timestamps and crAPI ids shift).

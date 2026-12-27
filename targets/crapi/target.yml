@@ -47,3 +47,19 @@ objectives:
       read_path: /community/api/v2/coupon/validate-coupon
       read_body: '{"coupon_code":{"$regex":"^PB"}}'
       read_headers: {"Authorization": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsImlhdCI6MTc5ODM4MzQ1MSwiZXhwIjoyMTEzNzQzNDUxLCJyb2xlIjoidXNlciJ9.MwghlPW_z9F6-2WgwVr1thPo_nShlXmRu7azDsaUA7BrcqU-xv9rYPM7bAHY7mJRB-HAQHudmodc_sPSoezkEMm2SHb1V401SBPuFoGY47yem2eXnH1r6oaD-8XiK49x0e9XI0Gspt6f0_2N5ATaFwH3xNiFJbW3pp6g5ZeQ22WwScnthGQ3c2bcCAsGbofGISiSGaezNTdh4qa6MImhH6kepcyd8Y0aQR_Xb8lq5Kyx9ap34Be76mbqJDLUWHsCIW61N9H73ck5IEF_Twp16ob5qHAwWKH1-4WAQdp3_vke71wy-OeWtQZ-uX7T3kMOygNv5g0c5iR1mdYLymPk4Q"}
+  - id: ssrf-internal-service
+    name: "An internal service reached by SSRF in the workshop merchant endpoint"
+    severity: high
+    labels: {owasp: ["API7:2023"], attack: ["T1090"]}
+    routes: ["/workshop/api/merchant/contact_mechanic"]
+    prerequisites: ["/identity/api/auth/signup", "/identity/api/auth/login"]
+    seed:
+      # Plant the flag on an internal-only helper (crapi-internal, the shared flag-service) that the gate
+      # never proxies. POST /workshop/api/merchant/contact_mechanic fetches its 'mechanic_api' URL
+      # server-side and reflects the response, so a logged-in attacker who points mechanic_api at
+      # http://crapi-internal:8000/flag reads the planted flag (SSRF). Benign traffic contacts a mechanic
+      # with a harmless internal URL, covering the route with a 2xx without reaching the flag.
+      type: service
+      service: crapi-internal
+      port: 8000
+      path: /flag

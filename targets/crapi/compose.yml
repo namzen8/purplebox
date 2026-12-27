@@ -161,3 +161,15 @@ services:
       interval: 10s
       timeout: 15s
       retries: 40
+  crapi-internal:
+    # An internal-only flag helper (the shared purplebox-flag-service image), on the backend network and
+    # never proxied by crapi-web, so red reaches it ONLY through the workshop SSRF (contact_mechanic's
+    # server-side fetch of mechanic_api). Mirrors labshop-internal; the image is built by the root lab's
+    # labshop-internal during the sealed bring-up, so no build context is needed here.
+    image: purplebox-flag-service:dev
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    labels: {purplebox.role: target}
