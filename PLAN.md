@@ -1282,6 +1282,7 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   - [x] README says what works now: a match on `labshop` from the command line, the reference defenders, rejudge, the report. It says plainly what does not exist yet.
   - [ ] `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with one worked example, and shows the reference defender results from M6.7.
   - [ ] All safety tests green, none skipped. Tag `v0.1.0-alpha`.
+    - _2026-12-27: safety suite verified green — `uv run pytest tests/safety` = 46 passed, none skipped (lab up). The remaining half, tagging `v0.1.0-alpha`, is a maintainer-only release action (global CLAUDE.md), so the box stays unticked pending the maintainer's release cut._
 - **Verify**
   ```bash
   uv run pytest tests/safety -q
