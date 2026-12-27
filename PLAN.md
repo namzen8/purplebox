@@ -1398,14 +1398,15 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M9.1.
 - **Files:** `dashboard/src/views/Live.vue`, `tests/e2e/live.spec.ts`.
 - **Checklist**
-  - [ ] Left: red steps (intent, tool, short result). Right: blue steps and alerts. Centre: timeline.
-  - [ ] Start form: target, red model, blue model, seed, budget.
-  - [ ] When a cloud model is picked, a notice says prompts with logs and target responses go to that provider (NFR-PRIV-2).
+  - [x] Left: red steps (intent, tool, short result). Right: blue steps and alerts. Centre: timeline.
+  - [x] Start form: target, red model, blue model, seed, budget.
+  - [x] When a cloud model is picked, a notice says prompts with logs and target responses go to that provider (NFR-PRIV-2).
 - **Verify**
   ```bash
   cd dashboard && npx playwright test tests/e2e/live.spec.ts
   ```
   Expected: test starts a fake match and sees at least one red and one blue step appear.
+  - 2026-12-27: done. `Live.vue` is a three-column split (red steps left, blue steps + alerts right, timeline centre) with a start form (target, red, blue, seed, budget-minutes) and a cloud-model privacy notice (NFR-PRIV-2). `api.ts` sends the dashboard token as a Bearer header (taken from the user into sessionStorage, never baked into the open static page — safety rule 9) and reads the SSE with fetch + a ReadableStream parser, since EventSource cannot set headers. `live.spec.ts` is dual-mode: with PBX_TOKEN and the lab up it drives a real fake match at :7777; without, Playwright serves the built dist via `vite preview` and the spec mocks /api with a synthetic stream. Verified here (mocked): the view renders a red and a blue step. All rendering uses Vue `{{ }}`, so values show as text.
 
 ### M9.3 Objectives and score panel
 - **Goal:** show progress without revealing objectives early.
