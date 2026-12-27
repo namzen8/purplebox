@@ -1427,12 +1427,13 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M9.2.
 - **Files:** `dashboard/src/views/Replay.vue`.
 - **Checklist**
-  - [ ] One timeline for both sides; play, pause, speed, next and previous step, jump to verdicts.
+  - [x] One timeline for both sides; play, pause, speed, next and previous step, jump to verdicts.
 - **Verify**
   ```bash
   cd dashboard && npx playwright test tests/e2e/replay.spec.ts
   ```
   Expected: replay shows every step of a stored run in order, and jumping to a verdict lands on its step.
+  - 2026-12-27: done. vue-router (hash history) adds a Live/Replay nav; `Replay.vue` loads a stored match by id over the same event stream, holds one timeline for both sides, and steps through it with prev/next, play/pause, a 1x/2x/4x speed, and a jump-to-verdicts that lands on the final step and reveals the Objectives panel (ids, outcomes, scores). The judge-only capture chain is not public, so a verdict maps to the end of the run, not an earlier step. `replay.spec.ts` asserts the steps appear in order and the jump reveals the verdicts.
 
 ### M9.5 Browsers and widths
 - **Goal:** works where people will look at it.
