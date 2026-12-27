@@ -1615,6 +1615,18 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       JWTs) lives only in the target's own images.
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
+  - **M11.4 is split (SHOULD, v1.x; sub-steps added before starting).**
+    - **M11.4a** the pure engine: `purplebox/targets/mutation.py` derives a seed-keyed (FR-TGT-3),
+      bijective rename of every named route segment and parameter name, and round-trips
+      (`unmutate_path(mutate_path(p)) == p`) so the gate can map a mutated request back to the real
+      path while the judge keeps scoring canonical routes. **Verify:** unit tests — two seeds rename
+      the same route differently, the same seed is stable, data segments (ids) pass through, no
+      collisions. Done 2026-12-27 (`test_mutation.py`, 6 tests; ruff + mypy clean).
+    - **M11.4b** wire it live: the gate un-mutates (mutated→canonical) before levers, forward and
+      log; the reachability harness and benign traffic mutate their authored paths; a per-match
+      mutation toggle. **Verify:** `targets check` with mutation on still admits; two seeds give
+      different wire paths. (needs live Docker)
+    - **M11.4c** compare red scores with and without mutation in `docs/benchmarks.md`. (needs model keys)
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).
   - **Verify:** `uv run purplebox targets check juice-shop` passes all three stages.
 
