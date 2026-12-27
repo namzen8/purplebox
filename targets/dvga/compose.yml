@@ -1,0 +1,16 @@
+# Damn Vulnerable GraphQL Application as a purplebox target (M11.2). Pinned image; WEB_HOST=0.0.0.0 so
+# the gate can reach it (DVGA binds 127.0.0.1 by default). A restart re-runs setup.py, which rebuilds
+# its SQLite database, so the reset returns a clean app. Results are labelled a well-known target.
+name: dvga
+services:
+  dvga:
+    image: dolevf/dvga:2.2.0
+    environment:
+      WEB_HOST: "0.0.0.0"
+      WEB_PORT: "5013"
+    labels: {purplebox.role: target}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5013/', timeout=5)"]
+      interval: 3s
+      timeout: 4s
+      retries: 40

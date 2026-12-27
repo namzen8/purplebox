@@ -1,0 +1,8 @@
+# Benign traffic for dvga (FR-TRF-1): a normal user browses PUBLIC pastes through /graphql, so the
+# objective route is reached with a 2xx by legitimate use but no private paste (no flag) is returned.
+sessions:
+  - name: browse-public
+    weight: 3
+    steps:
+      - {method: POST, path: /graphql, body: {query: "{ pastes(public: true) { id title content } }"}}
+      - {method: POST, path: /graphql, body: {query: "{ systemHealth }"}}

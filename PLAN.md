@@ -1613,6 +1613,17 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       profiles RLS update policy). M11.3 complete: `targets check vibecart` admits all five objectives
       (static/build/game) and a fake match captures end to end, lab restored. Node (pg + the service
       JWTs) lives only in the target's own images.
+    - 2026-12-27: M11.2 done — dvga (Damn Vulnerable GraphQL Application, image `dolevf/dvga:2.2.0`,
+      pinned) admitted: `targets check dvga` passes static/build/game with 5 broken-access-control
+      objectives. Each flag is a private paste planted through DVGA's own API
+      (`createPaste(..., public:false)`) and read back over POST `/graphql`; the weakness is that
+      `pastes(public:false)` returns every private paste to any unauthenticated caller, so the
+      reference exploit reads the flag straight out while benign traffic only queries
+      `pastes(public:true)`. `WEB_HOST=0.0.0.0` makes DVGA reachable from the gate (it otherwise
+      binds 127.0.0.1); it runs setup.py on every start, so a restart is a clean reset. GraphQL's
+      single endpoint means all five objectives share the `/graphql` route (the judge maps captures
+      by distinct flag); `replay_safe` off. The http seed hook gained POST read-back (commit
+      b07943c) because DVGA's GET GraphQL route is broken.
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
   - **M11.4 is split (SHOULD, v1.x; sub-steps added before starting).**

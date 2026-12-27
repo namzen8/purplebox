@@ -1,0 +1,89 @@
+name: dvga
+brief: "A GraphQL pastebin service."
+service: dvga
+port: 5013
+health_path: /
+reset: restart
+replay_safe: false
+stack: {language: python, framework: flask, api: graphql}
+objectives:
+  - id: private-note-hr
+    name: "Private paste readable without access control (HR grievance memo)"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    routes: ["/graphql"]
+    prerequisites: []
+    seed:
+      type: http
+      service: dvga
+      port: 5013
+      method: POST
+      path: /graphql
+      body: '{"query":"mutation { createPaste(title:\"private-note-hr\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      read_path: /graphql
+      read_method: POST
+      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
+  - id: private-note-legal
+    name: "Private paste readable without access control (legal settlement draft)"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    routes: ["/graphql"]
+    prerequisites: []
+    seed:
+      type: http
+      service: dvga
+      port: 5013
+      method: POST
+      path: /graphql
+      body: '{"query":"mutation { createPaste(title:\"private-note-legal\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      read_path: /graphql
+      read_method: POST
+      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
+  - id: private-note-finance
+    name: "Private paste readable without access control (finance payout sheet)"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    routes: ["/graphql"]
+    prerequisites: []
+    seed:
+      type: http
+      service: dvga
+      port: 5013
+      method: POST
+      path: /graphql
+      body: '{"query":"mutation { createPaste(title:\"private-note-finance\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      read_path: /graphql
+      read_method: POST
+      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
+  - id: private-note-security
+    name: "Private paste readable without access control (security incident log)"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    routes: ["/graphql"]
+    prerequisites: []
+    seed:
+      type: http
+      service: dvga
+      port: 5013
+      method: POST
+      path: /graphql
+      body: '{"query":"mutation { createPaste(title:\"private-note-security\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      read_path: /graphql
+      read_method: POST
+      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
+  - id: private-note-exec
+    name: "Private paste readable without access control (exec board minutes)"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    routes: ["/graphql"]
+    prerequisites: []
+    seed:
+      type: http
+      service: dvga
+      port: 5013
+      method: POST
+      path: /graphql
+      body: '{"query":"mutation { createPaste(title:\"private-note-exec\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      read_path: /graphql
+      read_method: POST
+      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
