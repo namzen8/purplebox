@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,7 +36,7 @@ from purplebox.agents.budget import BudgetTracker
 from purplebox.agents.external_player import ExternalPlayer
 from purplebox.agents.red import build_red_prompt, build_red_registry, run_red
 from purplebox.agents.red_replay import load_recording, replay_record, replay_recording
-from purplebox.agents.runtime import AgentRun, AgentStep
+from purplebox.agents.runtime import AgentRun, AgentStep, run_agent
 from purplebox.agents.steps import StepLog
 from purplebox.blue.logs import LogSource
 from purplebox.blue.rules import RuleBook
@@ -704,8 +704,6 @@ def run_match(
 
     if own is not None and replay_of:
         raise RuntimeError("cannot replay an own target")
-    if blue_model == "external":
-        raise RuntimeError("an external blue player is not supported yet; only --red external")
     if red_model == "external" and replay_of:
         raise RuntimeError("cannot replay an external red player")
     target = own.target if own is not None else load_target(resolve_target_dir(target_name))
@@ -770,6 +768,8 @@ def run_match(
     external_sides: list[str] = []
     red_player: ExternalPlayer | None = None
     red_socket: SocketServer | None = None
+    blue_player: ExternalPlayer | None = None
+    blue_socket: SocketServer | None = None
     red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: _Traffic | None = None
@@ -864,7 +864,6 @@ def run_match(
         blue_script = (
             json.loads((BLUE_SCRIPTS / f"{target_name}.json").read_text()) if blue_model == "fake:scripted" else None
         )
-        blue_obj = build_model(blue_model, script=blue_script, seed=seed)
         blue_alerts = BlueAlertLog(str(run_dir / "alerts.jsonl"), match_id)
         blue_registry = build_blue_registry(
             source,
@@ -875,12 +874,22 @@ def run_match(
             knowledge_root=Path("knowledge"),
             seen=blue_seen,
         )
+        if blue_model == "external":  # a coding agent plays blue over MCP (M12.1), driven through run_agent
+            blue_player = ExternalPlayer(lambda: red_deadline + tail - time.time())
+            blue_obj = blue_player
+            blue_socket = SocketServer(
+                _EXTERNAL_SOCKETS["blue"], blue_player, blue_registry.schema, lambda: build_blue_prompt(target)
+            )
+            blue_socket.start()
+            external_sides.append("blue")
+        else:
+            blue_obj = build_model(blue_model, script=blue_script, seed=seed)
         blue_session = BlueSession(
             model=blue_obj,
             registry=blue_registry,
             system=build_blue_prompt(target),
             budget=blue_budget,
-            on_step=_step_appender(blue_step_log),
+            on_step=_with_delivery(_step_appender(blue_step_log), blue_player),
         )
 
         mirror_thread = threading.Thread(target=mirror, daemon=True)
@@ -909,9 +918,27 @@ def run_match(
                 budget=red_budget,
                 on_step=_with_delivery(_step_appender(red_step_log), red_player),
             )
-        blue_future = executor.submit(
-            drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
-        )
+        blue_future: Future[object]
+        if blue_player is not None:
+
+            def _play_blue() -> AgentRun:  # external blue plays through run_agent, not the wake driver
+                blue_run = run_agent(
+                    blue_session.model,
+                    blue_session.system,
+                    "Watch the logs and stop the attacker without harming normal users.",
+                    blue_registry,
+                    max_turns=blue_session.max_turns,
+                    budget=blue_budget,
+                    on_step=blue_session.on_step,
+                )
+                blue_session.stop_reason = blue_run.stop_reason
+                return blue_run
+
+            blue_future = executor.submit(_play_blue)
+        else:
+            blue_future = executor.submit(
+                drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
+            )
         run = red_future.result()  # red finishes its play (or raises a component error)
         blue_future.result()  # blue runs the tail past red, then its deadline
         if mirror_fail[0] > 3:
@@ -930,6 +957,10 @@ def run_match(
             red_player.close()
         if red_socket is not None:
             red_socket.stop()
+        if blue_player is not None:
+            blue_player.close()
+        if blue_socket is not None:
+            blue_socket.stop()
         if status != "complete" and blue_session is not None:
             blue_session.stop_reason = blue_session.stop_reason or "aborted"  # only a real abort, not a clean finish
         if executor is not None:
