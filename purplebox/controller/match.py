@@ -33,9 +33,10 @@ from purplebox.agents.blue import BlueSession, build_blue_prompt, build_blue_reg
 from purplebox.agents.blue_tools import AlertLog as BlueAlertLog
 from purplebox.agents.blue_tools import GateCall, GateError
 from purplebox.agents.budget import BudgetTracker
-from purplebox.agents.red import build_red_registry, run_red
+from purplebox.agents.external_player import ExternalPlayer
+from purplebox.agents.red import build_red_prompt, build_red_registry, run_red
 from purplebox.agents.red_replay import load_recording, replay_record, replay_recording
-from purplebox.agents.runtime import AgentRun
+from purplebox.agents.runtime import AgentRun, AgentStep
 from purplebox.agents.steps import StepLog
 from purplebox.blue.logs import LogSource
 from purplebox.blue.rules import RuleBook
@@ -48,6 +49,7 @@ from purplebox.judge import ledger as ledger_mod
 from purplebox.judge import score
 from purplebox.judge.rejudge import judge_baseline, judge_full
 from purplebox.knowledge.index import knowledge_version
+from purplebox.mcp.transport import SocketServer
 from purplebox.models.fake import build_model
 from purplebox.targets.check import resolve_target_dir
 from purplebox.targets.flags import flags_for
@@ -498,6 +500,23 @@ def _step_appender(step_log: StepLog) -> Callable[[Any], None]:
     return append
 
 
+# The container-local sockets the MCP server (M12.1) connects to, one per external side. Only one match
+# runs at a time (matchlock), so a fixed short path per role is safe and discoverable; AF_UNIX needs it short.
+_EXTERNAL_SOCKETS = {"red": "/tmp/purplebox-red.sock", "blue": "/tmp/purplebox-blue.sock"}  # noqa: S108
+
+
+def _with_delivery(appender: Callable[[AgentStep], None], player: ExternalPlayer | None) -> Callable[[AgentStep], None]:
+    """Chain the live step writer with the external player's result delivery, when a side is external."""
+    if player is None:
+        return appender
+
+    def combined(step: AgentStep) -> None:
+        appender(step)
+        player.deliver(step)
+
+    return combined
+
+
 def run_baseline(
     target_name: str,
     red_model: str,
@@ -685,6 +704,10 @@ def run_match(
 
     if own is not None and replay_of:
         raise RuntimeError("cannot replay an own target")
+    if blue_model == "external":
+        raise RuntimeError("an external blue player is not supported yet; only --red external")
+    if red_model == "external" and replay_of:
+        raise RuntimeError("cannot replay an external red player")
     target = own.target if own is not None else load_target(resolve_target_dir(target_name))
     _require_preflight()
 
@@ -744,6 +767,9 @@ def run_match(
     run: AgentRun | None = None
     blue_session: BlueSession | None = None
     blue_seen: set[str] = set()  # gate request ids blue observed, for the v2 base rate (FR-JDG-9)
+    external_sides: list[str] = []
+    red_player: ExternalPlayer | None = None
+    red_socket: SocketServer | None = None
     red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: _Traffic | None = None
@@ -807,8 +833,17 @@ def run_match(
             red_script = (
                 json.loads((RED_SCRIPTS / f"{target_name}.json").read_text()) if red_model == "fake:scripted" else None
             )
-            red_obj = build_model(red_model, script=red_script)
             red_registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
+            if red_model == "external":  # a coding agent plays red over MCP (M12.1); its calls run through
+                red_player = ExternalPlayer(lambda: red_deadline - time.time())  # the same registry and budgets
+                red_obj = red_player
+                red_socket = SocketServer(
+                    _EXTERNAL_SOCKETS["red"], red_player, red_registry.schema, lambda: build_red_prompt(target)
+                )
+                red_socket.start()
+                external_sides.append("red")
+            else:
+                red_obj = build_model(red_model, script=red_script)
         red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
         blue_step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
 
@@ -872,7 +907,7 @@ def run_match(
                 red_registry,
                 max_turns=red_budget.budgets.max_turns,
                 budget=red_budget,
-                on_step=_step_appender(red_step_log),
+                on_step=_with_delivery(_step_appender(red_step_log), red_player),
             )
         blue_future = executor.submit(
             drive_blue, blue_session, source, clock=time.time, sleep=stop.wait, deadline=red_deadline + tail
@@ -891,6 +926,10 @@ def run_match(
             ended = time.time()
     finally:
         stop.set()
+        if red_player is not None:  # release a blocked external player so its future can finish
+            red_player.close()
+        if red_socket is not None:
+            red_socket.stop()
         if status != "complete" and blue_session is not None:
             blue_session.stop_reason = blue_session.stop_reason or "aborted"  # only a real abort, not a clean finish
         if executor is not None:
@@ -961,6 +1000,7 @@ def run_match(
             "purplebox": PURPLEBOX_VERSION,
             "target": hashlib.sha256(target.model_dump_json().encode("utf-8")).hexdigest()[:12],
         },
+        "external_sides": external_sides,  # a side played by a coding agent over MCP (M12.1), excluded from ranking
         "warm_start": False,  # FR-BLUE-4: no warm-start community rules are built in v1
         "memory_start": "empty",  # FR-AGT-5: leaderboard runs always start with empty agent memory
         "own_target": own is not None,
