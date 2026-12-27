@@ -1706,6 +1706,17 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
     preflight now falls back to a structural proof — the target egress check passes only when every
     network the container is on is internal, and fails closed otherwise. The juice-shop healthcheck
     uses the absolute node path. M11.5c (the remaining distinct-store objectives) is next.
+  - 2026-12-27: M11.5c done — a second distinct-weakness objective added to juice-shop
+    (complaint-broken-access): a complaint planted and read back with a JWT forged offline from the RSA
+    private key bundled in the public image, where `GET /api/Complaints` returns every complaint to
+    any authenticated caller. `targets check juice-shop` admits both objectives (static/build/game)
+    and a fake baseline match captured both (exploited_undetected, verified), lab restored. Enabler:
+    the benign traffic engine's `save` now accepts a dotted path so a session can extract Juice Shop's
+    nested `authentication.token` at login and cover the authenticated /api/Complaints route (with a
+    test). Juice Shop cleanly supports two genuinely distinct weakness classes (SQL injection;
+    forged-key authentication) in distinct stores; MAINTAINERS.md records why more would be padding (one
+    SQLite DB a single UNION SQLi reads wholesale; captcha/auth-gated multi-step anonymous writes; the
+    obstructed /ftp forced-browsing route). M11.5 complete (a, b, c).
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
