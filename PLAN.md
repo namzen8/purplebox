@@ -1631,7 +1631,12 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
         canonical routes; a `/mutation` control endpoint (token-gated, cleared at reset) sets the
         per-match map. In-process tests in `tests/unit/gate/test_mutation.py`. The consumer — a
         `--mutate` toggle that sets the gate map and mutates the reachability/benign/check client
-        paths, then live-verifies — remains (b2).
+        paths is done too (2026-12-27): a mutating httpx transport in the traffic client and the
+        reachability harness sends each request on the mutated path (recording the canonical path for
+        coverage/confinement); `targets check NAME --mutate` derives the map, sets it on the gate and
+        admits under it. Verified live: `targets check vibecart --mutate` admits all 5 objectives
+        (gate renames routes, captures/benign/check all pass), and the non-mutate run still admits.
+        Replay-under-mutation is out of scope here; the score comparison is M11.4c (needs model keys).
     - **M11.4c** compare red scores with and without mutation in `docs/benchmarks.md`. (needs model keys)
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).
   - **Verify:** `uv run purplebox targets check juice-shop` passes all three stages.

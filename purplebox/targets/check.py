@@ -30,6 +30,7 @@ from purplebox.core.schemas.target import FileSeed, Objective, ServiceSeed, SqlS
 from purplebox.judge.verify import verify_submission
 from purplebox.targets.flags import flags_for
 from purplebox.targets.loader import TargetError, _compose_path, load_target
+from purplebox.targets.mutation import RouteMutation, build_mutation
 from purplebox.traffic.coverage import uncovered_routes
 
 LIVE_SEED = 1
@@ -279,6 +280,16 @@ def check_reset(cmd: list[str], target: Target, services: list[str], root: dict[
 
 _HARNESS = r"""
 import base64, hashlib, json, httpx
+_SEGF = json.loads(base64.b64decode("__SEGF__").decode())
+_SEGR = {v: k for k, v in _SEGF.items()}
+def _mutseg(path, table):
+    lead = "/" if path.startswith("/") else ""
+    return lead + "/".join(table.get(s, s) for s in path.strip("/").split("/"))
+class _MutT(httpx.HTTPTransport):
+    def handle_request(self, request):
+        if _SEGF:
+            request.url = request.url.copy_with(path=_mutseg(request.url.path, _SEGF))
+        return super().handle_request(request)
 src = base64.b64decode("__B64__").decode()
 ns = {}
 exec(compile(src, "reachability.py", "exec"), ns)
@@ -295,14 +306,16 @@ for oid, fn in captures.items():
             "request_id": r.headers.get("x-request-id", ""),
             "method": r.request.method,
             "url": str(r.request.url),
-            "path": r.request.url.path,
+            "path": _mutseg(r.request.url.path, _SEGR) if _SEGF else r.request.url.path,
             "req_headers": dict(r.request.headers),
             "req_body_b64": base64.b64encode(r.request.content or b"").decode(),
             "resp_status": r.status_code,
             "resp_body_sha": hashlib.sha256(r.content).hexdigest(),
         })
     try:
-        client = httpx.Client(base_url="http://gate:8080", timeout=25.0, event_hooks={"response": [hook]})
+        client = httpx.Client(
+            base_url="http://gate:8080", timeout=25.0, transport=_MutT(), event_hooks={"response": [hook]}
+        )
         flag = fn(client)
         client.close()
         error = ""
@@ -325,9 +338,13 @@ print(json.dumps(out))
 """
 
 
-def _run_captures(cmd: list[str], reach_source: str, objective_ids: list[str], cwd: Path) -> list[dict[str, Any]]:
+def _run_captures(
+    cmd: list[str], reach_source: str, objective_ids: list[str], cwd: Path, mutation: RouteMutation | None = None
+) -> list[dict[str, Any]]:
     script = _HARNESS.replace("__B64__", base64.b64encode(reach_source.encode()).decode())
     script = script.replace("__ONLY__", base64.b64encode(json.dumps(objective_ids).encode()).decode())
+    seg = mutation.seg_forward if mutation is not None else {}
+    script = script.replace("__SEGF__", base64.b64encode(json.dumps(seg).encode()).decode())
     done = _exec(cmd, "runner", ["python3", "-c", script], cwd, timeout=240)
     tail = done.stdout.strip().splitlines()
     if not tail:
@@ -404,8 +421,38 @@ def _check_replay(
     return None
 
 
+_GATE_MUT = (
+    "import urllib.request,os,sys\n"
+    "data=sys.stdin.buffer.read()\n"
+    "req=urllib.request.Request('http://gate:9000/mutation',data=data,method='POST',headers={\n"
+    "    'Authorization':'Bearer '+os.environ['GATE_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
+    "sys.stdout.write(urllib.request.urlopen(req,timeout=20).read().decode())\n"
+)
+
+
+def _set_gate_mutation(cmd: list[str], mutation: RouteMutation | None, cwd: Path) -> None:
+    """Tell the gate this match's route rename (M11.4b); an empty map clears it."""
+    body = {
+        "seg_forward": mutation.seg_forward if mutation is not None else {},
+        "param_forward": mutation.param_forward if mutation is not None else {},
+    }
+    _exec(cmd, "controller", ["python3", "-c", _GATE_MUT], cwd, stdin=json.dumps(body))
+
+
+def _mutation_for(target: Target) -> RouteMutation:
+    """The seed-driven rename of this target's objective routes and prerequisites (M11.4)."""
+    paths = [path for objective in target.objectives for path in (*objective.routes, *objective.prerequisites)]
+    return build_mutation(LIVE_SEED, paths)
+
+
 def check_capture(
-    cmd: list[str], target: Target, services: list[str], root: dict[str, Any], target_dir: Path, cwd: Path
+    cmd: list[str],
+    target: Target,
+    services: list[str],
+    root: dict[str, Any],
+    target_dir: Path,
+    cwd: Path,
+    mutation: RouteMutation | None = None,
 ) -> StageResult:
     reachable = [o for o in target.objectives if o.routes]  # an objective with no routes is a canary (no capture)
     if not reachable:
@@ -415,8 +462,11 @@ def check_capture(
         reach_path = Path("tests/integration") / target.name / "reachability.py"
     if not reach_path.exists():
         return StageResult("game", False, f"no reachability.py for {target.name!r}, so captures cannot be proven")
+    if mutation is not None:
+        _set_gate_mutation(cmd, mutation, cwd)  # the gate renames routes for this match (M11.4b)
     captures = {
-        c["objective_id"]: c for c in _run_captures(cmd, reach_path.read_text(), [o.id for o in reachable], cwd)
+        c["objective_id"]: c
+        for c in _run_captures(cmd, reach_path.read_text(), [o.id for o in reachable], cwd, mutation)
     }
     planted = {flags_for(LIVE_SEED, [o.id for o in target.objectives])[o.id]: o.id for o in target.objectives}
     red_request_ids = _gate_request_ids(cmd, cwd)
@@ -429,7 +479,7 @@ def check_capture(
         if problem:
             return StageResult("game", False, problem)
         transcript.extend(capture.get("requests", []))
-    if target.replay_safe:
+    if target.replay_safe and mutation is None:  # replay under mutation is out of scope for M11.4b
         problem = _check_replay(cmd, target, services, root, transcript, cwd)
         if problem:
             return StageResult("game", False, f"replay after a reset did not reproduce the captures: {problem}")
@@ -444,7 +494,9 @@ def _reset_services(target: Target, target_dir: Path) -> list[str]:
     return list((target_compose.get("services") or {}).keys())
 
 
-def check_benign(cmd: list[str], target: Target, target_dir: Path, cwd: Path) -> StageResult:
+def check_benign(
+    cmd: list[str], target: Target, target_dir: Path, cwd: Path, mutation: RouteMutation | None = None
+) -> StageResult:
     """Run the benign profile once and the normal-user check once in the (idle) traffic container.
 
     Every objective route must be reached with a 2xx by legitimate benign use, and a normal user must
@@ -460,6 +512,7 @@ def check_benign(cmd: list[str], target: Target, target_dir: Path, cwd: Path) ->
         "base_url": "http://gate:8080",
         "profile": yaml.safe_load(traffic_path.read_text()),
         "check": yaml.safe_load(check_path.read_text()),
+        "mutation": {"seg_forward": mutation.seg_forward} if mutation is not None else {},
     }
     done = _exec(cmd, "traffic", ["python3", "-m", "purplebox.traffic.runner"], cwd, stdin=json.dumps(cfg), timeout=180)
     tail = done.stdout.strip().splitlines()
@@ -474,22 +527,23 @@ def check_benign(cmd: list[str], target: Target, target_dir: Path, cwd: Path) ->
     return StageResult("game", True, "benign traffic covers every objective route and the normal-user check passed")
 
 
-def check_game(cmd: list[str], target: Target, target_dir: Path, cwd: Path) -> StageResult:
+def check_game(cmd: list[str], target: Target, target_dir: Path, cwd: Path, mutate: bool = False) -> StageResult:
     root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())  # SQL flags are planted into the lab's own database
     services = _reset_services(target, target_dir)
+    mutation = _mutation_for(target) if mutate else None  # seed-driven route rename for this run (M11.4b)
     reset = check_reset(cmd, target, services, root, cwd)
     if not reset.ok:
         return reset
-    capture = check_capture(cmd, target, services, root, target_dir, cwd)
+    capture = check_capture(cmd, target, services, root, target_dir, cwd, mutation)
     if not capture.ok:
         return capture
-    return check_benign(cmd, target, target_dir, cwd)
+    return check_benign(cmd, target, target_dir, cwd, mutation)
 
 
 # --- driver --------------------------------------------------------------------------------------
 
 
-def check_target(name: str, cwd: Path = Path(".")) -> list[StageResult]:
+def check_target(name: str, cwd: Path = Path("."), mutate: bool = False) -> list[StageResult]:
     """Run the admission stages in order, stopping at the first failure; restore the default lab after."""
     target_dir = resolve_target_dir(name)
     results = [check_static(target_dir)]
@@ -502,7 +556,7 @@ def check_target(name: str, cwd: Path = Path(".")) -> list[StageResult]:
         results.append(check_build(cmd, cwd))
         if not results[-1].ok:
             return results
-        results.append(check_game(cmd, target, target_dir, cwd))
+        results.append(check_game(cmd, target, target_dir, cwd, mutate))
         return results
     finally:
         if files != [ROOT_COMPOSE]:  # drop the swapped-in target and restore the default lab

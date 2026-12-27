@@ -385,13 +385,16 @@ def targets_validate(path: str) -> None:
 
 
 @targets.command("check")
-def targets_check(name: str) -> None:
+def targets_check(
+    name: str,
+    mutate: bool = typer.Option(False, "--mutate", help="rename routes from the seed (M11.4) and admit under mutation"),
+) -> None:
     """Admit a target through the static, build and game stages."""
     from purplebox.core.lab import ensure_env
     from purplebox.targets.check import check_target
 
     ensure_env()
-    results = check_target(name)
+    results = check_target(name, mutate=mutate)
     for result in results:
         mark = "ok  " if result.ok else "FAIL"
         typer.echo(f"{mark} {result.stage}: {result.detail}")
