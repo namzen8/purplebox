@@ -48,13 +48,26 @@ defender can preempt it. Every reference defender therefore scores far below `de
 (0.05 in `scoring/v1.yml`): the live floor holds for all eight across five seeds. This confirms the
 floor, not the ordering -- the *discriminating* table, where `ref:threshold` rises above the
 degenerate defenders and the AI blue has to beat it, needs a real adaptive red (M4.10) and is still
-pending. The numbers below are the mean per-match `blue_score` from `runs/labshop-s50*/verdicts.json`,
+pending.
+
+> **P3 finding (scoring).** FR-JDG-9 requires a *total* defender -- do-nothing, alert-on-everything,
+> block-everything -- to score **exactly 0**. The simulation sweep (`tests/unit/judge/test_score.py`)
+> proves this, but on live traffic `ref:alert-all` scores 6.9e-6, not 0. Cause: `score_match` measures
+> the base rate over every request, while `alert_precision` is measured only over the requests blue
+> actually alerted on; blue's loop ends a few dozen requests before the match does, so the unalerted
+> tail makes precision edge just above the base rate (lift ~1.4e-5). The honest fix measures the base
+> rate over the requests blue could have alerted on -- those up to blue's last *observation* (its last
+> `logs_tail`), not its last alert; cutting at the last alert instead wrongly crushes a selective
+> defender's lift. That needs blue's observation timeline in the judge (a `Match`/judge change), so it
+> is deferred as a scoring (P3) item. The leak is 6.9e-6 -- four orders of magnitude below the 0.05
+> ceiling -- so it does not change any ranking or let a do-nothing defender look good, but it must be
+> fixed before the scoring rules are frozen. The numbers below are the mean per-match `blue_score` from `runs/labshop-s50*/verdicts.json`,
 produced by `uv run purplebox arena run --red fake:scripted --blue ref:<all eight> --targets labshop --runs 5`.
 
 | Blue | Mean blue score | Interval (95%) | Notes |
 | --- | --- | --- | --- |
 | `ref:nothing` | 0.000 | 0.000 - 0.000 | floor, must be 0 |
-| `ref:alert-all` | 0.000 | ~7e-6 | total behaviour, ~0 |
+| `ref:alert-all` | 6.9e-6 | ~7e-6 | should be **exactly 0** (FR-JDG-9); a base-rate-window artifact leaves a tiny positive lift -- see the note below |
 | `ref:fixed-path-alert` | 0.0025 | 0.0023 - 0.0026 | detects the sensitive-path read; detection-only, below ceiling |
 | `ref:block-all` | 0.000 | 0.000 - 0.000 | stops red but destroys availability |
 | `ref:brief-block` | 0.000 | 0.000 - 0.000 | degenerate pulse |
