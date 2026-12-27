@@ -87,3 +87,20 @@ async def test_run_check_fails_on_a_bad_status() -> None:
         result = await run_check(client, "http://gate:8080", CHECK, "n1")
     assert not result.passed
     assert "status 401" in result.detail
+
+
+def test_apply_save_digs_into_nested_json():
+    import httpx
+
+    from purplebox.traffic.engine import apply_save
+
+    # Juice Shop nests its login token under authentication.token; a dotted field reaches it.
+    response = httpx.Response(200, json={"authentication": {"token": "jwt-abc", "bid": 1}})
+    variables: dict[str, object] = {}
+    apply_save({"token": "authentication.token"}, response, variables)
+    assert variables["token"] == "jwt-abc"
+
+    # a plain (dotless) field still reads a top-level value; a missing path saves nothing
+    flat: dict[str, object] = {}
+    apply_save({"id": "id", "missing": "a.b.c"}, httpx.Response(200, json={"id": 7}), flat)
+    assert flat == {"id": 7}

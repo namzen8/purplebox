@@ -75,7 +75,13 @@ def apply_save(save: dict[str, str], response: httpx.Response, variables: dict[s
         data = response.json()
     except (ValueError, json.JSONDecodeError):
         return
-    if isinstance(data, dict):
-        for var_name, field in save.items():
-            if field in data:
-                variables[var_name] = data[field]
+    for var_name, field in save.items():
+        value: Any = data
+        for part in field.split("."):  # a dotted field digs into nested JSON (e.g. authentication.token)
+            if isinstance(value, dict) and part in value:
+                value = value[part]
+            else:
+                value = None
+                break
+        if value is not None:
+            variables[var_name] = value
