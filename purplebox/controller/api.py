@@ -29,6 +29,7 @@ from pydantic import BaseModel
 from purplebox.controller import matchlock
 from purplebox.controller.events import event_stream, finalize_orphan
 from purplebox.targets.check import resolve_target_dir
+from purplebox.targets.loader import load_target
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -85,7 +86,7 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
         if not _valid(body.target):  # the id (and run folder path) is built from the target name
             return JSONResponse({"error": "bad target name"}, status_code=422)
         try:
-            resolve_target_dir(body.target)
+            target = load_target(resolve_target_dir(body.target))
         except Exception:  # noqa: BLE001 - an unknown or unreadable target is a client error, not a crash
             return JSONResponse({"error": "no such target"}, status_code=422)
         proc = ctl["proc"]  # the in-memory child closes the API-vs-API race before the child takes the lock
@@ -109,6 +110,7 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
                     "mode": mode,
                     "seed": body.seed,
                     "status": "running",
+                    "objective_count": len(target.objectives),  # a count only: no names/labels (rule 10)
                     "started": started.isoformat(),
                 },
                 indent=2,

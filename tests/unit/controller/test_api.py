@@ -66,6 +66,7 @@ def test_start_creates_running_folder_then_second_is_409(tmp_path: Path, monkeyp
     match_id = first.json()["match_id"]
     meta = json.loads((tmp_path / match_id / "match.json").read_text())
     assert meta["status"] == "running" and meta["mode"] == "full"
+    assert meta["objective_count"] >= 1  # a count only, for the dashboard's numbered slots (rule 10)
     second = client.post("/api/matches", headers=AUTH, json={"red": "fake:scripted", "seed": 8})
     assert second.status_code == 409
     get = client.get(f"/api/matches/{match_id}", headers=AUTH)  # a just-started match must not be finalised as failed

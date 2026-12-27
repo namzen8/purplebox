@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 import { getToken, setToken, startMatch, streamEvents, isCloudModel, type SseEvent } from "../api";
+import Objectives from "../components/Objectives.vue";
 
 interface Step {
   turn?: number;
@@ -21,6 +22,7 @@ const blueSteps = ref<Step[]>([]);
 const timeline = ref<Step[]>([]);
 const alerts = ref<unknown[]>([]);
 const verdicts = ref<Record<string, unknown> | null>(null);
+const objectiveCount = ref(0);
 let stop: (() => void) | null = null;
 
 const showPrivacyNotice = computed(() => isCloudModel(form.red) || isCloudModel(form.blue));
@@ -33,7 +35,8 @@ function shortResult(step: Step): string {
 }
 
 function onEvent(e: SseEvent): void {
-  if (e.kind === "status") status.value = (e.data as { status?: string }).status ?? status.value;
+  if (e.kind === "match") objectiveCount.value = (e.data as { objective_count?: number }).objective_count ?? 0;
+  else if (e.kind === "status") status.value = (e.data as { status?: string }).status ?? status.value;
   else if (e.kind === "error") error.value = String(e.data);
   else if (e.kind === "verdicts") verdicts.value = e.data as Record<string, unknown>;
   else if (e.kind === "alert") alerts.value.push(e.data);
@@ -114,10 +117,7 @@ async function start(): Promise<void> {
       </div>
     </section>
 
-    <section v-if="verdicts" class="verdicts" data-test="verdicts">
-      <h2>Verdicts</h2>
-      <p>blue {{ verdicts.blue_score }}, red {{ verdicts.red_score }}</p>
-    </section>
+    <Objectives :count="objectiveCount" :verdicts="verdicts" />
   </main>
 </template>
 

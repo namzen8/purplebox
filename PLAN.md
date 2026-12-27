@@ -1413,13 +1413,14 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M9.2.
 - **Files:** `dashboard/src/components/Objectives.vue`.
 - **Checklist**
-  - [ ] Objectives shown as numbered slots; names appear only when captured or at match end.
-  - [ ] Live red and blue scores.
+  - [x] Objectives shown as numbered slots; names appear only when captured or at match end.
+  - [x] Live red and blue scores.
 - **Verify**
   ```bash
   cd dashboard && npx playwright test tests/e2e/objectives.spec.ts
   ```
   Expected: names hidden during the match and visible after; scores match `verdicts.json`.
+  - 2026-12-27: done. The match API writes a rule-10-safe `objective_count` (a count only, no names) into the running `match.json`; the dashboard reads it from the SSE `match` event and `Objectives.vue` shows that many numbered slots with names hidden, then reveals each objective id, outcome and the blue/red scores from the `verdicts` event at match end. `objectives.spec.ts` asserts both phases in mocked mode (names hidden while running, ids + scores after verdicts); the backend count is covered in `test_api.py`.
 
 ### M9.4 Replay
 - **Goal:** step through any past match.
