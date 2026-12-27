@@ -461,6 +461,34 @@ def _canary_to_objective(canary: Canary) -> Objective:
     )
 
 
+def refuse_unapplied_config(cfg: OwnTarget) -> None:
+    """Refuse a purplebox.yml that sets keys M8.2 does not apply yet, rather than ignore them silently:
+    the match uses the --red/--blue models and the default budget and runner caps, so a user who set a
+    tighter money cap here would unknowingly run under the default one (hard safety rule 5)."""
+    from purplebox.core.schemas.config import Budgets, RunnerConfig
+
+    unapplied = [
+        key
+        for key, is_set in (
+            ("models", cfg.models is not None),
+            ("budgets", cfg.budgets != Budgets()),
+            ("runner", cfg.runner != RunnerConfig()),
+        )
+        if is_set
+    ]
+    if unapplied:
+        raise UnsafeTarget(
+            [
+                Refusal(
+                    key,
+                    "set in purplebox.yml but not applied yet: the match uses the --red/--blue models and the "
+                    "default budget and runner caps. Remove this key to run.",
+                )
+                for key in unapplied
+            ]
+        )
+
+
 def to_target(cfg: OwnTarget, name: str) -> Target:
     """Convert an OwnTarget to a Target so the judge, report and match loop stay unchanged.
 

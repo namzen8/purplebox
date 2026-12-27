@@ -1074,10 +1074,18 @@ def launch_own(
     so no DSN password reaches argv, an env var or a log. The default labshop lab is restored after.
     """
     from purplebox.controller.own import OwnSpec, to_json
-    from purplebox.core.byo import dsn_for, generate, load_own_target, to_target, write_lab_compose
+    from purplebox.core.byo import (
+        dsn_for,
+        generate,
+        load_own_target,
+        refuse_unapplied_config,
+        to_target,
+        write_lab_compose,
+    )
 
     cfg_path = Path(purplebox_yml)
     cfg = load_own_target(cfg_path)
+    refuse_unapplied_config(cfg)  # do not silently ignore budgets/runner/models the match does not apply
     slug = re.sub(r"[^a-z0-9]+", "-", cfg_path.resolve().parent.name.lower()).strip("-") or "app"
     name = f"own-{slug}"  # never a bare folder name: "labshop" would otherwise inherit labshop's traffic
     res = generate(cfg_path, ROOT_COMPOSE)

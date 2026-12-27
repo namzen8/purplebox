@@ -313,3 +313,34 @@ def test_dsn_for_builds_a_url_quoted_postgres_dsn():
     assert dsn_for(compose, "db") == "postgresql://app:p%40ss%20w%24ord@db:5432/shop"
     # db defaults to the user when POSTGRES_DB is unset (Postgres image behaviour)
     assert dsn_for({"services": {"db": {"environment": {"POSTGRES_USER": "u"}}}}, "db") == "postgresql://u:@db:5432/u"
+
+
+def test_refuse_unapplied_config_rejects_budgets_models_runner():
+    from purplebox.core.byo import refuse_unapplied_config
+
+    base = {
+        "target": {"compose_file": "docker-compose.yml", "service": "web", "port": 8000, "brief": "x"},
+        "scope": {"i_own_this_target": True},
+        "canaries": [
+            {
+                "id": "c",
+                "severity": "high",
+                "routes": ["/x"],
+                "seed": {
+                    "type": "sql",
+                    "service": "db",
+                    "statement": "INSERT INTO n(b) VALUES ({{flag}})",
+                    "read_back": "SELECT b FROM n WHERE b = {{flag}}",
+                },
+            }
+        ],
+    }
+    refuse_unapplied_config(OwnTarget.model_validate(base))  # all defaults: applied-as-is, no refusal
+    with pytest.raises(UnsafeTarget):
+        refuse_unapplied_config(OwnTarget.model_validate({**base, "budgets": {"max_turns": 7}}))
+    with pytest.raises(UnsafeTarget):
+        refuse_unapplied_config(
+            OwnTarget.model_validate(
+                {**base, "models": {"red": {"provider": "p", "model": "a"}, "blue": {"provider": "p", "model": "b"}}}
+            )
+        )
