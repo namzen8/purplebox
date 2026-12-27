@@ -29,7 +29,7 @@ def test_help_lists_every_command_group():
 
 
 def test_an_unimplemented_command_says_so_and_exits_one():
-    result = runner.invoke(app, ["matches", "list"])
+    result = runner.invoke(app, ["knowledge", "sync"])
     assert result.exit_code == USER_ERROR
     assert "not implemented yet" in result.output
 

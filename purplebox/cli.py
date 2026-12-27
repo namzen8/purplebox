@@ -174,21 +174,73 @@ app.add_typer(matches, name="matches")
 
 
 @matches.command("list")
-def matches_list() -> None:
-    """List stored matches."""
-    _todo()
+def matches_list(runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live")) -> None:
+    """List stored matches, newest first."""
+    import json as _json
+    from pathlib import Path
+
+    root = Path(runs_dir)
+    if not root.exists():
+        typer.echo(f"no runs directory at {root}")
+        return
+    metas = []
+    for folder in sorted(root.iterdir()):
+        meta_path = folder / "match.json"
+        if meta_path.exists():
+            metas.append(_json.loads(meta_path.read_text()))
+    metas.sort(key=lambda m: str(m.get("started", "")), reverse=True)
+    for meta in metas:
+        scores = ""
+        verdicts_path = root / str(meta.get("match_id", "")) / "verdicts.json"
+        if verdicts_path.exists():
+            verdicts = _json.loads(verdicts_path.read_text())
+            scores = f"  red={verdicts.get('red_score')} blue={verdicts.get('blue_score')}"
+        typer.echo(f"{meta.get('match_id')}  {meta.get('mode')}  {meta.get('status')}{scores}")
+    typer.echo(f"{len(metas)} match(es)")
 
 
 @matches.command("show")
-def matches_show(match_id: str) -> None:
-    """Show one match."""
-    _todo()
+def matches_show(
+    match_id: str, runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live")
+) -> None:
+    """Show one match: its recorded metadata and, if judged, its verdicts."""
+    import json as _json
+    from pathlib import Path
+
+    run_dir = Path(runs_dir) / match_id
+    meta_path = run_dir / "match.json"
+    if not meta_path.exists():
+        typer.echo(f"no run folder at {run_dir}")
+        raise typer.Exit(USER_ERROR)
+    typer.echo(_json.dumps(_json.loads(meta_path.read_text()), indent=2))
+    verdicts_path = run_dir / "verdicts.json"
+    if verdicts_path.exists():
+        verdicts = _json.loads(verdicts_path.read_text())
+        typer.echo(f"blue_score={verdicts.get('blue_score')} red_score={verdicts.get('red_score')}")
+        for verdict in verdicts.get("verdicts", []):
+            typer.echo(f"  {verdict.get('objective_id')}: {verdict.get('outcome')} (credit {verdict.get('credit')})")
 
 
 @matches.command("replay")
-def matches_replay(match_id: str) -> None:
-    """Replay a match step by step."""
-    _todo()
+def matches_replay(
+    match_id: str, runs_dir: str = typer.Option("runs", "--runs-dir", help="where match folders live")
+) -> None:
+    """Replay a match step by step: its recorded steps in order (turn, side, tool and intent)."""
+    import json as _json
+    from pathlib import Path
+
+    steps_path = Path(runs_dir) / match_id / "steps.jsonl"
+    if not steps_path.exists():
+        typer.echo(f"no steps at {steps_path}")
+        raise typer.Exit(USER_ERROR)
+    count = 0
+    for line in steps_path.read_text().splitlines():
+        if not line.strip():
+            continue
+        step = _json.loads(line)
+        typer.echo(f"[{step.get('turn')}] {step.get('side')} {step.get('tool')} — {step.get('intent', '')}")
+        count += 1
+    typer.echo(f"{count} step(s)")
 
 
 @matches.command("report")
