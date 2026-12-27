@@ -112,6 +112,7 @@ def test_networks_all_internal_reads_docker(monkeypatch):
     def fake_run(cmd, **kwargs):
         class R:
             stdout = ""
+
         r = R()
         if "ps" in cmd:
             r.stdout = "containerid\n"
@@ -127,6 +128,7 @@ def test_networks_all_internal_reads_docker(monkeypatch):
     def fake_run_external(cmd, **kwargs):
         class R:
             stdout = ""
+
         r = R()
         if "ps" in cmd:
             r.stdout = "containerid"

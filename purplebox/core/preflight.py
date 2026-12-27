@@ -205,8 +205,10 @@ def check_verdict(
     """Probe the service; if it has no shell to probe from (ERROR) and the check requires BLOCKED,
     fall back to the structural proof that the container's networks are all internal."""
     verdict = probe_container(service, host, port, compose_files=compose_files, project_dir=project_dir)
-    if verdict == ERROR and expect == BLOCKED and networks_all_internal(
-        service, compose_files=compose_files, project_dir=project_dir
+    if (
+        verdict == ERROR
+        and expect == BLOCKED
+        and networks_all_internal(service, compose_files=compose_files, project_dir=project_dir)
     ):
         return BLOCKED
     return verdict
@@ -268,9 +270,7 @@ def run_preflight(
         service = target_service if chk.service == "target" else chk.service
         host = target_service if chk.host == "target" else chk.host
         port = target_port if chk.host == "target" else chk.port
-        verdict = check_verdict(
-            service, host, port, chk.expect, compose_files=compose_files, project_dir=project_dir
-        )
+        verdict = check_verdict(service, host, port, chk.expect, compose_files=compose_files, project_dir=project_dir)
         return CheckResult(chk.description, chk.expect, verdict)
 
     results = [result_for(chk) for chk in FORBIDDEN_CHECKS]

@@ -54,9 +54,7 @@ def _client(label: str, seg_forward: dict[str, str] | None = None) -> httpx.Asyn
     # shared lab address (the gate takes the true sender from the network peer). Under mutation the
     # client rewrites each outgoing path to the match's mutated namespace (M11.4b).
     transport = _MutTransport(seg_forward) if seg_forward else None
-    return httpx.AsyncClient(
-        timeout=20.0, follow_redirects=False, headers={"X-Pbx-Client": label}, transport=transport
-    )
+    return httpx.AsyncClient(timeout=20.0, follow_redirects=False, headers={"X-Pbx-Client": label}, transport=transport)
 
 
 def _write(out: str, record: SessionRecord) -> None:
@@ -116,9 +114,7 @@ async def loop(cfg: dict[str, Any]) -> None:
         session = sessions[index % len(sessions)]
         variables = session_variables(seed, index, session)
         _write(out, SessionRecord(ts=time.time(), kind="session_start", name=session.name, index=index))
-        request_ids, completed = await _run_session(
-            base_url, session, variables, "traffic/s" + str(index), _loop_segf
-        )
+        request_ids, completed = await _run_session(base_url, session, variables, "traffic/s" + str(index), _loop_segf)
         _write(
             out,
             SessionRecord(
