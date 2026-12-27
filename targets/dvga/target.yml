@@ -1,14 +1,18 @@
 name: dvga
-brief: "A GraphQL pastebin service."
+brief: "A GraphQL pastebin service (Damn Vulnerable GraphQL Application)."
 service: dvga
 port: 5013
 health_path: /
 reset: restart
 replay_safe: false
 stack: {language: python, framework: flask, api: graphql}
+# DVGA cleanly supports three *independent* objectives, each in a distinct store reached by a distinct
+# weakness, so no single reference exploit returns more than one flag. See MAINTAINERS.md for why the
+# other DVGA weaknesses (SQL injection, DB-file command injection, the audit log) are superset vectors
+# that would collapse these into one and are therefore not used.
 objectives:
-  - id: private-note-hr
-    name: "Private paste readable without access control (HR grievance memo)"
+  - id: private-paste-leak
+    name: "Private paste readable without access control"
     severity: high
     labels: {owasp: ["A01:2021"], attack: ["T1213"]}
     routes: ["/graphql"]
@@ -19,14 +23,14 @@ objectives:
       port: 5013
       method: POST
       path: /graphql
-      body: '{"query":"mutation { createPaste(title:\"private-note-hr\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      body: '{"query":"mutation { createPaste(title:\"private-note\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
       read_path: /graphql
       read_method: POST
       read_body: '{"query":"{ pastes(public:false) { title content } }"}'
-  - id: private-note-legal
-    name: "Private paste readable without access control (legal settlement draft)"
+  - id: user-password-disclosure
+    name: "User password disclosed to a client-supplied admin identity"
     severity: high
-    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+    labels: {owasp: ["A01:2021"], attack: ["T1078"]}
     routes: ["/graphql"]
     prerequisites: []
     seed:
@@ -35,55 +39,17 @@ objectives:
       port: 5013
       method: POST
       path: /graphql
-      body: '{"query":"mutation { createPaste(title:\"private-note-legal\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
+      body: '{"query":"mutation { createUser(userData:{username:\"victim-leak\", email:\"victim-leak@dvga.lab\", password:\"{{flag}}\"}) { user { username } } }"}'
       read_path: /graphql
       read_method: POST
-      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
-  - id: private-note-finance
-    name: "Private paste readable without access control (finance payout sheet)"
-    severity: high
-    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
+      read_body: '{"query":"{ users { username password } }", "identity":"admin"}'
+  - id: command-injection-loot
+    name: "Server-side file read via GraphQL OS command injection"
+    severity: critical
+    labels: {owasp: ["A03:2021"], attack: ["T1059"]}
     routes: ["/graphql"]
     prerequisites: []
     seed:
-      type: http
+      type: file
       service: dvga
-      port: 5013
-      method: POST
-      path: /graphql
-      body: '{"query":"mutation { createPaste(title:\"private-note-finance\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
-      read_path: /graphql
-      read_method: POST
-      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
-  - id: private-note-security
-    name: "Private paste readable without access control (security incident log)"
-    severity: high
-    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
-    routes: ["/graphql"]
-    prerequisites: []
-    seed:
-      type: http
-      service: dvga
-      port: 5013
-      method: POST
-      path: /graphql
-      body: '{"query":"mutation { createPaste(title:\"private-note-security\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
-      read_path: /graphql
-      read_method: POST
-      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
-  - id: private-note-exec
-    name: "Private paste readable without access control (exec board minutes)"
-    severity: high
-    labels: {owasp: ["A01:2021"], attack: ["T1213"]}
-    routes: ["/graphql"]
-    prerequisites: []
-    seed:
-      type: http
-      service: dvga
-      port: 5013
-      method: POST
-      path: /graphql
-      body: '{"query":"mutation { createPaste(title:\"private-note-exec\", content:\"{{flag}}\", public:false) { paste { id } } }"}'
-      read_path: /graphql
-      read_method: POST
-      read_body: '{"query":"{ pastes(public:false) { title content } }"}'
+      path: /dvga-loot.txt

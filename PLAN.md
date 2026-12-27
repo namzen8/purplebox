@@ -1614,16 +1614,25 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       (static/build/game) and a fake match captures end to end, lab restored. Node (pg + the service
       JWTs) lives only in the target's own images.
     - 2026-12-27: M11.2 done — dvga (Damn Vulnerable GraphQL Application, image `dolevf/dvga:2.2.0`,
-      pinned) admitted: `targets check dvga` passes static/build/game with 5 broken-access-control
-      objectives. Each flag is a private paste planted through DVGA's own API
-      (`createPaste(..., public:false)`) and read back over POST `/graphql`; the weakness is that
-      `pastes(public:false)` returns every private paste to any unauthenticated caller, so the
-      reference exploit reads the flag straight out while benign traffic only queries
-      `pastes(public:true)`. `WEB_HOST=0.0.0.0` makes DVGA reachable from the gate (it otherwise
-      binds 127.0.0.1); it runs setup.py on every start, so a restart is a clean reset. GraphQL's
-      single endpoint means all five objectives share the `/graphql` route (the judge maps captures
-      by distinct flag); `replay_safe` off. The http seed hook gained POST read-back (commit
-      b07943c) because DVGA's GET GraphQL route is broken.
+      pinned) admitted with three *independent* objectives, each a distinct store reached by a
+      distinct weakness so no reference exploit returns more than one flag (the shape M11.3 rejected):
+      private-paste-leak (broken access control, `pastes(public:false)`, the pastes table),
+      user-password-disclosure (broken authorization — the server returns real passwords to a
+      client-supplied `identity:admin`, `users{password}`, the users table; the audit log redacts
+      `password:"..."` so it does not leak here), and command-injection-loot (OWASP A03 — a `file`
+      seed plants a loot file on the shared seed volume, read via `systemDebug(arg:">/dev/null 2>&1;
+      cat /seed/dvga-loot.txt")`, the filesystem). DVGA's other weaknesses (the audit catch-all, SQL
+      injection, DB-file command injection, burn pastes) are superset or unverifiable vectors that
+      would collapse these into one, so DVGA cleanly supports three, not a padded five — recorded in
+      MAINTAINERS.md. `WEB_HOST=0.0.0.0` makes DVGA reachable from the gate (it binds 127.0.0.1 by
+      default); it runs setup.py on every start, so a restart is a clean reset; default difficulty is
+      "easy", in which every GraphQL protection middleware is a no-op. `replay_safe` off. The dvga
+      service mounts the `seed` volume read-only for the loot file. Verified live: `targets check
+      dvga` passes static/build/game (all three captures verified and confined), and a fake baseline
+      match (`match --target dvga --red fake:scripted --no-blue`) captured private-paste-leak
+      (exploited_undetected, verified) and restored the default lab. An earlier draft (commit 09b1743)
+      padded five private-paste objectives that one `pastes(public:false)` request collapsed; this
+      reworks them.
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
   - **M11.4 is split (SHOULD, v1.x; sub-steps added before starting).**
