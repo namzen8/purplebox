@@ -128,6 +128,9 @@ def _http_plant(hook: HttpSeed, flag: str) -> None:
 
 def _http_read_back(hook: HttpSeed, flag: str) -> bool:
     url = f"http://{hook.service}:{hook.port}{hook.read_path or hook.path}"
+    if hook.read_method == "POST":  # a GraphQL/POST-only API cannot be read back with a GET
+        headers = {"Content-Type": "application/json"} if _is_json(hook.read_body) else None
+        return flag in _request("POST", url, hook.read_body.encode(), headers).text
     return flag in _request("GET", url).text
 
 

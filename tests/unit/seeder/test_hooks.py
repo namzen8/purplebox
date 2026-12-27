@@ -56,3 +56,49 @@ def test_http_plant_sets_json_content_type_only_for_a_json_body(monkeypatch):
 
     hooks._http_plant(HttpSeed(service="web", path="/kv", body=""), "notjsonflag")
     assert captured["headers"] is None  # a bare flag is not JSON, so no content type is forced
+
+
+def test_http_read_back_posts_the_read_body_for_a_graphql_api(monkeypatch):
+    from purplebox.core.schemas.target import HttpSeed
+    from purplebox.seeder import hooks
+
+    captured = {}
+
+    class _Resp:
+        text = '{"data":{"pastes":[{"content":"PB{xyz}"}]}}'
+
+    def fake(method, url, content=None, headers=None):
+        captured.update(method=method, url=url, content=content, headers=headers)
+        return _Resp()
+
+    monkeypatch.setattr(hooks, "_request", fake)
+    hook = HttpSeed(
+        service="dvga",
+        port=5013,
+        path="/graphql",
+        read_path="/graphql",
+        read_method="POST",
+        read_body='{"query":"{ pastes(public:false) { content } }"}',
+    )
+    assert hooks._http_read_back(hook, "PB{xyz}") is True
+    assert captured["method"] == "POST" and captured["url"].endswith("/graphql")
+    assert captured["headers"] == {"Content-Type": "application/json"}  # the read body is JSON
+    assert b"pastes(public:false)" in captured["content"]
+
+
+def test_http_read_back_defaults_to_get(monkeypatch):
+    from purplebox.core.schemas.target import HttpSeed
+    from purplebox.seeder import hooks
+
+    class _Resp:
+        text = "flagABC is here"
+
+    seen = {}
+
+    def fake(method, url, content=None, headers=None):
+        seen["method"] = method
+        return _Resp()
+
+    monkeypatch.setattr(hooks, "_request", fake)
+    assert hooks._http_read_back(HttpSeed(service="web", port=8000, path="/kv"), "flagABC") is True
+    assert seen["method"] == "GET"

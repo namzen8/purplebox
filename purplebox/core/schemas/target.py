@@ -34,9 +34,11 @@ class HttpSeed(BaseModel):
     service: str = Field(min_length=1)
     port: int | None = Field(default=None, ge=1, le=65535)  # None -> the adapter fills the entry service's port
     method: Literal["GET", "POST", "PUT", "PATCH"] = "POST"
-    path: str = Field(min_length=1)  # {{flag}} in body is bound; read-back GETs read_path or path
+    path: str = Field(min_length=1)  # {{flag}} in body is bound; read-back reads read_path or path
     body: str = ""
     read_path: str = ""
+    read_method: Literal["GET", "POST"] = "GET"  # POST lets read-back query a GraphQL/POST-only API
+    read_body: str = ""  # the read-back request body (e.g. a GraphQL query), sent as-is
 
 
 class ServiceSeed(BaseModel):
