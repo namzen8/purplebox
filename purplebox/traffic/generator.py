@@ -37,6 +37,9 @@ def benign_identity(rng: random.Random) -> dict[str, Any]:
     return {
         "username": rng.choice(NAMES) + format(rng.randrange(16**12), "012x"),
         "password": "pw" + format(rng.randrange(16**12), "012x"),
+        # a 10-digit phone number for APIs that require one at signup (e.g. crAPI); random per session
+        # so a thousand signups almost never collide into a duplicate-number rejection.
+        "number": "".join(rng.choice("0123456789") for _ in range(10)),
     }
 
 

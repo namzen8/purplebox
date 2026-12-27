@@ -180,6 +180,21 @@ def _dsn(root: dict[str, Any], service: str) -> str:
     )
 
 
+def _seed_compose(target: Target, own: OwnSpec | None) -> dict[str, Any]:
+    """The compose a SQL seed derives its DSN from: the root lab compose, plus a swapped-in standard
+    target's own services so the seeder reaches that target's own datastore (e.g. crAPI's postgresdb,
+    not just labshop's root db). A BYO (own) target already supplies explicit dsns, so it is unchanged."""
+    import yaml
+
+    root: dict[str, Any] = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    if own is None and target.service != LAB_TARGET_SERVICE:
+        compose_path = resolve_target_dir(target.name) / "compose.yml"
+        if compose_path.exists():
+            own_compose = yaml.safe_load(compose_path.read_text())
+            root = {**root, "services": {**(root.get("services") or {}), **(own_compose.get("services") or {})}}
+    return root
+
+
 def _hook_body(
     objective: Objective, flag: str, root: dict[str, Any], dsns: dict[str, str] | None = None
 ) -> dict[str, Any]:
@@ -534,7 +549,6 @@ def run_baseline(
     own: OwnSpec | None = None,
 ) -> Path:
     """Run red alone against a target and write the eight judged files to runs/<match_id>/."""
-    import yaml
 
     target = own.target if own is not None else load_target(resolve_target_dir(target_name))
     _require_preflight()
@@ -546,7 +560,7 @@ def run_baseline(
         )
     run_dir = Path("runs") / match_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    root = _seed_compose(target, own)
     flags = flags_for(seed, [o.id for o in target.objectives])
     flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
 
@@ -708,7 +722,6 @@ def run_match(
     it, so a lever has its hold window and a late alert its grace. A failed component ends the match
     with status 'failed' and no verdicts.json; a finally always stops the agents and traffic and
     resets the gate so the next match starts clean."""
-    import yaml
 
     if own is not None and replay_of:
         raise RuntimeError("cannot replay an own target")
@@ -764,7 +777,7 @@ def run_match(
         )
     run_dir = Path("runs") / match_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    root = _seed_compose(target, own)
     flags = flags_for(seed, [o.id for o in target.objectives])
     flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
 
@@ -1421,7 +1434,6 @@ def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
     the runner, and confirm the flag is reachable again (FR-JDG-3). Returns {objective_id: confirmed}.
     The same seed re-plants the same flags, so a capture that still appears is reproducible, not a
     one-off artifact of the recorded run."""
-    import yaml
 
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "match.json").read_text())
@@ -1434,7 +1446,7 @@ def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
     target = load_target(resolve_target_dir(target_name))
     flags = flags_for(seed, [o.id for o in target.objectives])
     flag_hashes = {hashlib.sha256(flag.encode()).hexdigest(): oid for oid, flag in flags.items()}
-    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    root = _seed_compose(target, None)
     _reset_and_seed(target, seed, flags, flag_hashes, root)
 
     steps = ledger_mod.read_jsonl(run_dir / "steps.jsonl")

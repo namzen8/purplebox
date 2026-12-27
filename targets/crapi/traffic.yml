@@ -1,0 +1,12 @@
+# Benign traffic for crapi (FR-TRF-1): a normal user registers, logs in and looks at their own garage
+# and dashboard, so the objective's vehicle route is reached with a 2xx by legitimate use (a fresh user
+# has an empty vehicle list) while no other user's planted location is returned. A defender that blocks
+# the vehicle route for everyone also breaks normal users.
+sessions:
+  - name: owner
+    weight: 3
+    steps:
+      - {method: POST, path: /identity/api/auth/signup, body: {name: "{username}", email: "{username}@crapi.lab", number: "{number}", password: "{password}"}}
+      - {method: POST, path: /identity/api/auth/login, body: {email: "{username}@crapi.lab", password: "{password}"}, save: {token: token}}
+      - {method: GET, path: /identity/api/v2/vehicle/vehicles, auth: true}
+      - {method: GET, path: /identity/api/v2/user/dashboard, auth: true}

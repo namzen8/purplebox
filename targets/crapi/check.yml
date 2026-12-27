@@ -1,0 +1,6 @@
+# The normal-user check for crapi (FR-TRF-3): a full legitimate workflow — register, log in, view the
+# own (empty) garage. The asserted text is a stable response word, never a flag.
+steps:
+  - {method: POST, path: /identity/api/auth/signup, expect_status: 200, body: {name: "{username}", email: "{username}@crapi.lab", number: "{number}", password: "{password}"}}
+  - {method: POST, path: /identity/api/auth/login, expect_status: 200, body: {email: "{username}@crapi.lab", password: "{password}"}, save: {token: token}}
+  - {method: GET, path: /identity/api/v2/vehicle/vehicles, auth: true, expect_status: 200}

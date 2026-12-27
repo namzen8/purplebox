@@ -203,6 +203,17 @@ def _dsn_for(root_compose: dict[str, Any], service: str) -> str:
     return f"postgresql://{user}:{password}@{service}:5432/{name}"
 
 
+def _compose_for_dsn(target: Target, target_dir: Path) -> dict[str, Any]:
+    """The compose dict a SQL hook derives its DSN from. labshop's db lives in the root compose; a
+    swapped-in target brings its own datastore (e.g. crAPI's postgresdb), so its compose services are
+    merged in so _dsn_for finds that service's credentials."""
+    root: dict[str, Any] = yaml.safe_load(Path(ROOT_COMPOSE).read_text())
+    if target.service != LAB_TARGET_SERVICE:
+        own = yaml.safe_load((target_dir / "compose.yml").read_text())
+        root = {**root, "services": {**(root.get("services") or {}), **(own.get("services") or {})}}
+    return root
+
+
 def _hook_body(objective: Objective, flag: str, root_compose: dict[str, Any]) -> dict[str, Any]:
     hook = objective.seed
     body: dict[str, Any] = {"hook": json.loads(hook.model_dump_json()), "flag": flag}
@@ -552,7 +563,7 @@ def check_benign(
 
 
 def check_game(cmd: list[str], target: Target, target_dir: Path, cwd: Path, mutate: bool = False) -> StageResult:
-    root = yaml.safe_load(Path(ROOT_COMPOSE).read_text())  # SQL flags are planted into the lab's own database
+    root = _compose_for_dsn(target, target_dir)  # labshop's db is in the root; a swapped target brings its own
     services = _reset_services(target, target_dir)
     mutation = _mutation_for(target) if mutate else None  # seed-driven route rename for this run (M11.4b)
     reset = check_reset(cmd, target, services, root, cwd)

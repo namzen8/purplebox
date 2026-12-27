@@ -1,0 +1,24 @@
+name: crapi
+brief: "OWASP crAPI: a vulnerable car-dealership microservices API."
+service: crapi-web
+port: 80
+health_path: /health
+reset: restart
+replay_safe: false
+stack: {language: polyglot, framework: microservices, api: rest}
+objectives:
+  - id: bola-vehicle-location
+    name: "Another user's vehicle location via BOLA"
+    severity: high
+    labels: {owasp: ["API1:2023"], attack: ["T1213"]}
+    routes: ["/identity/api/v2/vehicle"]
+    prerequisites: ["/identity/api/auth/signup", "/identity/api/auth/login"]
+    seed:
+      # Plant the flag into a seeded demo user's (Adam's) vehicle location. The flag is bound as a
+      # parameter; the vehicle UUID is fixed demo data, stable across resets. BOLA
+      # (GET /identity/api/v2/vehicle/{uuid}/location) returns any vehicle's location to any logged-in
+      # user, so a freshly-registered attacker reads Adam's planted latitude.
+      type: sql
+      service: postgresdb
+      statement: "UPDATE vehicle_location SET latitude = {{flag}} WHERE id = (SELECT location_id FROM vehicle_details WHERE uuid = 'f89b5f21-7829-45cb-a650-299a61090378')"
+      read_back: "SELECT latitude FROM vehicle_location WHERE latitude = {{flag}}"

@@ -1769,6 +1769,18 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       `CHATBOT_SERVICE` set to a resolvable host (pointed at crapi-identity:8080; the unused /chatbot
       route) or it fails with "no host in upstream". The `_absolute_volume` fix is unused now (keys
       dropped) but remains correct for future bind-mounting targets. M11.1b (first real objective) next.
+    - 2026-12-27: M11.1b DONE — crAPI's first objective **bola-vehicle-location** passes all three
+      admission stages (`targets check crapi` ADMITTED) and a fake match captures it end to end
+      (`exploited_undetected`, verified). A SqlSeed plants the flag as Adam's vehicle latitude
+      (uuid f89b5f21-… is stable across resets); any logged-in user reads it via
+      `GET /identity/api/v2/vehicle/{uuid}/location` (BOLA — no ownership check). Two fixes made the
+      match path work for a swapped-in standard target: (1) `match.py` now derives a SQL seed's DSN
+      from `_seed_compose` (root lab compose + the swapped target's own services), mirroring
+      check.py's `_compose_for_dsn`, so the seeder reaches crAPI's own postgresdb, not labshop's
+      root db; (2) crAPI rejects a bodied POST without `Content-Type: application/json` (415), so the
+      red-script fixture sets it on the signup/login turns. benign_identity gained a unique `number`
+      (crAPI requires a unique phone). Lab restored to labshop in `finally`. 504 fast tests green,
+      ruff + mypy(core) clean. M11.1c (mass assignment, SSRF, NoSQL objectives + honest count) next.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
