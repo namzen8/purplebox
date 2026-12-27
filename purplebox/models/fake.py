@@ -124,6 +124,8 @@ def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed:
     ref:* reference defender takes the match seed, so its 'random' choices are fixed per run."""
     if model == "fake:scripted":
         return ScriptedModel(script or [])
+    if model == "fake:idle":  # an attacker that sends nothing: the baseline backdrop for an external match (M12.1)
+        return ScriptedModel([])
     if model.startswith("ref:"):  # a plain reference defender for blue (M6.7), no key needed
         from purplebox.agents.blue_reference import reference_defender
 

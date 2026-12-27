@@ -63,3 +63,12 @@ def test_build_model_rejects_a_key_dependent_model() -> None:
         assert "key-dependent" in str(error)
     else:
         raise AssertionError("expected a ValueError for a real model string")
+
+
+def test_fake_idle_is_a_scripted_model_that_does_nothing() -> None:
+    # fake:idle is the baseline backdrop for an external match (M12.1): it sends no tool call, so the
+    # agent loop ends at once with no requests.
+    model = build_model("fake:idle")
+    assert isinstance(model, ScriptedModel)
+    reply = model.call([], [])
+    assert reply.tool_calls == []
