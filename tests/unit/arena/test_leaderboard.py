@@ -11,8 +11,14 @@ from typing import Any
 from purplebox.arena.leaderboard import REFERENCE_DEFENDERS, assign_ranks, build_leaderboard
 
 
-def _row(model: str, mean: float | None, interval, runs: int) -> dict[str, Any]:
-    return {"model": model, "mean": mean, "interval": interval, "runs": runs}
+def _row(model: str, mean: float | None, interval, runs: int, counted: int | None = None) -> dict[str, Any]:
+    return {
+        "model": model,
+        "mean": mean,
+        "interval": interval,
+        "runs": runs,
+        "counted": runs if counted is None else counted,
+    }
 
 
 def test_overlapping_intervals_share_a_rank():
@@ -38,6 +44,13 @@ def test_ties_are_transitive_through_a_wide_interval():
 
 def test_fewer_than_five_runs_is_not_ranked():
     rows = [_row("a", 0.5, (0.4, 0.6), 4), _row("b", 0.3, (0.2, 0.4), 5)]
+    by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
+    assert by_model == {"a": None, "b": 1}
+
+
+def test_runs_left_out_of_the_mean_do_not_count_toward_the_rank_gate():
+    # Five eligible runs but only two scored into the mean: not enough to rank (NFR-FAIR-2).
+    rows = [_row("a", 0.5, (0.4, 0.6), 5, counted=2), _row("b", 0.3, (0.2, 0.4), 5)]
     by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
     assert by_model == {"a": None, "b": 1}
 

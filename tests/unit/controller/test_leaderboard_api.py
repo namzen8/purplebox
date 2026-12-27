@@ -9,9 +9,24 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from purplebox import __version__
+from purplebox.arena.eligibility import target_version
 from purplebox.controller.api import add_match_api
+from purplebox.knowledge.index import knowledge_version
+from purplebox.targets.check import resolve_target_dir
+from purplebox.targets.loader import load_target
 
 TOKEN = "test-token"
+
+
+def _live_versions() -> dict[str, str]:
+    # The versions build_data compares against, so the fixture run is eligible (not version-mismatched).
+    return {
+        "scoring": "v1",
+        "knowledge": knowledge_version(),
+        "purplebox": __version__,
+        "target": target_version(load_target(resolve_target_dir("labshop"))),
+    }
 
 
 def _run(runs: Path, run_id: str) -> None:
@@ -32,7 +47,7 @@ def _run(runs: Path, run_id: str) -> None:
                     "red": {"provider": "fake", "model": "scripted"},
                     "blue": {"provider": "ref", "model": "nothing"},
                 },
-                "versions": {"scoring": "v1", "knowledge": "k", "purplebox": "0.0.0", "target": "t"},
+                "versions": _live_versions(),
             }
         )
     )
@@ -55,13 +70,14 @@ def test_leaderboard_needs_the_token(tmp_path):
     assert client.get("/api/leaderboard").status_code == 401
 
 
-def test_leaderboard_returns_the_tables_with_the_token(tmp_path):
+def test_leaderboard_counts_an_eligible_run_with_the_token(tmp_path):
     runs = tmp_path / "runs"
     _run(runs, "labshop-s1-aaaa")
     client = _client(runs)
     res = client.get("/api/leaderboard", headers={"Authorization": f"Bearer {TOKEN}"})
     assert res.status_code == 200
     data = res.json()
-    assert "red" in data and "blue" in data
-    blue_models = {r["model"] for r in data["blue"]}
-    assert "ref:nothing" in blue_models  # the reference defenders are always listed
+    nothing = next(r for r in data["blue"] if r["model"] == "ref:nothing")
+    assert nothing["runs"] == 1  # the eligible fixture run is actually counted, not just listed
+    assert {r["model"] for r in data["blue"]} >= {f"ref:{n}" for n in ("nothing", "threshold", "fixed-path-alert")}
+    assert data["red"][0]["model"] == "fake:scripted" and data["red"][0]["runs"] == 1

@@ -106,7 +106,9 @@ def assign_ranks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         row["rank"] = None
 
     def _rankable(r: dict[str, Any]) -> bool:
-        return r.get("mean") is not None and r.get("interval") is not None and r.get("runs", 0) >= MIN_RANK_RUNS
+        # Gate on the matches actually in the mean, not every eligible run (a blue with runs left out
+        # of its mean must not be ranked on fewer than MIN_RANK_RUNS scored matches, NFR-FAIR-2).
+        return r.get("mean") is not None and r.get("interval") is not None and r.get("counted", 0) >= MIN_RANK_RUNS
 
     rankable = sorted((r for r in rows if _rankable(r)), key=lambda r: r["mean"], reverse=True)
     i = 0
@@ -193,6 +195,7 @@ def _red_rows(collected: Collected, out_dir: Path, runs_dir: Path) -> list[dict[
             {
                 "model": model,
                 "runs": len(entries),
+                "counted": len(scores),  # red scores every eligible match, so counted == runs
                 "mean": _mean(scores),
                 "interval": _interval(scores),
                 "cost_per_match": _mean([e[2].get("cost_usd", {}).get("red", 0.0) for e in entries]),
@@ -223,6 +226,7 @@ def _blue_rows(collected: Collected, out_dir: Path, runs_dir: Path) -> list[dict
             {
                 "model": model,
                 "runs": len(entries),
+                "counted": len(scores),  # matches actually in the mean (measurable and scored)
                 "measurable": len(counted),
                 "measurable_share": (len(counted) / len(entries)) if entries else None,
                 "mean": _mean(scores),
