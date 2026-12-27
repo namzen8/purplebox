@@ -1,0 +1,4 @@
+# The normal-user check for juice-shop (FR-TRF-3): a user searches products and gets a well-formed
+# JSON response. The asserted text is the REST envelope, never a flag.
+steps:
+  - {method: GET, path: "/rest/products/search?q=apple", expect_status: 200, expect_contains: "status"}

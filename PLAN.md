@@ -1693,6 +1693,20 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       holds across enough stores; fewer, recorded honestly, if not), the reachability captures, benign
       coverage, and MAINTAINERS.md recording the SQLite/superset reasoning and any count below five.
 
+  - 2026-12-27: M11.5b done — juice-shop admitted (`targets check juice-shop` passes static/build/game)
+    and a fake baseline match captured union-sqli-user-leak (exploited_undetected, verified), lab
+    restored. Thin slice: register a victim through `POST /api/Users` (anonymous, no captcha) with the
+    flag as its username, then extract it with a UNION SQLi in `GET /rest/products/search` (nine
+    Products columns). Two infrastructure bugs surfaced and were fixed with regression tests. (1) The
+    gate forwarded httpx's already-decompressed response body while keeping the upstream
+    `Content-Encoding` header, so a compressing target (Juice Shop gzips responses) made the client's
+    httpx fail with "incorrect header check"; the gate now drops `content-encoding` (it already dropped
+    `content-length`). (2) The match preflight proved a target sealed by exec'ing a shell probe inside
+    it, which a distroless image (no shell/python/wget, only `/nodejs/bin/node`) cannot run; the
+    preflight now falls back to a structural proof — the target egress check passes only when every
+    network the container is on is internal, and fails closed otherwise. The juice-shop healthcheck
+    uses the absolute node path. M11.5c (the remaining distinct-store objectives) is next.
+
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
   Split into M12.1a (the external-player adapter and transport inside the match child) and M12.1b

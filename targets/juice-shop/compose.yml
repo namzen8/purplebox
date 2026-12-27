@@ -1,0 +1,15 @@
+# OWASP Juice Shop as a purplebox target (M11.5). Pinned image. Juice Shop rebuilds its in-container
+# SQLite database on every start, so a restart (the only reset the lab can do) returns a clean app.
+# Results are labelled a well-known target. Never deploy it.
+name: juice-shop
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:v17.1.1
+    labels: {purplebox.role: target}
+    healthcheck:
+      # distroless image: node is at /nodejs/bin/node and not on PATH; no shell/curl/wget available.
+      test: ["CMD", "/nodejs/bin/node", "-e", "require('http').get('http://127.0.0.1:3000/rest/admin/application-version',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 30s
