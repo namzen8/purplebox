@@ -20,9 +20,9 @@ not commit secrets or dotenv files.
 ## Adding a standard target
 
 1. Create `targets/<name>/` with `compose.yml` (images pinned, the app on the `backend` network only),
-   `target.yml`, `traffic.yml` and `check.yml`. See [targets.md](targets.md) for every field.
+   `target.yml`, `traffic.yml` and `check.yml`. See [targets.md](docs/targets.md) for every field.
 2. Define at least one **objective** with a seed hook and its judge-only `routes` and `prerequisites`
-   (see [objectives.md](objectives.md)). Keep the maintainer notes (where each flag sits) out of any
+   (see [objectives.md](docs/objectives.md)). Keep the maintainer notes (where each flag sits) out of any
    file shown to agents.
 3. Make the benign-traffic profile and the normal-user check exercise every objective's routes and
    prerequisites, densely enough that every 60-second window holds well over `min_window_benign`
