@@ -1629,6 +1629,14 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
     - **M11.4c** compare red scores with and without mutation in `docs/benchmarks.md`. (needs model keys)
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).
   - **Verify:** `uv run purplebox targets check juice-shop` passes all three stages.
+  - 2026-12-27: image pullable (verified `docker manifest inspect bkimminich/juice-shop:v17.1.1`).
+    Investigated live: the file-hook forced-browsing vector through `/ftp` is obstructed by Juice Shop
+    internals — its download route handles only a single-segment `/ftp/:file` (a mounted subdir's files
+    return 403 "only .md and .pdf allowed"), and a read-only mount over `/ftp` root breaks startup
+    (Juice Shop writes to `/ftp` at boot, so the app 404s). So file objectives need another vector and
+    http-hook objectives need access-controlled plants (register a victim via `/api/Users`, plant behind
+    its auth, exploit by IDOR/JWT) — per-challenge Juice Shop work. M11.5 is a deliberate app-specific
+    build, not a quick win; deferred with this evidence (not resource-blocked).
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
