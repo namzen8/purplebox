@@ -1741,6 +1741,17 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
     - **M11.1c** the remaining distinct-weakness objectives (BOLA, mass assignment, SSRF in the
       workshop merchant endpoint, NoSQL injection in community), reachability captures, benign coverage,
       and MAINTAINERS.md recording the dropped AI services and the honest objective count.
+    - M11.1a infra detail (from scouting the env blocks): pin `VERSION=1.1.6` (a released tag, not
+      latest/develop — crapi-identity tags include 1.1.6). crapi-identity bind-mounts `./keys` (its JWT
+      signing keys) at /app/keys; `_files_for` rewrites build contexts and networks but NOT volume
+      source paths, so a relative bind resolves against the root compose dir, not the target dir (the
+      bug class `_absolute_build` fixed). So M11.1a must first extend `_files_for` to rewrite a
+      relative volume source to an absolute path under the target dir (with a unit test, verified live
+      by the crAPI build), and vendor crAPI's keys into `targets/crapi/keys`. Inter-service config is
+      plain and sealable (`DB_HOST=postgresdb`, `MONGO_DB_HOST=mongodb`,
+      `IDENTITY_SERVICE=crapi-identity:8080`, `JWT_SECRET=crapi`, `TLS_ENABLED=false`); mailhog is
+      internal so email works with no egress; every back-end service has an `/app/health.sh`
+      healthcheck. Postgres creds: db `crapi`, user `admin`, password `crapisecretpassword`.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
