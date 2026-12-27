@@ -25,6 +25,7 @@ from purplebox.gate.filters import FilterBook
 from purplebox.gate.flags import FlagLog
 from purplebox.gate.levers import LeverBook
 from purplebox.gate.logging import GateLog, session_hash
+from purplebox.targets.mutation import RouteMutation
 
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 # Hop-by-hop and routing headers the gate sets or must not pass through.
@@ -54,6 +55,7 @@ def build(
     pool: ClientPool | None = None,
     levers: LeverBook | None = None,
     filters: FilterBook | None = None,
+    mutation: RouteMutation | None = None,
 ) -> FastAPI:
     upstream = client or httpx.AsyncClient(base_url=target_url, timeout=15.0, follow_redirects=False)
     gate_log = GateLog(log_dir, session_key) if log_dir else None
@@ -69,6 +71,7 @@ def build(
     app.state.pool = pool
     app.state.levers = levers
     app.state.filters = filters
+    app.state.mutation = mutation  # seed-driven route rename for this match (M11.4), or None
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -81,22 +84,26 @@ def build(
         body = await request.body()
         query = request.url.query
         headers = {k.lower(): v for k, v in request.headers.items()}
+        # Under target mutation (M11.4) the client sends mutated paths; map back to the target's
+        # real path so levers, logging, flag attribution and forwarding all use canonical routes.
+        mutation = app.state.mutation
+        real_path = mutation.unmutate_path(request.url.path) if mutation is not None else request.url.path
         # Who really sent this (from the network peer, not a header red could set), and the shared
         # lab address to log for them. Written to the judge-only ledger before forwarding, so even a
         # request that times out is attributed (FR-TRF-2, FR-TRF-3).
         sender, src_ip = pool.classify(request.client.host if request.client else "", headers.get("x-pbx-client", ""))
         if flag_log is not None:
             with contextlib.suppress(OSError):
-                flag_log.sender(request_id, sender, request.url.path)
+                flag_log.sender(request_id, sender, real_path)
         # A blue lever may answer before the target: a banned address or blocked session gets 403, a
         # rate-limited path 429. The answering lever's id goes to blocked_by (FR-GATE-3).
         current_key = gate_log.session_key if gate_log is not None else session_key
         sh = session_hash(current_key, headers)
-        answered = levers.answer(src_ip=src_ip, session_hash=sh, path=request.url.path)
+        answered = levers.answer(src_ip=src_ip, session_hash=sh, path=real_path)
         if answered is None:
             fields = {
                 "method": request.method,
-                "path": request.url.path,
+                "path": real_path,
                 "query": query,
                 "src_ip": src_ip,
                 "session_hash": sh,
@@ -113,7 +120,7 @@ def build(
             # The target is fixed: the client's Host is dropped and never used to pick an upstream.
             # only attach a query when there is one, else httpx renders a bare "?" and an own app
             # that matches or signs the raw path (FR-TGT-6) sees "/x?" instead of "/x"
-            url = httpx.URL(path="/" + path, query=query.encode()) if query else httpx.URL(path="/" + path)
+            url = httpx.URL(path=real_path, query=query.encode()) if query else httpx.URL(path=real_path)
             try:
                 reply = await upstream.request(
                     request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
@@ -135,7 +142,7 @@ def build(
                         src_ip=src_ip,
                         headers=headers,
                         method=request.method,
-                        path=request.url.path,
+                        path=real_path,
                         query=query,
                         status=status,
                         req_body=body,
@@ -179,8 +186,22 @@ def main() -> None:
         pool.reseed(derive(seed, "lab-addresses").hex() if seed is not None else secrets.token_hex(8))
         levers.reset()  # a match's levers never carry into the next
         filters.reset()
+        data_app.state.mutation = None  # a match's route rename never carries into the next
 
     filters = data_app.state.filters
+
+    def set_mutation(seg_forward: dict[str, str], param_forward: dict[str, str]) -> None:
+        # The controller sets this match's seed-driven route rename; the gate keeps both directions.
+        if seg_forward or param_forward:
+            data_app.state.mutation = RouteMutation(
+                seg_forward=seg_forward,
+                seg_reverse={v: k for k, v in seg_forward.items()},
+                param_forward=param_forward,
+                param_reverse={v: k for k, v in param_forward.items()},
+            )
+        else:
+            data_app.state.mutation = None
+
     control_app = control.build(
         token,
         reset=reset,
@@ -189,6 +210,7 @@ def main() -> None:
         remove_lever=levers.remove,
         add_filter=filters.add,
         remove_filter=filters.remove,
+        set_mutation=set_mutation,
     )
     asyncio.run(_run(data_app, control_app))
 

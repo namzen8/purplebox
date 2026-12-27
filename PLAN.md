@@ -1626,6 +1626,12 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       log; the reachability harness and benign traffic mutate their authored paths; a per-match
       mutation toggle. **Verify:** `targets check` with mutation on still admits; two seeds give
       different wire paths. (needs live Docker)
+      - 2026-12-27: gate-side done — `gate/app.py` un-mutates the path (mutated→canonical) before
+        levers, forwarding, flag attribution and logging, so the target and judge only ever see
+        canonical routes; a `/mutation` control endpoint (token-gated, cleared at reset) sets the
+        per-match map. In-process tests in `tests/unit/gate/test_mutation.py`. The consumer — a
+        `--mutate` toggle that sets the gate map and mutates the reachability/benign/check client
+        paths, then live-verifies — remains (b2).
     - **M11.4c** compare red scores with and without mutation in `docs/benchmarks.md`. (needs model keys)
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).
   - **Verify:** `uv run purplebox targets check juice-shop` passes all three stages.

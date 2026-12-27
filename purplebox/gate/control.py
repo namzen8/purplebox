@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from purplebox.core.preflight import BLOCKED, self_probe
 
@@ -49,6 +49,12 @@ class UnfilterRequest(BaseModel):
     id: str
 
 
+class MutationRequest(BaseModel):
+    # Seed-driven route/parameter rename for this match (M11.4); empty clears mutation.
+    seg_forward: dict[str, str] = Field(default_factory=dict)
+    param_forward: dict[str, str] = Field(default_factory=dict)
+
+
 def build(
     token: str,
     reset: Callable[[int | None], None],
@@ -57,6 +63,7 @@ def build(
     remove_lever: Callable[[str, str], int] | None = None,
     add_filter: Callable[..., Any] | None = None,
     remove_filter: Callable[[str], int] | None = None,
+    set_mutation: Callable[[dict[str, str], dict[str, str]], None] | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -125,5 +132,12 @@ def build(
     async def unfilter(body: UnfilterRequest, authorization: str | None = Header(default=None)) -> dict[str, int]:
         authorize(authorization)
         return {"removed": remove_filter(body.id) if remove_filter is not None else 0}
+
+    @app.post("/mutation")
+    async def mutation(body: MutationRequest, authorization: str | None = Header(default=None)) -> dict[str, int]:
+        authorize(authorization)  # the controller sets this match's route rename (safety rule 9)
+        if set_mutation is not None:
+            set_mutation(body.seg_forward, body.param_forward)
+        return {"segments": len(body.seg_forward)}
 
     return app
