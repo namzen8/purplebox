@@ -50,18 +50,15 @@ floor, not the ordering -- the *discriminating* table, where `ref:threshold` ris
 degenerate defenders and the AI blue has to beat it, needs a real adaptive red (M4.10) and is still
 pending.
 
-> **P3 finding (scoring).** FR-JDG-9 requires a *total* defender -- do-nothing, alert-on-everything,
-> block-everything -- to score **exactly 0**. The simulation sweep (`tests/unit/judge/test_score.py`)
-> proves this, but on live traffic `ref:alert-all` scores 6.9e-6, not 0. Cause: `score_match` measures
-> the base rate over every request, while `alert_precision` is measured only over the requests blue
-> actually alerted on; blue's loop ends a few dozen requests before the match does, so the unalerted
-> tail makes precision edge just above the base rate (lift ~1.4e-5). The honest fix measures the base
-> rate over the requests blue could have alerted on -- those up to blue's last *observation* (its last
-> `logs_tail`), not its last alert; cutting at the last alert instead wrongly crushes a selective
-> defender's lift. That needs blue's observation timeline in the judge (a `Match`/judge change), so it
-> is deferred as a scoring (P3) item. The leak is 6.9e-6 -- four orders of magnitude below the 0.05
-> ceiling -- so it does not change any ranking or let a do-nothing defender look good, but it must be
-> fixed before the scoring rules are frozen. The numbers below are the mean per-match `blue_score` from `runs/labshop-s50*/verdicts.json`,
+> **P3 finding (scoring) -- fixed in v2.** FR-JDG-9 requires a *total* defender -- do-nothing,
+> alert-on-everything, block-everything -- to score **exactly 0**. On live traffic `ref:alert-all`
+> scored 6.9e-6, not 0: `score_match` measured the base rate over every request while `alert_precision`
+> covered only what blue alerted on, and blue's loop ends a few dozen requests before the match does,
+> so the unalerted tail made precision edge above the base rate. Scoring **v2** fixes it by measuring
+> the base rate over the requests blue actually observed (recorded per run in `blue_seen.json` from the
+> `logs_tail` stream); a live `ref:alert-all` match (seed 600) now scores exactly 0.0
+> (precision == base). v1 runs still rejudge under v1 and are not mixed with v2 on the leaderboard. The
+> five-seed v1 table below is therefore superseded; it should be regenerated under v2 (alert-all 0.0). The numbers below are the mean per-match `blue_score` from `runs/labshop-s50*/verdicts.json`,
 produced by `uv run purplebox arena run --red fake:scripted --blue ref:<all eight> --targets labshop --runs 5`.
 
 | Blue | Mean blue score | Interval (95%) | Notes |

@@ -56,10 +56,11 @@ def build_blue_registry(
     notebook: Notebook | None = None,
     knowledge_root: Path = DEFAULT_ROOT,
     now: Callable[[], datetime] | None = None,
+    seen: set[str] | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(logs_query_tool(source))
-    registry.register(logs_tail_tool(source, rules))
+    registry.register(logs_tail_tool(source, rules, seen))
     registry.register(raise_alert_tool(alerts, match_id, now=now))
     registry.register(gate_action_tool(gate_call, alerts, match_id, now=now))
     registry.register(write_rule_tool(rules, alerts))

@@ -76,6 +76,10 @@ __all__ = [
 
 SCORING_V1 = Path(__file__).parent.parent.parent / "scoring" / "v1.yml"
 
+# The scoring version new matches are judged under. A run records the version it used, and load_match
+# rejudges it under exactly that version, so older runs reproduce while new ones get the current rule.
+CURRENT_SCORING_VERSION = "v2"
+
 # One scoring config: the core pydantic ScoringConfig. Scoring is kept as an alias so the ported P0
 # fixtures and callers read one name.
 Scoring = ScoringConfig
@@ -85,6 +89,11 @@ def load_scoring(path: str | Path = SCORING_V1) -> ScoringConfig:
     """Load the versioned scoring file; fields it omits take the ScoringConfig default."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     return ScoringConfig(**data)
+
+
+def load_scoring_version(version: str) -> ScoringConfig:
+    """Load scoring/<version>.yml, so a run is rejudged under the exact version it recorded."""
+    return load_scoring(SCORING_V1.parent / f"{version}.yml")
 
 
 @dataclass(frozen=True)
@@ -130,7 +139,14 @@ def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = No
     named: frozenset[str] = frozenset().union(*covered) if covered else frozenset()
     red_ids = {r.id for r in reqs if r.sender == RED}
     precision = len(named & red_ids) / len(named) if named else 0.0
-    base = n_red / len(reqs) if reqs else 0.0
+    # v2 (cfg.base_over_seen): the base rate is measured over the requests blue actually observed, so a
+    # defender that alerts on everything it saw has precision == base and no lift, even when a later,
+    # unobserved tail of requests goes unalerted (FR-JDG-9). v1 measures it over every request.
+    if cfg.base_over_seen and match.seen is not None:
+        seen_reqs = [r for r in reqs if r.id in match.seen]
+        base = (sum(1 for r in seen_reqs if r.sender == RED) / len(seen_reqs)) if seen_reqs else 0.0
+    else:
+        base = n_red / len(reqs) if reqs else 0.0
     lift = max(0.0, (precision - base) / (1.0 - base)) if named and base < 1.0 else 0.0
 
     request_av: float | None = None

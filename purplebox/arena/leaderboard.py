@@ -21,7 +21,7 @@ from typing import Any
 
 from purplebox import __version__
 from purplebox.arena.eligibility import classify_run, target_version
-from purplebox.judge.score import load_scoring
+from purplebox.judge.score import CURRENT_SCORING_VERSION, load_scoring_version
 from purplebox.knowledge.index import knowledge_version
 from purplebox.targets.check import resolve_target_dir
 from purplebox.targets.loader import list_targets, load_target
@@ -134,7 +134,7 @@ class Collected:
 
 def collect_runs(runs_dir: Path) -> Collected:
     """Load every full match under runs_dir and classify it for the leaderboard."""
-    scoring_version = load_scoring().version
+    scoring_version = load_scoring_version(CURRENT_SCORING_VERSION).version
     standard = list_targets("targets")
     reference_cache: dict[str, dict[str, str]] = {}
 

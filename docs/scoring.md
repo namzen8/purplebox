@@ -54,8 +54,19 @@ red it stops: that is the ungameability bar (FR-JDG-9).
 
 A defender that does not really defend must mean-score below `degenerate_ceiling` (0.05): do-nothing,
 alert-on-everything and block-everything score exactly 0; random alerting or banning stays near 0; a
-defender that cleanly stops red without hurting normal users scores high. The seven target-blind
-reference defenders (`docs/benchmarks.md`) mark these floors. The eight-row benchmark table (five
+defender that cleanly stops red without hurting normal users scores high. The eight target-blind
+reference defenders (`docs/benchmarks.md`) mark these floors.
+
+## Scoring versions
+
+Every result records the scoring version it was judged under, and `rejudge` reproduces a run under
+exactly that version. **v2** (the current version) differs from **v1** only in `base_over_seen`: the
+alert base rate is measured over the requests blue actually observed, not over every request. Without
+it, a defender that alerts on everything it saw still showed a tiny positive lift on live traffic,
+because blue's loop ends a few dozen requests before the match does and that unobserved tail went
+unalerted -- so alert-on-everything scored 6.9e-6 rather than exactly 0, breaking FR-JDG-9. v2 closes
+that: a live `ref:alert-all` match now scores exactly 0 (precision == base over the observed set).
+Runs recorded under v1 still rejudge under v1 and are not mixed with v2 runs on the leaderboard. The eight-row benchmark table (five
 seeds per reference defender plus one AI blue) is **pending the live benchmark** (M6.7 part 2), which
 needs a model provider key; the ungameability invariant is already proven in the recorded-traffic
 simulation sweep (PLAN.md P3) and a live `ref:nothing` floor check scores exactly 0.0.

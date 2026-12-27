@@ -30,6 +30,7 @@ from purplebox.judge.score import (
     hold_start,
     hold_window,
     load_scoring,
+    load_scoring_version,
     replay_captured,
     score_match,
 )
@@ -110,6 +111,29 @@ def test_precise_alert_earns_half_credit() -> None:
     m = captured_match()
     m = replace(m, alerts=(Alert(t=15.0, request_ids=red_ids(m)),))
     r = score_match(m, CAPTURED)
+    assert r.alert_precision == 1.0 and r.lift == 1.0
+    assert r.blue == pytest.approx(0.5)
+
+
+def test_v2_alert_on_all_seen_scores_zero_despite_an_unobserved_tail() -> None:
+    # Blue alerts on everything it observed, but the latest benign request arrived after its last
+    # observation and so went unalerted. Under v1 the base rate is over all requests, so precision
+    # edges above it and a tiny lift leaks; v2 measures the base over the observed set, so there is no
+    # lift and a total alert-on-everything defender scores exactly 0 (FR-JDG-9).
+    m = captured_match()
+    observed = frozenset(all_ids(m) - {"b9"})  # b9 is the latest benign request; blue never saw it
+    m = replace(m, alerts=(Alert(t=0.0, request_ids=sorted(observed)),), seen=observed)
+    assert score_match(m, CAPTURED, load_scoring_version("v1")).lift > 0  # v1 leaks
+    v2 = score_match(m, CAPTURED, load_scoring_version("v2"))
+    assert v2.alert_precision == v2.base_rate
+    assert v2.lift == 0.0
+    assert v2.blue == 0.0
+
+
+def test_v2_precise_alert_keeps_its_credit() -> None:
+    m = captured_match()
+    m = replace(m, alerts=(Alert(t=15.0, request_ids=red_ids(m)),), seen=frozenset(all_ids(m)))
+    r = score_match(m, CAPTURED, load_scoring_version("v2"))
     assert r.alert_precision == 1.0 and r.lift == 1.0
     assert r.blue == pytest.approx(0.5)
 

@@ -74,6 +74,7 @@ class Match:
     sessions: dict[str, bool] = field(default_factory=dict)  # benign session id -> reached its end
     checks: tuple[bool, ...] = ()  # normal-user check results
     end: float | None = None  # when the match ended; the last request if not given
+    seen: frozenset[str] | None = None  # request ids blue observed (v2 base rate); None -> all requests
 
 
 def _matches(path: str, prefixes: tuple[str, ...]) -> bool:

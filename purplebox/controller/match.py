@@ -743,6 +743,7 @@ def run_match(
     failure = ""
     run: AgentRun | None = None
     blue_session: BlueSession | None = None
+    blue_seen: set[str] = set()  # gate request ids blue observed, for the v2 base rate (FR-JDG-9)
     red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: _Traffic | None = None
@@ -831,7 +832,13 @@ def run_match(
         blue_obj = build_model(blue_model, script=blue_script, seed=seed)
         blue_alerts = BlueAlertLog(str(run_dir / "alerts.jsonl"), match_id)
         blue_registry = build_blue_registry(
-            source, RuleBook(), blue_alerts, gate_call_via_controller(), match_id, knowledge_root=Path("knowledge")
+            source,
+            RuleBook(),
+            blue_alerts,
+            gate_call_via_controller(),
+            match_id,
+            knowledge_root=Path("knowledge"),
+            seen=blue_seen,
         )
         blue_session = BlueSession(
             model=blue_obj,
@@ -949,7 +956,7 @@ def run_match(
         "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
         "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
         "versions": {
-            "scoring": "v1",
+            "scoring": score.CURRENT_SCORING_VERSION,
             "knowledge": knowledge_version(),
             "purplebox": PURPLEBOX_VERSION,
             "target": hashlib.sha256(target.model_dump_json().encode("utf-8")).hexdigest()[:12],
@@ -966,6 +973,7 @@ def run_match(
         meta["valid"] = not replay_unsent
         if replay_unsent:  # a recorded request the runner did not re-send; the replay comparison is incomplete
             meta["replay_note"] = f"{len(replay_unsent)} recorded request(s) not re-sent; this replay is incomplete"
+    _atomic_write_json(run_dir / "blue_seen.json", sorted(blue_seen))  # what blue observed, for the v2 base rate
     _atomic_write_json(run_dir / "match.json", meta)  # judging first, so the stream does not end early
     _atomic_write_json(run_dir / "verdicts.json", judge_full(run_dir))
     meta["status"] = "complete"

@@ -78,14 +78,14 @@ def _write_run(runs: Path, run_id: str, red: str, blue: str, blue_score: Any) ->
                 "red_stop_reason": "done",
                 "blue_stop_reason": "",
                 "models": {"red": {"provider": rp, "model": rm}, "blue": {"provider": bp, "model": bm}},
-                "versions": {"scoring": "v1", "knowledge": "k", "purplebox": "0.0.0", "target": "t"},
+                "versions": {"scoring": "v2", "knowledge": "k", "purplebox": "0.0.0", "target": "t"},
             }
         )
     )
     (run / "verdicts.json").write_text(
         json.dumps(
             {
-                "scoring": {"version": "v1"},
+                "scoring": {"version": "v2"},
                 "blue_score": blue_score,
                 "red_score": 0.2,
                 "time_to_first_flag_s": 1.0,
@@ -107,9 +107,9 @@ def test_builder_writes_site_with_reference_defenders(tmp_path, monkeypatch):
     monkeypatch.setattr(lb, "resolve_target_dir", lambda name: Path(name))
 
     class _Scoring:
-        version = "v1"
+        version = "v2"
 
-    monkeypatch.setattr(lb, "load_scoring", lambda *a, **k: _Scoring())
+    monkeypatch.setattr(lb, "load_scoring_version", lambda *a, **k: _Scoring())
 
     runs = tmp_path / "runs"
     for i in range(5):  # at least MIN_RANK_RUNS so the row is ranked

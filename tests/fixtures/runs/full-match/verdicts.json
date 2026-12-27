@@ -21,6 +21,7 @@
   },
   "scoring": {
     "version": "v1",
+    "base_over_seen": false,
     "severity_weights": {
       "low": 1.0,
       "medium": 2.0,

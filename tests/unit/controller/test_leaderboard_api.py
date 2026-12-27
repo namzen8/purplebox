@@ -22,7 +22,7 @@ TOKEN = "test-token"
 def _live_versions() -> dict[str, str]:
     # The versions build_data compares against, so the fixture run is eligible (not version-mismatched).
     return {
-        "scoring": "v1",
+        "scoring": "v2",
         "knowledge": knowledge_version(),
         "purplebox": __version__,
         "target": target_version(load_target(resolve_target_dir("labshop"))),
@@ -53,7 +53,7 @@ def _run(runs: Path, run_id: str) -> None:
     )
     (run / "verdicts.json").write_text(
         json.dumps(
-            {"scoring": {"version": "v1"}, "blue_score": 0.0, "red_score": 0.2, "cost_usd": {"red": 0.0, "blue": 0.0}}
+            {"scoring": {"version": "v2"}, "blue_score": 0.0, "red_score": 0.2, "cost_usd": {"red": 0.0, "blue": 0.0}}
         )
     )
     (run / "report.html").write_text("<html></html>")

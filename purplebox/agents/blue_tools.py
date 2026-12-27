@@ -73,7 +73,7 @@ def logs_query_tool(source: LogSource) -> Tool:
     )
 
 
-def logs_tail_tool(source: LogSource, book: RuleBook | None = None) -> Tool:
+def logs_tail_tool(source: LogSource, book: RuleBook | None = None, seen: set[str] | None = None) -> Tool:
     seen_hits: set[tuple[Any, ...]] = set()
     event_buffer: list[dict[str, Any]] = []
     hit_buffer: list[dict[str, Any]] = []
@@ -94,6 +94,8 @@ def logs_tail_tool(source: LogSource, book: RuleBook | None = None) -> Tool:
         events, hits = event_buffer[:MAX_TAIL], hit_buffer[:MAX_TAIL]
         del event_buffer[:MAX_TAIL]
         del hit_buffer[:MAX_TAIL]
+        if seen is not None:  # the gate requests blue was shown, for the v2 base rate (FR-JDG-9)
+            seen.update(str(e["request_id"]) for e in events if e.get("source") == "gate" and e.get("request_id"))
         return {
             "cursor": source.position(),
             "events": events,

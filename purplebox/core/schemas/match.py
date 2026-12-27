@@ -120,6 +120,9 @@ class ScoringConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     version: str = "v1"
+    # v2: measure the alert base rate over only the requests blue observed, so alert-on-everything has
+    # no lift even when a later unobserved tail goes unalerted (FR-JDG-9). v1 measures it over all.
+    base_over_seen: bool = False
     severity_weights: dict[str, float] = Field(
         default_factory=lambda: {"low": 1.0, "medium": 2.0, "high": 3.0, "critical": 4.0}
     )

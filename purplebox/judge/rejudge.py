@@ -265,6 +265,8 @@ def load_match(run_dir: str | Path) -> tuple[chains.Match, Baseline, Any]:
     ledger_rows = ledger_mod.read_jsonl(run_dir / "ledger.jsonl")
     sessions = {str(r["index"]): bool(r["completed"]) for r in ledger_rows if r.get("kind") == "session"}
     checks = tuple(bool(r["passed"]) for r in ledger_rows if r.get("kind") == "check")
+    seen_path = run_dir / "blue_seen.json"
+    seen = frozenset(json.loads(seen_path.read_text())) if seen_path.exists() else None
     match = chains.Match(
         objectives=tuple(objectives),
         requests=tuple(requests),
@@ -274,11 +276,14 @@ def load_match(run_dir: str | Path) -> tuple[chains.Match, Baseline, Any]:
         sessions=sessions,
         checks=checks,
         end=_epoch(meta["ended"]) if meta.get("ended") is not None else None,
+        seen=seen,
     )
     base = json.loads((run_dir / "baseline.json").read_text())
     captured = frozenset(c["objective_id"] for c in base.get("captured", []))
     baseline = Baseline(captured=captured, workflow_share=float(base.get("workflow_share", 1.0)))
-    return match, baseline, score.load_scoring()
+    # Rejudge under the exact scoring version the run recorded, so older runs reproduce (FR-JDG-6).
+    version = meta.get("versions", {}).get("scoring") or "v1"  # a pre-versioning run was judged under v1
+    return match, baseline, score.load_scoring_version(version)
 
 
 def judge_full(run_dir: str | Path) -> dict[str, Any]:
