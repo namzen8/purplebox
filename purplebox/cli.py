@@ -430,9 +430,14 @@ def knowledge_search(text: str) -> None:
 
 
 @knowledge.command("sync")
-def knowledge_sync() -> None:
-    """Sync external feeds into the knowledge index (v1.x)."""
-    _todo()
+def knowledge_sync(root: str = typer.Option("knowledge", "--root", help="the knowledge index root")) -> None:
+    """Sync external reference feeds (CISA KEV) into the knowledge index (M13.1, controller only)."""
+    from pathlib import Path
+
+    from purplebox.knowledge.sync import sync_all
+
+    for result in sync_all(Path(root)):
+        typer.echo(str(result))
 
 
 models = typer.Typer(help="Check model providers and access.", no_args_is_help=True)

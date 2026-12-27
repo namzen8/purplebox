@@ -28,10 +28,17 @@ def test_help_lists_every_command_group():
         assert group in result.output
 
 
-def test_an_unimplemented_command_says_so_and_exits_one():
-    result = runner.invoke(app, ["knowledge", "sync"])
-    assert result.exit_code == USER_ERROR
-    assert "not implemented yet" in result.output
+def test_the_todo_helper_reports_not_implemented():
+    # Every CLI command is now implemented; the stub helper is kept for future commands and still
+    # reports "not implemented yet" and exits with the user-error code (FR-CLI-3).
+    import pytest
+    import typer
+
+    from purplebox.cli import _todo
+
+    with pytest.raises(typer.Exit) as exc:
+        _todo()
+    assert exc.value.exit_code == USER_ERROR
 
 
 def test_mcp_rejects_an_unknown_role():

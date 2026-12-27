@@ -1600,7 +1600,15 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 
 ### M13. Knowledge feeds and scanner
 - **M13.1** `purplebox knowledge sync`: CISA KEV, NVD, OSV, EPSS, Nuclei template metadata, in the controller only.
+  Split into M13.1a (the sync framework and the CISA KEV feed) and M13.1b (NVD, OSV, EPSS and Nuclei
+  template metadata), since each feed is a distinct format.
   - **Verify:** a second sync with no upstream change writes nothing new; search finds a recent KEV entry.
+- **M13.1a** The sync framework and the CISA KEV feed.
+  - **Files:** `purplebox/knowledge/sync.py`, `purplebox/cli.py`.
+  - **Verify:** a second sync of the same feed writes nothing new; search finds a synced KEV entry.
+  - _2026-12-27: done. `knowledge/sync.py`: `sync_kev(root, fetch)` fetches the CISA KEV JSON (fetch injected, so it is offline-testable; the live CLI uses httpx and the controller's internet) and writes each entry as a reference note (description only, no steps) under `root/feeds/kev/`, idempotently — an unchanged note is left untouched, so a re-sync adds nothing; `sync_all` registers the feeds and `knowledge sync` runs them. `knowledge/feeds/` is git-ignored (generated, controller-only). Test `tests/unit/knowledge/test_sync.py`: a fixture feed syncs 2 new then 0 new on re-sync, a changed entry is rewritten, and `search_results` finds the KEV CVE._
+- **M13.1b** The NVD, OSV, EPSS and Nuclei-template-metadata feeds, each as a `sync_*` in `sync.py`. Needs live access to those feeds. **(not started)**
+  - **Verify:** each feed's entries become searchable notes; a re-sync with no change writes nothing new.
 - **M13.2** Red tool `scan`: Nuclei, HTTP templates only, chosen by red, same limits.
   - **Verify:** a scan of the gate runs; a template naming another host is refused.
 
