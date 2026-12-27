@@ -13,11 +13,18 @@
       "type": "string"
     },
     "port": {
-      "default": 8000,
-      "maximum": 65535,
-      "minimum": 1,
-      "title": "Port",
-      "type": "integer"
+      "anyOf": [
+        {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Port"
     },
     "method": {
       "default": "POST",

@@ -34,7 +34,7 @@ from urllib.parse import quote
 import yaml
 
 from purplebox.core.safety import Refusal, UnsafeTarget, check_target_compose
-from purplebox.core.schemas.target import Canary, FileSeed, Labels, Objective, OwnTarget, SqlSeed, Target
+from purplebox.core.schemas.target import Canary, FileSeed, HttpSeed, Labels, Objective, OwnTarget, SqlSeed, Target
 
 # Lab services the BYO compose replaces with the user's app; the rest of the root lab is kept as is.
 LAB_DROP = ("target", "db", "labshop-internal")
@@ -488,11 +488,13 @@ def write_lab_compose(compose: dict[str, Any], dest: str | Path) -> Path:
     return path
 
 
-def _canary_to_objective(canary: Canary) -> Objective:
+def _canary_to_objective(canary: Canary, entry_port: int) -> Objective:
     """A canary is an objective the judge scores like any other; its id doubles as its name."""
     seed = canary.seed
     if isinstance(seed, FileSeed):  # the seeder plants into the isolated seed subpath, not the raw path
         seed = seed.model_copy(update={"seed_key": file_seed_key(seed.service, seed.path)})
+    elif isinstance(seed, HttpSeed) and seed.port is None:  # default an http canary's port to the entry service's
+        seed = seed.model_copy(update={"port": entry_port})
     return Objective(
         id=canary.id,
         name=canary.id,
@@ -557,7 +559,7 @@ def to_target(cfg: OwnTarget, name: str) -> Target:
         logs=list(cfg.logs),
         stack=cfg.target.stack,
         replay_safe=False,
-        objectives=[_canary_to_objective(c) for c in cfg.canaries],
+        objectives=[_canary_to_objective(c, cfg.target.port) for c in cfg.canaries],
     )
 
 

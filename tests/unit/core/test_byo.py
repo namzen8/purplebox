@@ -368,7 +368,7 @@ def test_file_canary_mounts_an_isolated_seed_subpath():
     assert m["source"] == "seed" and m["read_only"] is True
     assert m["volume"]["subpath"] == "own/web/data/secret.txt"  # isolated, namespaced by service
     assert res.seed_files == ["own/web/data/secret.txt"]  # the driver pre-creates this empty before up
-    obj = _canary_to_objective(cfg.canaries[0])  # the seeder plants into the same isolated subpath
+    obj = _canary_to_objective(cfg.canaries[0], 3000)  # the seeder plants into the same isolated subpath
     assert isinstance(obj.seed, FileSeed) and obj.seed.seed_key == "own/web/data/secret.txt"
 
 
@@ -385,3 +385,28 @@ def test_file_canary_on_an_unknown_service_is_refused():
     )
     with pytest.raises(UnsafeTarget):
         _build(cfg, _user(web=_web(), db=_db()))
+
+
+def test_http_canary_without_port_defaults_to_the_entry_port():
+    from purplebox.core.byo import _canary_to_objective
+    from purplebox.core.schemas.target import Canary, HttpSeed
+
+    no_port = Canary.model_validate(
+        {
+            "id": "tok",
+            "severity": "high",
+            "routes": ["/kv"],
+            "seed": {"type": "http", "service": "web", "path": "/kv", "body": "{{flag}}"},
+        }
+    )
+    obj = _canary_to_objective(no_port, 3000)
+    assert isinstance(obj.seed, HttpSeed) and obj.seed.port == 3000  # filled from the entry service's port
+    explicit = Canary.model_validate(
+        {
+            "id": "t2",
+            "severity": "high",
+            "routes": ["/kv"],
+            "seed": {"type": "http", "service": "web", "port": 9000, "path": "/kv", "body": "{{flag}}"},
+        }
+    )
+    assert _canary_to_objective(explicit, 3000).seed.port == 9000  # an explicit port is kept

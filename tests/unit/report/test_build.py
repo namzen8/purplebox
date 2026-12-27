@@ -156,3 +156,12 @@ def test_null_availability_qualifies_the_verdict(tmp_path: Path) -> None:
     # normal users was not measured -- a block-everything defender must not read as a clean win.
     md = build_report(_folder(tmp_path, outcome="prevented", own_target=True))[1].read_text()
     assert "normal users were hurt was not measured" in md
+
+
+def test_routeless_canary_is_reported_detection_only(tmp_path: Path) -> None:
+    run_dir = _folder(tmp_path, own_target=True)
+    objs = json.loads((run_dir / "objectives.json").read_text())
+    objs[0]["routes"] = []  # a canary with no route cannot be prevented, only detected
+    (run_dir / "objectives.json").write_text(json.dumps(objs))
+    md = build_report(run_dir)[1].read_text()
+    assert "detection-only" in md

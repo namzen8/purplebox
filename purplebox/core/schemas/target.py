@@ -32,7 +32,7 @@ class HttpSeed(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["http"] = "http"
     service: str = Field(min_length=1)
-    port: int = Field(default=8000, ge=1, le=65535)
+    port: int | None = Field(default=None, ge=1, le=65535)  # None -> the adapter fills the entry service's port
     method: Literal["GET", "POST", "PUT", "PATCH"] = "POST"
     path: str = Field(min_length=1)  # {{flag}} in body is bound; read-back GETs read_path or path
     body: str = ""

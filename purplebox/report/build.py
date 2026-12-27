@@ -258,6 +258,8 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         sev = om.get("severity", "medium")
         labels = om.get("labels") or {}
         tags = ", ".join([*labels.get("owasp", []), *labels.get("attack", [])]) or "none"
+        routeless = not om.get("routes")  # a canary with no route is detection-only; it can never be prevented
+        scoring_note = " — detection-only (no route, so never prevented)" if routeless else ""
         steps = _chain_steps(oid, outcome, objectives.get(oid), match, method)
         notice = _notice(oid, outcome, objectives.get(oid), match, v, start, grace)
         steps_html = "".join(f"<li>{_h(s, flags)}</li>" for s in steps) or "<li>(no requests)</li>"
@@ -265,7 +267,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         obj_html.append(
             f'<section class="obj {html.escape(outcome)}"><h3>{_h(name, flags)} '
             f'<span class="sev">{html.escape(sev)}</span></h3>'
-            f"<p><b>Outcome:</b> {html.escape(outcome.replace('_', ' '))}</p>"
+            f"<p><b>Outcome:</b> {html.escape(outcome.replace('_', ' ') + scoring_note)}</p>"
             f"<p><b>Labels:</b> {_h(tags, flags)}</p>"
             f"<p><b>Blue:</b> {_h(notice, flags)}</p>"
             f"<p><b>Capture chain:</b></p><ol>{steps_html}</ol>{adv_html}</section>"
@@ -273,7 +275,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         md_steps = "\n".join(f"   - {_code(s, flags)}" for s in steps) or "   - (no requests)"
         obj_md.append(
             f"### {_mdspan(name, flags)} ({sev})\n\n"
-            f"- Outcome: {outcome.replace('_', ' ')}\n"
+            f"- Outcome: {outcome.replace('_', ' ') + scoring_note}\n"
             f"- Labels: {_code(tags, flags)}\n"
             f"- Blue: {_mdspan(notice, flags)}\n"
             f"- Capture chain:\n{md_steps}\n{adv_md}"
