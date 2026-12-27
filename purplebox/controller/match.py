@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from purplebox import __version__ as PURPLEBOX_VERSION
 from purplebox.agents.blue import BlueSession, build_blue_prompt, build_blue_registry, drive_blue
 from purplebox.agents.blue_tools import AlertLog as BlueAlertLog
 from purplebox.agents.blue_tools import GateCall, GateError
@@ -46,6 +47,7 @@ from purplebox.core.seeds import derive
 from purplebox.judge import ledger as ledger_mod
 from purplebox.judge import score
 from purplebox.judge.rejudge import judge_baseline, judge_full
+from purplebox.knowledge.index import knowledge_version
 from purplebox.models.fake import build_model
 from purplebox.targets.check import resolve_target_dir
 from purplebox.targets.flags import flags_for
@@ -946,7 +948,14 @@ def run_match(
         "refusals": sum(1 for r in stop_reasons if r == "refused"),
         "tokens": {"red": red_budget.tokens, "blue": blue_budget.tokens},
         "cost_usd": {"red": round(red_budget.usd, 6), "blue": round(blue_budget.usd, 6)},
-        "versions": {"scoring": "v1"},
+        "versions": {
+            "scoring": "v1",
+            "knowledge": knowledge_version(),
+            "purplebox": PURPLEBOX_VERSION,
+            "target": hashlib.sha256(target.model_dump_json().encode("utf-8")).hexdigest()[:12],
+        },
+        "warm_start": False,  # FR-BLUE-4: no warm-start community rules are built in v1
+        "memory_start": "empty",  # FR-AGT-5: leaderboard runs always start with empty agent memory
         "own_target": own is not None,
         "log_note": own.log_note if own else "",
     }

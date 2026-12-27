@@ -1476,13 +1476,15 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M10.1.
 - **Files:** `purplebox/arena/eligibility.py`.
 - **Checklist**
-  - [ ] Excluded: non-standard targets, warm start, non-empty memory, old scoring version, version mismatches, replay-red runs (shown in their own table).
-  - [ ] Matches where red ended `provider_blocked` or `refused`, or where blue's score is not measurable, are listed but left out of blue's means.
+  - [x] Excluded: non-standard targets, warm start, non-empty memory, old scoring version, version mismatches, replay-red runs (shown in their own table).
+  - [x] Matches where red ended `provider_blocked` or `refused`, or where blue's score is not measurable, are listed but left out of blue's means.
 - **Verify**
   ```bash
   uv run pytest tests/unit/arena/test_eligibility.py -v
   ```
   Expected: one passing test per exclusion reason.
+
+  _2026-12-27: done. `arena/eligibility.py`: pure `classify_run(meta, verdicts, *, standard_targets, scoring_version, reference_versions)` -> `Eligibility(category, counts_for_blue, reasons)`. category excluded (own/non-standard target, warm start, non-empty memory, old scoring vs the judged verdicts' scoring.version, version mismatch on knowledge/purplebox/target), replay (non_adaptive), incomplete (not full / no verdicts) or match; a match with red provider_blocked/refused or an unmeasurable blue_score is listed with counts_for_blue=False (FR-ARN-3). Beyond the step's file list, `controller/match.py` now records the fields the rule reads -- `versions` gains knowledge/purplebox/target digests (FR-ARN-5), plus `warm_start: false` and `memory_start: "empty"` (v1 is always cold with empty memory, FR-AGT-5/FR-BLUE-4) -- because a rule over fields nothing writes would never fire on a real run. Verified on a rebuilt controller: a real labshop match records the fields and classifies as a clean counted match against the live reference. 13 tests (one per reason) in tests/unit/arena/test_eligibility.py; 428 unit pass, ruff/mypy clean._
 
 ### M10.3 Static leaderboard
 - **Goal:** a leaderboard site anyone can open and check.
