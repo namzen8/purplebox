@@ -1,5 +1,6 @@
-"""M10.3 (FR-ARN-2/4, NFR-FAIR-2): the leaderboard ranks with ties on overlapping intervals and the
-builder writes an HTML+JSON site that lists the seven reference defenders."""
+"""M10.3 (FR-ARN-2/4, NFR-FAIR-2): the leaderboard ranks only over at least five runs, gives models
+with overlapping intervals the same rank (transitively), and the builder writes an HTML+JSON site
+that lists the seven reference defenders."""
 
 from __future__ import annotations
 
@@ -10,23 +11,41 @@ from typing import Any
 from purplebox.arena.leaderboard import REFERENCE_DEFENDERS, assign_ranks, build_leaderboard
 
 
+def _row(model: str, mean: float | None, interval, runs: int) -> dict[str, Any]:
+    return {"model": model, "mean": mean, "interval": interval, "runs": runs}
+
+
 def test_overlapping_intervals_share_a_rank():
     rows = [
-        {"model": "a", "mean": 0.80, "interval": (0.70, 0.90)},
-        {"model": "b", "mean": 0.78, "interval": (0.68, 0.88)},  # overlaps a -> tied
-        {"model": "c", "mean": 0.40, "interval": (0.30, 0.50)},  # separate -> ranked below
+        _row("a", 0.80, (0.70, 0.90), 5),
+        _row("b", 0.78, (0.68, 0.88), 5),  # overlaps a -> tied
+        _row("c", 0.40, (0.30, 0.50), 5),  # separate -> ranked below
     ]
-    ranked = assign_ranks(rows)
-    by_model = {r["model"]: r["rank"] for r in ranked}
-    assert by_model["a"] == 1
-    assert by_model["b"] == 1  # tied with a
-    assert by_model["c"] == 3  # not tied
+    by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
+    assert by_model == {"a": 1, "b": 1, "c": 3}
+
+
+def test_ties_are_transitive_through_a_wide_interval():
+    # A's wide interval overlaps both others, so all three are one tied group (the advisor's case).
+    rows = [
+        _row("a", 0.80, (0.30, 1.30), 5),
+        _row("b", 0.70, (0.69, 0.71), 5),
+        _row("c", 0.60, (0.59, 0.61), 5),
+    ]
+    by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
+    assert by_model == {"a": 1, "b": 1, "c": 1}
+
+
+def test_fewer_than_five_runs_is_not_ranked():
+    rows = [_row("a", 0.5, (0.4, 0.6), 4), _row("b", 0.3, (0.2, 0.4), 5)]
+    by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
+    assert by_model == {"a": None, "b": 1}
 
 
 def test_rows_without_a_mean_are_unranked():
-    rows = [{"model": "a", "mean": 0.5, "interval": (0.4, 0.6)}, {"model": "b", "mean": None, "interval": None}]
-    ranked = assign_ranks(rows)
-    assert {r["model"]: r["rank"] for r in ranked} == {"a": 1, "b": None}
+    rows = [_row("a", 0.5, (0.4, 0.6), 5), _row("b", None, None, 0)]
+    by_model = {r["model"]: r["rank"] for r in assign_ranks(rows)}
+    assert by_model == {"a": 1, "b": None}
 
 
 def _write_run(runs: Path, run_id: str, red: str, blue: str, blue_score: Any) -> None:
@@ -66,7 +85,6 @@ def _write_run(runs: Path, run_id: str, red: str, blue: str, blue_score: Any) ->
 
 
 def test_builder_writes_site_with_reference_defenders(tmp_path, monkeypatch):
-    # Classify against the versions the fixtures record, with labshop as the only standard target.
     import purplebox.arena.leaderboard as lb
 
     monkeypatch.setattr(lb, "list_targets", lambda _root: ["labshop"])
@@ -81,8 +99,8 @@ def test_builder_writes_site_with_reference_defenders(tmp_path, monkeypatch):
     monkeypatch.setattr(lb, "load_scoring", lambda *a, **k: _Scoring())
 
     runs = tmp_path / "runs"
-    _write_run(runs, "labshop-s1-aaaa", "fake:scripted", "ref:threshold", 0.3)
-    _write_run(runs, "labshop-s2-bbbb", "fake:scripted", "ref:threshold", 0.35)
+    for i in range(5):  # at least MIN_RANK_RUNS so the row is ranked
+        _write_run(runs, f"labshop-s{i}-xxxx{i}", "fake:scripted", "ref:threshold", 0.3 + i * 0.01)
     out = tmp_path / "site"
     data = build_leaderboard(runs, out)
 
@@ -92,7 +110,6 @@ def test_builder_writes_site_with_reference_defenders(tmp_path, monkeypatch):
     for name in REFERENCE_DEFENDERS:
         assert f"ref:{name}" in blue_models
     threshold = next(r for r in data["blue"] if r["model"] == "ref:threshold")
-    assert threshold["runs"] == 2 and threshold["measurable"] == 2
+    assert threshold["runs"] == 5 and threshold["measurable"] == 5
     assert threshold["rank"] == 1
-    html = (out / "index.html").read_text()
-    assert "report.html" in html  # replay links present
+    assert "report.html" in (out / "index.html").read_text()  # replay links present

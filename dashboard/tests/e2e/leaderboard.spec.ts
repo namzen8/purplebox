@@ -55,8 +55,12 @@ const BOARD = {
 };
 
 async function openBoard(page: Page): Promise<void> {
-  await page.route("**/leaderboard.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(BOARD) }));
+  await page.route("**/api/leaderboard", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(BOARD) }),
+  );
   await page.goto("/#/leaderboard");
+  await page.fill('[data-test="token"]', "mock");
+  await page.click('[data-test="load"]');
 }
 
 test("red and blue numbers on screen equal leaderboard.json", async ({ page }) => {

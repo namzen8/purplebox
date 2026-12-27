@@ -26,14 +26,15 @@ BASE_META: dict[str, Any] = {
 BASE_VERDICTS: dict[str, Any] = {"scoring": {"version": "v1"}, "blue_score": 0.0}
 
 
-def classify(meta_changes=None, verdict_changes=None, verdicts=True):
+def classify(meta_changes=None, verdict_changes=None, verdicts=True, reference_versions_override=None):
     meta = copy.deepcopy(BASE_META)
     meta.update(meta_changes or {})
     vd = None
     if verdicts:
         vd = copy.deepcopy(BASE_VERDICTS)
         vd.update(verdict_changes or {})
-    return classify_run(meta, vd, standard_targets=STANDARD, scoring_version=SCORING, reference_versions=REF)
+    ref = REF if reference_versions_override is None else reference_versions_override
+    return classify_run(meta, vd, standard_targets=STANDARD, scoring_version=SCORING, reference_versions=ref)
 
 
 def test_a_clean_match_counts_for_blue():
@@ -78,6 +79,24 @@ def test_version_mismatch_is_excluded():
     result = classify(meta_changes)
     assert result.category == "excluded"
     assert result.reasons == ["version mismatch: knowledge"]
+
+
+def test_missing_start_or_memory_fields_are_excluded():
+    import copy
+
+    meta = copy.deepcopy(BASE_META)
+    del meta["warm_start"]
+    r = classify_run(
+        meta, copy.deepcopy(BASE_VERDICTS), standard_targets=STANDARD, scoring_version=SCORING, reference_versions=REF
+    )
+    assert r.category == "excluded"
+    assert r.reasons == ["start/memory not recorded"]
+
+
+def test_empty_reference_versions_is_excluded():
+    r = classify(reference_versions_override={})
+    assert r.category == "excluded"
+    assert "no version reference" in r.reasons
 
 
 def test_replay_red_is_its_own_category():

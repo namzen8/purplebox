@@ -72,10 +72,16 @@ def classify_run(
     excluded: list[str] = []
     if meta.get("own_target") or meta.get("target") not in set(standard_targets):
         excluded.append("non-standard target")
-    if meta.get("warm_start"):
+    # A run that did not record the cold-start/empty-memory flags or leaves no version reference cannot
+    # prove it was fair, so it is excluded rather than assumed clean (FR-ARN-3).
+    if "warm_start" not in meta or "memory_start" not in meta:
+        excluded.append("start/memory not recorded")
+    elif meta.get("warm_start"):
         excluded.append("warm start")
-    if meta.get("memory_start", "empty") != "empty":
+    elif meta.get("memory_start") != "empty":
         excluded.append("non-empty memory")
+    if not reference_versions:
+        excluded.append("no version reference")
     judged = _judged_scoring_version(verdicts)
     if judged != scoring_version:
         excluded.append(f"old scoring version {judged!r}")

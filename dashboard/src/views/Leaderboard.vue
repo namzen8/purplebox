@@ -4,6 +4,7 @@
 // exactly the numbers in the file. Each match links to this dashboard's own replay view.
 import { onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
+import { getToken, setToken } from "../api";
 
 interface MatchRef {
   id: string;
@@ -34,6 +35,7 @@ interface Board {
 
 const board = ref<Board | null>(null);
 const error = ref("");
+const token = ref(getToken());
 
 function num(value: number | null | undefined, digits = 3): string {
   return value === null || value === undefined ? "n/a" : value.toFixed(digits);
@@ -45,20 +47,31 @@ function measurable(row: Row): string {
   return row.measurable_share === null || row.measurable_share === undefined ? "n/a" : `${row.measurable}/${row.runs}`;
 }
 
-onMounted(async () => {
+async function load(): Promise<void> {
+  // The leaderboard is built from run data, which the token guards (safety rule 9), so the page is
+  // not served it as an open file -- it fetches the token-guarded /api/leaderboard like every /api call.
+  error.value = "";
+  setToken(token.value.trim());
   try {
-    const res = await fetch("leaderboard.json");
-    if (!res.ok) throw new Error(`leaderboard.json: ${res.status}`);
+    const res = await fetch("/api/leaderboard", { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error(`/api/leaderboard: ${res.status}`);
     board.value = (await res.json()) as Board;
   } catch (err) {
+    board.value = null;
     error.value = String(err);
   }
-});
+}
+
+onMounted(load);
 </script>
 
 <template>
   <main>
     <h1>Leaderboard</h1>
+    <form class="load" @submit.prevent="load">
+      <label>Token <input v-model="token" type="password" data-test="token" /></label>
+      <button type="submit" data-test="load">Load</button>
+    </form>
     <p v-if="error" class="error" data-test="error">{{ error }}</p>
     <template v-if="board">
       <p data-test="meta">
@@ -118,6 +131,7 @@ onMounted(async () => {
 
 <style>
 main { padding: 1.5rem; }
+.load { display: flex; gap: 0.75rem; align-items: end; margin-bottom: 1rem; }
 table { border-collapse: collapse; margin: 0.5rem 0 1.5rem; width: 100%; }
 th, td { border: 1px solid #ccc; padding: 0.3rem 0.6rem; text-align: left; font-size: 0.9rem; }
 tr.reference { background: #f3f0fa; }

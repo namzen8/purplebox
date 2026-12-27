@@ -34,16 +34,46 @@ def _model_name(spec: dict[str, Any]) -> str:
     return f"{spec.get('provider', '?')}:{spec.get('model', '?')}"
 
 
+# NFR-FAIR-2: a mean and interval are reported as a ranking only over at least this many runs.
+MIN_RANK_RUNS = 5
+
+# Student's t two-sided 95% critical values by degrees of freedom (n - 1); past the table use the
+# large-sample 1.96. Keeps a small local arena's interval honest instead of too narrow.
+_T95 = {
+    1: 12.706,
+    2: 4.303,
+    3: 3.182,
+    4: 2.776,
+    5: 2.571,
+    6: 2.447,
+    7: 2.365,
+    8: 2.306,
+    9: 2.262,
+    10: 2.228,
+    12: 2.179,
+    15: 2.131,
+    20: 2.086,
+    25: 2.060,
+    30: 2.042,
+}
+
+
+def _t95(n: int) -> float:
+    df = n - 1
+    for key in sorted(_T95):
+        if df <= key:
+            return _T95[key]
+    return 1.96
+
+
 def _interval(values: list[float]) -> tuple[float, float] | None:
-    """A 95% normal-approx interval (mean +/- 1.96*sem). One run gives a point interval; none gives
-    None. The interval is what decides ties, so a single run never ties with anything by overlap."""
-    if not values:
+    """A 95% interval (mean +/- t*sem, Student's t for the small n a local arena produces). Fewer than
+    two runs have no interval. The interval decides ties, so a lone run never ties by overlap."""
+    if len(values) < 2:
         return None
     mean = sum(values) / len(values)
-    if len(values) < 2:
-        return (mean, mean)
     sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
-    half = 1.96 * sd / math.sqrt(len(values))
+    half = _t95(len(values)) * sd / math.sqrt(len(values))
     return (mean - half, mean + half)
 
 
@@ -58,21 +88,31 @@ def _mean(values: list[float]) -> float | None:
 
 
 def assign_ranks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rank rows that have a mean, highest first. A row whose interval overlaps the previous row's
-    shares its rank (NFR-FAIR-2); rows with no mean (no counted runs) get rank None. Returns the rows
-    sorted for display, each with a 'rank' key."""
-    ranked = sorted((r for r in rows if r.get("mean") is not None), key=lambda r: r["mean"], reverse=True)
-    for i, row in enumerate(ranked):
-        if i == 0:
-            row["rank"] = 1
-        elif _overlap(row.get("interval"), ranked[i - 1].get("interval")):
-            row["rank"] = ranked[i - 1]["rank"]
-        else:
-            row["rank"] = i + 1
-    unranked = [r for r in rows if r.get("mean") is None]
-    for row in unranked:
+    """Rank rows, highest mean first (NFR-FAIR-2). A row is ranked only over at least MIN_RANK_RUNS
+    runs; fewer runs, or no mean, leaves rank None. Models whose intervals overlap share one rank:
+    consecutive rows are merged into a group while the next overlaps the group's combined interval
+    (so a wide interval ties broadly, and ties stay transitive). Returns the rows sorted for display,
+    ranked ones first, each with a 'rank' key."""
+    for row in rows:
         row["rank"] = None
-    return ranked + unranked
+
+    def _rankable(r: dict[str, Any]) -> bool:
+        return r.get("mean") is not None and r.get("interval") is not None and r.get("runs", 0) >= MIN_RANK_RUNS
+
+    rankable = sorted((r for r in rows if _rankable(r)), key=lambda r: r["mean"], reverse=True)
+    i = 0
+    while i < len(rankable):
+        lo, hi = rankable[i]["interval"]
+        j = i
+        while j < len(rankable) and _overlap(rankable[j]["interval"], (lo, hi)):
+            lo = min(lo, rankable[j]["interval"][0])
+            hi = max(hi, rankable[j]["interval"][1])
+            rankable[j]["rank"] = i + 1  # competition ranking: the group takes the position of its first member
+            j += 1
+        i = j
+    ranked_ids = {id(r) for r in rankable}
+    rest = [r for r in rows if id(r) not in ranked_ids]
+    return rankable + rest
 
 
 @dataclass

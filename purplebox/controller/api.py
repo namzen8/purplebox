@@ -174,5 +174,11 @@ def add_match_api(app: FastAPI, token: str, runs_dir: Path) -> None:
             return JSONResponse({"error": "no such match"}, status_code=404)
         return StreamingResponse(event_stream(run_dir), media_type="text/event-stream")
 
+    @router.get("/leaderboard")
+    async def leaderboard() -> Any:
+        from purplebox.arena.leaderboard import build_data  # local: it imports the judge, targets and knowledge
+
+        return build_data(runs_dir, runs_dir)  # over the controller's own runs; the dashboard links by match id
+
     app.add_middleware(TokenGuard, token=token)
     app.include_router(router)
