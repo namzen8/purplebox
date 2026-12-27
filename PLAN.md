@@ -1594,7 +1594,12 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 
 ### M14. Community leaderboard
 - **M14.1** Accept run folders as submissions; re-verify every flag and recompute scores.
+  - **Files:** `purplebox/arena/submissions.py`.
+  - **Checklist**
+    - [x] `verify_run` rejudges a run folder from its own logs and records and accepts it only when the stored `verdicts.json` reproduces exactly; `verify_submission` folds a set of folders.
+    - [x] A run with no match.json/verdicts.json, or whose stored verdicts do not reproduce, is rejected with a reason.
   - **Verify:** a tampered submission (edited `verdicts.json`) is rejected; an honest one is accepted with identical scores.
+  - _2026-12-27: done. `arena/submissions.py`: `verify_run(run_dir)` recomputes verdicts via `judge.rejudge.rejudge` (which re-verifies every flag from the logs and recomputes the scores) and accepts only when they equal the stored `verdicts.json`; `verify_submission` maps it over a set. Tests in `tests/unit/arena/test_submissions.py` use the tracked rejudge fixture: the honest folder is accepted, a folder with a bumped `blue_score` is rejected, and a missing `verdicts.json` is rejected._
 
 ---
 
