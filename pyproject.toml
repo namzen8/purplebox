@@ -13,6 +13,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "litellm>=1.51",
     "regex>=2024.11",  # a regex engine with a real per-call timeout; stdlib re has no hard bound (blue writes patterns the gate runs)
+    "mcp>=1.2",  # official MCP SDK for the coding-agent player server (M12.1); pinned in uv.lock
 ]
 
 [project.scripts]

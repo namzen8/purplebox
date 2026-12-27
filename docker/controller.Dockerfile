@@ -16,7 +16,7 @@ COPY scoring ./scoring
 COPY compose.yml ./compose.yml
 COPY tests/fixtures/red-scripts ./tests/fixtures/red-scripts
 COPY tests/fixtures/blue-scripts ./tests/fixtures/blue-scripts
-RUN pip install --no-cache-dir "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" "pydantic>=2.7" "regex>=2024.11" "pyyaml>=6"
+RUN pip install --no-cache-dir "fastapi>=0.115" "uvicorn>=0.30" "httpx>=0.27" "pydantic>=2.7" "regex>=2024.11" "pyyaml>=6" "mcp>=1.2"
 COPY --from=dashboard /dash/dist /srv/dashboard
 ENV PURPLEBOX_DASHBOARD_DIR=/srv/dashboard
 RUN mkdir -p /srv/runs /trafficjobs && chown controller:controller /srv/runs /trafficjobs  # writable by the controller

@@ -165,8 +165,28 @@ def leaderboard_build(
 
 @app.command()
 def mcp(role: str = typer.Option(..., "--role", help="red or blue")) -> None:
-    """Run the MCP server for a role (v1.x)."""
-    _todo()
+    """Expose the running match's red or blue tools to a coding agent over MCP (M12.1).
+
+    The server runs inside the controller container so the gate/runner tokens never leave it. On the
+    host this hands off to it over 'docker compose exec' with stdio passed straight through, so a
+    coding agent can point its MCP client at 'purplebox mcp --role red'. Start the match first with
+    that side external (for example --red external)."""
+    import os
+
+    if role not in ("red", "blue"):
+        typer.echo("role must be red or blue")
+        raise typer.Exit(USER_ERROR)
+    if os.environ.get("PURPLEBOX_IN_CONTAINER") == "1":
+        import anyio
+
+        from purplebox.mcp.server import serve
+
+        anyio.run(serve, role)
+        return
+    # Replace this process with the in-container server so its stdio is the MCP client's stdio.
+    command = ["docker", "compose", "-p", "purplebox", "exec", "-T", "controller"]
+    command += ["python", "-m", "purplebox.mcp", "--role", role]
+    os.execvp("docker", command)
 
 
 matches = typer.Typer(help="Inspect, replay, report on or rejudge stored matches.", no_args_is_help=True)

@@ -34,10 +34,12 @@ def test_an_unimplemented_command_says_so_and_exits_one():
     assert "not implemented yet" in result.output
 
 
-def test_a_single_command_stub_also_says_not_implemented():
-    result = runner.invoke(app, ["mcp", "--role", "red"])
+def test_mcp_rejects_an_unknown_role():
+    # mcp --role red|blue is implemented (M12.1); an unknown role is a user error, checked before the
+    # command would hand off to the in-container server.
+    result = runner.invoke(app, ["mcp", "--role", "purple"])
     assert result.exit_code == USER_ERROR
-    assert "not implemented yet" in result.output
+    assert "role must be red or blue" in result.output
 
 
 def test_arena_run_needs_models():
