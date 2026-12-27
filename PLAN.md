@@ -1384,7 +1384,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M6.6.
 - **Files:** `dashboard/`, `purplebox/controller/static.py`.
 - **Checklist**
-  - [ ] Vue 3, Vite, TypeScript; built into the controller image.
+  - [x] Vue 3, Vite, TypeScript; built into the controller image.
+  - 2026-12-27: done. `dashboard/` is a Vue 3 + Vite + TypeScript app; the controller Dockerfile builds it in a `node:22-alpine` stage and copies `dist/` to `/srv/dashboard`; `purplebox/controller/static.py` mounts it at / after /health and /api (so neither is shadowed, safety rule 9). Verified: `npm run build` succeeds and `curl http://127.0.0.1:7777/` returns `<title>purplebox</title>` from the running controller. (package.json is committed with -f because the user's global gitignore ignores it.)
 - **Verify**
   ```bash
   cd dashboard && npm ci && npm run build && cd ..

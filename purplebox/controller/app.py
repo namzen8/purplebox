@@ -27,6 +27,10 @@ def build(token: str | None = None) -> FastAPI:
     from purplebox.controller.api import add_match_api
 
     add_match_api(app, token, Path("runs"))
+
+    from purplebox.controller.static import mount_dashboard
+
+    mount_dashboard(app)  # serve the built dashboard at /, after /health and /api so it shadows neither
     return app
 
 
