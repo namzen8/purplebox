@@ -1755,6 +1755,20 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       - 2026-12-27: the `_files_for` volume-source rewrite is done (`_absolute_volume`/`_is_bind_path`,
         mirroring `_absolute_build`; unit tests in test_check.py, 504 fast tests green). The rest of
         M11.1a (vendor keys, author the trimmed pinned compose, sealed bring-up) remains.
+    - 2026-12-27: M11.1a bring-up VERIFIED — the trimmed, sealed crАPI stack comes up healthy
+      (`check_build` ok). Recipe in targets/crapi/compose.yml (on disk; committed with M11.1b's first
+      real objective, to avoid committing the placeholder objective per the no-fake-completion rule):
+      7 services (postgresdb postgres:14, mongodb mongo:4.4 both with tmpfs data for a clean reset;
+      mailhog, crapi-identity, crapi-community, crapi-workshop, crapi-web), each labelled role=target,
+      entry crapi-web:80 (health `/health`). Dropped crapi-chatbot + chromadb (external model API,
+      unpinned) and the extra gateway-service. crАPI publishes no semver tag for web/community/workshop/
+      mailhog (only `develop`), so every crapi image is pinned by `@sha256` digest (reproducible, and
+      the static stage accepts a digest pin). The `./keys` bind was dropped: the identity image ships
+      `/app/default_jwks.json` and boots healthy without a custom jwks, which also sidesteps Docker
+      Desktop file-sharing (arbitrary host binds are denied on this Mac). crapi-web's nginx needs
+      `CHATBOT_SERVICE` set to a resolvable host (pointed at crapi-identity:8080; the unused /chatbot
+      route) or it fails with "no host in upstream". The `_absolute_volume` fix is unused now (keys
+      dropped) but remains correct for future bind-mounting targets. M11.1b (first real objective) next.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
