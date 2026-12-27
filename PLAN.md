@@ -1458,9 +1458,9 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M6.5.
 - **Files:** `purplebox/arena/run.py`.
 - **Checklist**
-  - [ ] Same tools, prompts, knowledge, budgets, targets and seeds for all models.
-  - [ ] One baseline run per red model, target and seed, reused for every blue.
-  - [ ] Default 5 runs per pairing. Failures recorded and skipped, not fatal.
+  - [x] Same tools, prompts, knowledge, budgets, targets and seeds for all models.
+  - [x] One baseline run per red model, target and seed, reused for every blue.
+  - [x] Default 5 runs per pairing. Failures recorded and skipped, not fatal.
 - **Verify**
   ```bash
   ls runs | wc -l
@@ -1468,6 +1468,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   ls runs | wc -l
   ```
   Expected: 6 new run folders: 2 baselines and one match per pairing.
+
+  _2026-12-27: done. `arena/run.py`: `arena_pairings` (blue-innermost) + `run_arena` (reuses the match loop's baseline per (target, red, seed); a match that raises or ends status != complete is recorded ok=False and skipped). CLI default `--runs` is 5. `fake:a..d` need API keys, so the Verify was run no-key as `run_arena(["fake:scripted"], ["ref:random-alert","ref:random-ban"], ["labshop"], 2, seed0=9000)`: 6 new folders — 2 baselines (one per seed) + 4 full matches, each seed's single baseline reused by both blues. 10 unit tests in tests/unit/arena + tests/unit/test_cli.py; ruff/mypy clean._
 
 ### M10.2 Eligibility
 - **Goal:** only fair runs count.

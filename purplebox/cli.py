@@ -244,10 +244,33 @@ def arena_run(
     red: str = typer.Option("", "--red"),
     blue: str = typer.Option("", "--blue"),
     targets: str = typer.Option("standard", "--targets"),
-    runs: int = typer.Option(1, "--runs"),
+    runs: int = typer.Option(5, "--runs"),
 ) -> None:
     """Play every red model against every blue model on the chosen targets."""
-    _todo()
+    reds = [m.strip() for m in red.split(",") if m.strip()]
+    blues = [m.strip() for m in blue.split(",") if m.strip()]
+    if not reds or not blues:
+        typer.echo("--red and --blue each need at least one model (comma-separated)")
+        raise typer.Exit(USER_ERROR)
+    if targets.strip() == "standard":
+        from purplebox.targets.loader import list_targets
+
+        target_names = list_targets("targets")
+    else:
+        target_names = [t.strip() for t in targets.split(",") if t.strip()]
+    from purplebox.arena.run import run_arena
+
+    results = run_arena(reds, blues, target_names, runs)
+    for item in results:
+        label = f"{item['target']} red={item['red']} blue={item['blue']} seed={item['seed']}"
+        if item["ok"]:
+            typer.echo(f"ok   {label} -> {item['run_dir']}")
+        else:
+            typer.echo(f"FAIL {label}: {item['error']}")
+    played = sum(1 for item in results if item["ok"])
+    typer.echo(f"arena done: {played}/{len(results)} matches played")
+    if results and played == 0:
+        raise typer.Exit(USER_ERROR)
 
 
 targets = typer.Typer(help="List, validate and admit targets.", no_args_is_help=True)

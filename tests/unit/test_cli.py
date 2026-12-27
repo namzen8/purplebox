@@ -29,7 +29,7 @@ def test_help_lists_every_command_group():
 
 
 def test_an_unimplemented_command_says_so_and_exits_one():
-    result = runner.invoke(app, ["arena", "run"])
+    result = runner.invoke(app, ["matches", "list"])
     assert result.exit_code == USER_ERROR
     assert "not implemented yet" in result.output
 
@@ -38,6 +38,12 @@ def test_a_single_command_stub_also_says_not_implemented():
     result = runner.invoke(app, ["leaderboard"])
     assert result.exit_code == USER_ERROR
     assert "not implemented yet" in result.output
+
+
+def test_arena_run_needs_models():
+    result = runner.invoke(app, ["arena", "run"])
+    assert result.exit_code == USER_ERROR
+    assert "--red and --blue" in result.output
 
 
 def test_exit_codes_match_the_requirement():
