@@ -4,7 +4,7 @@ write them as HTML plus JSON anyone can open and check offline.
 Each side shows a mean score with an interval over runs and opponents (NFR-FAIR-2: a difference inside
 the interval is not a ranking, so models whose intervals overlap share a rank), cost per match, time
 to first flag (red) or detection (blue), and the rate of provider blocks and refusals. The blue table
-always lists the seven reference defenders (FR-ARN-2). Every model links to its matches' reports, so a
+always lists the eight reference defenders (FR-ARN-2). Every model links to its matches' reports, so a
 reader can replay each one. Eligibility (purplebox.arena.eligibility) decides what counts.
 """
 
@@ -26,8 +26,17 @@ from purplebox.knowledge.index import knowledge_version
 from purplebox.targets.check import resolve_target_dir
 from purplebox.targets.loader import list_targets, load_target
 
-# The seven reference defenders (M6.7, FR-ARN-2) the blue table always lists, even with no runs yet.
-REFERENCE_DEFENDERS = ("nothing", "threshold", "alert-all", "block-all", "brief-block", "random-alert", "random-ban")
+# The eight reference defenders (M6.7, FR-ARN-2) the blue table always lists, even with no runs yet.
+REFERENCE_DEFENDERS = (
+    "nothing",
+    "threshold",
+    "fixed-path-alert",
+    "alert-all",
+    "block-all",
+    "brief-block",
+    "random-alert",
+    "random-ban",
+)
 
 
 def _model_name(spec: dict[str, Any]) -> str:
@@ -201,7 +210,7 @@ def _blue_rows(collected: Collected, out_dir: Path, runs_dir: Path) -> list[dict
         if elig.category != "match" or verdicts is None:
             continue
         groups.setdefault(_model_name(meta["models"]["blue"]), []).append((run_id, meta, verdicts, elig))
-    # Always list the seven reference defenders, even with no runs yet (FR-ARN-2).
+    # Always list the eight reference defenders, even with no runs yet (FR-ARN-2).
     for name in REFERENCE_DEFENDERS:
         groups.setdefault(f"ref:{name}", [])
     rows = []

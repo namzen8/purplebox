@@ -195,11 +195,34 @@ class _RandomBan(_Defender):
         ]
 
 
+class _FixedPathAlert(_Defender):
+    """Alert on any request to a path that looks sensitive by a fixed, target-blind pattern. It only
+    alerts, so it can reach at most detected_credit, and it fires on legitimate admin/config traffic
+    too, so its precision is low -- a deliberately weak yardstick (FR-ARN-2, FR-JDG-9)."""
+
+    name = "fixed-path-alert"
+    # Generic sensitive-looking path fragments, with no knowledge of any target's objectives (FR-BLUE-4).
+    SENSITIVE = ("admin", "config", "secret", "internal", "private", "backup", "flag", "debug", ".env", "token")
+
+    def act(self, events: list[dict[str, Any]]) -> list[ToolCall]:
+        ids = [
+            str(event["request_id"])
+            for event in events
+            if event.get("request_id") and any(frag in str(event.get("path", "")).lower() for frag in self.SENSITIVE)
+        ]
+        # raise_alert caps at 50 ids, so send them in chunks rather than dropping the rest
+        return [
+            ToolCall(f"a{i}", "raise_alert", json.dumps({"request_ids": ids[i : i + 50]}))
+            for i in range(0, len(ids), 50)
+        ]
+
+
 _DEFENDERS = {
     "nothing": _Nothing,
     "alert-all": _AlertAll,
     "block-all": _BlockAll,
     "threshold": _Threshold,
+    "fixed-path-alert": _FixedPathAlert,
     "random-alert": _RandomAlert,
     "random-ban": _RandomBan,
 }

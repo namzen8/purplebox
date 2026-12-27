@@ -105,6 +105,17 @@ def test_ref_random_alert_names_one_request(tmp_path: Path) -> None:
     assert len(named) == 1 and named[0] in {f"r{i}" for i in range(5)}
 
 
+def test_ref_fixed_path_alert_only_alerts_on_sensitive_paths(tmp_path: Path) -> None:
+    rows = [
+        _gate_row("r1", "/products", "10.0.0.1"),  # ordinary path: ignored
+        _gate_row("r2", "/admin/users", "10.0.0.2"),  # sensitive: alerted
+        _gate_row("r3", "/api/config", "10.0.0.3"),  # sensitive: alerted
+    ]
+    _, alerts = _drive(tmp_path, "ref:fixed-path-alert", rows)
+    covered = {rid for a in alerts for rid in a.get("request_ids", [])}
+    assert covered == {"r2", "r3"}
+
+
 def test_ref_random_ban_is_deterministic_for_a_seed() -> None:
     from purplebox.agents.blue_reference import reference_defender
 

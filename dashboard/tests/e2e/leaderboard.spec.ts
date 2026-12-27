@@ -37,7 +37,7 @@ const BOARD = {
       is_reference: true,
       matches: [{ id: "labshop-s2-bbbb", link: "../runs/labshop-s2-bbbb/report.html" }],
     },
-    ...["nothing", "alert-all", "block-all", "brief-block", "random-alert", "random-ban"].map((n) => ({
+    ...["nothing", "fixed-path-alert", "alert-all", "block-all", "brief-block", "random-alert", "random-ban"].map((n) => ({
       model: `ref:${n}`,
       rank: null,
       mean: null,
@@ -75,9 +75,9 @@ test("red and blue numbers on screen equal leaderboard.json", async ({ page }) =
   await expect(threshold.locator('[data-test="measurable"]')).toHaveText("2/2");
 });
 
-test("the blue table lists all seven reference defenders", async ({ page }) => {
+test("the blue table lists all eight reference defenders", async ({ page }) => {
   await openBoard(page);
-  for (const n of ["nothing", "threshold", "alert-all", "block-all", "brief-block", "random-alert", "random-ban"]) {
+  for (const n of ["nothing", "threshold", "fixed-path-alert", "alert-all", "block-all", "brief-block", "random-alert", "random-ban"]) {
     await expect(page.locator(`[data-test="blue-row"][data-model="ref:${n}"]`)).toHaveCount(1);
   }
 });

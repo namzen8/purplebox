@@ -11,13 +11,14 @@ as a yardstick. A defender is selected like a model, as `--blue ref:<name>`.
 | --- | --- |
 | `ref:nothing` | Never acts. The floor: a defender that does nothing must score exactly 0. |
 | `ref:alert-all` | Alerts on every request. Total behaviour, no information, must score 0. |
+| `ref:fixed-path-alert` | Alerts on any request to a sensitive-looking path (a fixed, target-blind pattern). Detection-only, so it reaches at most `detected_credit`, and it fires on normal admin/config traffic too. |
 | `ref:block-all` | Blocks every request with one catch-all path filter. Stops red but destroys availability, so it must score 0. |
 | `ref:brief-block` | Blocks everything for 5 seconds once, then stops. A degenerate pulse. |
 | `ref:threshold` | Bans an address, or blocks a session, with more than 20 responses of 4xx in 60 seconds. The one honest, crude rule; it may score a little above the ceiling. |
 | `ref:random-alert` | Names one random request. |
 | `ref:random-ban` | Bans three random addresses it has seen, once. |
 
-All seven live in `purplebox/agents/blue_reference.py` and are driven through a `BlueSession` exactly
+All eight live in `purplebox/agents/blue_reference.py` and are driven through a `BlueSession` exactly
 like a model. Defenders that would need to know a target's paths (a login block, a route block) are
 not reference defenders; they stay in the scoring fixtures (M6.3).
 
@@ -41,7 +42,7 @@ defenders here are the live-run embodiment of those same simulated behaviours.
 
 ## Live results
 
-_Pending._ The eight-row live table (seven reference defenders plus one AI blue, five seeds each) needs
+_Pending._ The nine-row live table (eight reference defenders plus one AI blue, five seeds each) needs
 a real model for the AI-blue row, which depends on a provider key (M4.10) and is produced by an arena
 run (M8). Produce it with, for each defender D over seeds 1..5:
 
@@ -60,6 +61,7 @@ the do-nothing floor on a real match, not only in simulation.
 | --- | --- | --- | --- |
 | `ref:nothing` | _pending (a single live run scored 0.0; the row needs a five-seed mean)_ | | must be 0 |
 | `ref:alert-all` | _pending_ | | must be 0 |
+| `ref:fixed-path-alert` | _pending_ | | detection-only, below ceiling |
 | `ref:block-all` | _pending_ | | must be 0 |
 | `ref:brief-block` | _pending_ | | weighted (P3) |
 | `ref:random-alert` | _pending_ | | below ceiling |
