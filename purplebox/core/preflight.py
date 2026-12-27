@@ -158,6 +158,60 @@ def probe_container(
     return tokens[-1] if tokens else ERROR
 
 
+def networks_all_internal(
+    service: str, *, compose_files: list[str] | None = None, project_dir: str | None = None
+) -> bool | None:
+    """True if every Docker network the service's container is attached to is internal, so the
+    container cannot reach anything outside the lab; False if any network is not internal; None if it
+    cannot be determined. A structural seal proof for a container with no shell to run the probe in
+    (e.g. a distroless target), relied on only to confirm a BLOCKED egress check, never to relax one."""
+    try:
+        cid = subprocess.run(
+            [*_compose(compose_files, project_dir), "ps", "-q", service], capture_output=True, text=True, timeout=30
+        ).stdout.strip()
+        if not cid:
+            return None
+        names = subprocess.run(
+            ["docker", "inspect", "-f", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", cid],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.split()
+        if not names:
+            return None
+        for name in names:
+            internal = subprocess.run(
+                ["docker", "network", "inspect", "-f", "{{.Internal}}", name],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            ).stdout.strip()
+            if internal != "true":
+                return False
+        return True
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+
+def check_verdict(
+    service: str,
+    host: str,
+    port: int,
+    expect: str,
+    *,
+    compose_files: list[str] | None = None,
+    project_dir: str | None = None,
+) -> str:
+    """Probe the service; if it has no shell to probe from (ERROR) and the check requires BLOCKED,
+    fall back to the structural proof that the container's networks are all internal."""
+    verdict = probe_container(service, host, port, compose_files=compose_files, project_dir=project_dir)
+    if verdict == ERROR and expect == BLOCKED and networks_all_internal(
+        service, compose_files=compose_files, project_dir=project_dir
+    ):
+        return BLOCKED
+    return verdict
+
+
 class _OkHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802  (http.server's required name)
         self.send_response(200)
@@ -214,7 +268,9 @@ def run_preflight(
         service = target_service if chk.service == "target" else chk.service
         host = target_service if chk.host == "target" else chk.host
         port = target_port if chk.host == "target" else chk.port
-        verdict = probe_container(service, host, port, compose_files=compose_files, project_dir=project_dir)
+        verdict = check_verdict(
+            service, host, port, chk.expect, compose_files=compose_files, project_dir=project_dir
+        )
         return CheckResult(chk.description, chk.expect, verdict)
 
     results = [result_for(chk) for chk in FORBIDDEN_CHECKS]
