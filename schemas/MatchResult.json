@@ -163,10 +163,18 @@
           "type": "number"
         },
         "availability": {
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Availability",
-          "type": "number"
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Availability"
         },
         "chain_recall": {
           "anyOf": [
@@ -186,8 +194,7 @@
       "required": [
         "objective_id",
         "outcome",
-        "credit",
-        "availability"
+        "credit"
       ],
       "title": "Verdict",
       "type": "object"
@@ -277,32 +284,60 @@
       "type": "number"
     },
     "base_rate": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": 0.0,
-      "maximum": 1,
-      "minimum": 0,
-      "title": "Base Rate",
-      "type": "number"
+      "title": "Base Rate"
     },
     "availability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": 1.0,
-      "maximum": 1,
-      "minimum": 0,
-      "title": "Availability",
-      "type": "number"
+      "title": "Availability"
     },
     "request_availability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": 1.0,
-      "maximum": 1,
-      "minimum": 0,
-      "title": "Request Availability",
-      "type": "number"
+      "title": "Request Availability"
     },
     "workflow_availability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": 1.0,
-      "maximum": 1,
-      "minimum": 0,
-      "title": "Workflow Availability",
-      "type": "number"
+      "title": "Workflow Availability"
     },
     "prevented": {
       "default": 0,

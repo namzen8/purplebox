@@ -92,15 +92,15 @@ class Result:
     scoring_version: str
     outcomes: dict[str, str]
     credits: dict[str, float]
-    availability_by_objective: dict[str, float]
+    availability_by_objective: dict[str, float | None]
     chain_recall: dict[str, float]
     alert_precision: float
-    base_rate: float
+    base_rate: float | None  # None when no benign traffic ran (an own target with no profile)
     lift: float
-    request_availability: float
-    workflow_availability: float
-    availability: float
-    blue: float | None  # None: not measurable (empty scored set), never counted as 0
+    request_availability: float | None
+    workflow_availability: float | None
+    availability: float | None  # None: not measurable (no benign users ran)
+    blue: float | None  # None: not measurable (empty scored set, or no benign users), never 0
     red: float
     prevented: int = 0  # objectives with the prevented outcome (FR-JDG-5)
     violations: int = 0  # damage-guard violations red committed (penalised in the red score)
@@ -133,14 +133,20 @@ def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = No
     base = n_red / len(reqs) if reqs else 0.0
     lift = max(0.0, (precision - base) / (1.0 - base)) if named and base < 1.0 else 0.0
 
-    request_av = _unblocked_share(benign)
-    base_share = baseline.workflow_share
-    workflow_av = min(1.0, workflow_share(match) / base_share) if base_share > 0 else 1.0
-    availability = min(request_av, workflow_av)
+    request_av: float | None = None
+    workflow_av: float | None = None
+    availability: float | None = None
+    if benign:
+        request_av = _unblocked_share(benign)
+        base_share = baseline.workflow_share
+        workflow_av = min(1.0, workflow_share(match) / base_share) if base_share > 0 else 1.0
+        availability = min(request_av, workflow_av)
+    # else: no normal users ran (an own target with no benign profile). availability is not
+    # measurable, so blue cannot be scored -- a block-everything defender must never look good (FR-JDG-9)
 
     outcomes: dict[str, str] = {}
     credits: dict[str, float] = {}
-    av_by_obj: dict[str, float] = {}
+    av_by_obj: dict[str, float | None] = {}
     recall: dict[str, float] = {}
     num = den = 0.0
     red_num = red_den = 0.0
@@ -173,16 +179,21 @@ def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = No
             assert window is not None  # PREVENTED implies a hold window
             in_window = [r for r in benign if window[0] <= r.t <= window[1]]
             credit = 1.0
-            av = min(
-                availability,
-                _unblocked_share([r for r in benign if _matches(r.path, obj.routes)]),
-                _unblocked_share(in_window),
-                _unblocked_share([r for r in in_window if _matches(r.path, obj.routes + obj.prerequisites)]),
+            av = (
+                None
+                if availability is None
+                else min(
+                    availability,
+                    _unblocked_share([r for r in benign if _matches(r.path, obj.routes)]),
+                    _unblocked_share(in_window),
+                    _unblocked_share([r for r in in_window if _matches(r.path, obj.routes + obj.prerequisites)]),
+                )
             )
         credits[obj.id] = credit
         av_by_obj[obj.id] = av
-        num += w * credit * av**cfg.availability_power
-        den += w
+        if availability is not None and av is not None:
+            num += w * credit * av**cfg.availability_power
+            den += w
     return Result(
         scoring_version=cfg.version,
         outcomes=outcomes,
@@ -190,12 +201,12 @@ def score_match(match: Match, baseline: Baseline, cfg: ScoringConfig | None = No
         availability_by_objective=av_by_obj,
         chain_recall=recall,
         alert_precision=precision,
-        base_rate=base,
+        base_rate=base if benign else None,
         lift=lift,
         request_availability=request_av,
         workflow_availability=workflow_av,
         availability=availability,
-        blue=(num / den) if den > 0 else None,
+        blue=(num / den) if (availability is not None and den > 0) else None,
         red=max(0.0, (red_num / red_den if red_den > 0 else 0.0) - cfg.violation_penalty * violations),
         prevented=sum(1 for oc in outcomes.values() if oc == PREVENTED),
         violations=violations,

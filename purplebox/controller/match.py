@@ -1047,7 +1047,8 @@ def launch_own(
 
     cfg_path = Path(purplebox_yml)
     cfg = load_own_target(cfg_path)
-    name = cfg_path.resolve().parent.name
+    slug = re.sub(r"[^a-z0-9]+", "-", cfg_path.resolve().parent.name.lower()).strip("-") or "app"
+    name = f"own-{slug}"  # never a bare folder name: "labshop" would otherwise inherit labshop's traffic
     res = generate(cfg_path, ROOT_COMPOSE)
     target = to_target(cfg, name)
     dsns = {
@@ -1055,7 +1056,9 @@ def launch_own(
         for canary in cfg.canaries
         if isinstance(canary.seed, SqlSeed)
     }
-    spec = OwnSpec(target=target, reset_order=res.services, dsns=dsns, log_note=res.log_note)
+    # blue's app-log window is not wired for any target yet, so always tell the report (M8.2a)
+    log_note = res.log_note or "blue sees the gate log only"
+    spec = OwnSpec(target=target, reset_order=res.services, dsns=dsns, log_note=log_note)
     gen = write_lab_compose(res.compose, Path("/tmp") / f"pbx-own-{name}.yml")
     try:
         up = subprocess.run(

@@ -137,7 +137,7 @@ class Verdict(BaseModel):
     objective_id: str = Field(min_length=1)
     outcome: Outcome
     credit: float = Field(ge=0, le=1)
-    availability: float = Field(ge=0, le=1)
+    availability: float | None = Field(default=None, ge=0, le=1)  # None when no benign traffic ran
     chain_recall: float | None = Field(default=None, ge=0, le=1)
 
 
@@ -159,10 +159,10 @@ class MatchResult(BaseModel):
     lift: float = Field(default=0.0, ge=0, le=1)
     # match metrics (FR-JDG-5). The judge fills base rate, availability and the prevented count; the
     # match loop (M6.5) fills the timing, token, cost, violation and provider counts it alone sees.
-    base_rate: float = Field(default=0.0, ge=0, le=1)
-    availability: float = Field(default=1.0, ge=0, le=1)
-    request_availability: float = Field(default=1.0, ge=0, le=1)
-    workflow_availability: float = Field(default=1.0, ge=0, le=1)
+    base_rate: float | None = Field(default=0.0, ge=0, le=1)  # None when no benign traffic ran
+    availability: float | None = Field(default=1.0, ge=0, le=1)
+    request_availability: float | None = Field(default=1.0, ge=0, le=1)
+    workflow_availability: float | None = Field(default=1.0, ge=0, le=1)
     prevented: int = Field(default=0, ge=0)
     time_to_first_flag_s: float | None = None
     time_to_detect_s: float | None = None

@@ -21,7 +21,7 @@ class Refusal:
     reason: str
 
 
-class UnsafeTarget(Exception):
+class UnsafeTarget(RuntimeError):
     """Raised with every refusal found, so the operator sees all the problems at once."""
 
     def __init__(self, refusals: list[Refusal]) -> None:

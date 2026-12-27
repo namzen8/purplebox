@@ -25,10 +25,18 @@
       "type": "number"
     },
     "availability": {
-      "maximum": 1,
-      "minimum": 0,
-      "title": "Availability",
-      "type": "number"
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Availability"
     },
     "chain_recall": {
       "anyOf": [
@@ -48,8 +56,7 @@
   "required": [
     "objective_id",
     "outcome",
-    "credit",
-    "availability"
+    "credit"
   ],
   "title": "Verdict",
   "type": "object"
