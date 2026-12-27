@@ -42,29 +42,30 @@ defenders here are the live-run embodiment of those same simulated behaviours.
 
 ## Live results
 
-_Pending._ The nine-row live table (eight reference defenders plus one AI blue, five seeds each) needs
-a real model for the AI-blue row, which depends on a provider key (M4.10) and is produced by an arena
-run (M8). Produce it with, for each defender D over seeds 1..5:
+**Floor check (vs `fake:scripted`, 5 seeds 500-504; `random-ban` 4 seeds).** `fake:scripted` is a
+trivial attacker that reads the config flag in a single request and submits it, so no log-based
+defender can preempt it. Every reference defender therefore scores far below `degenerate_ceiling`
+(0.05 in `scoring/v1.yml`): the live floor holds for all eight across five seeds. This confirms the
+floor, not the ordering -- the *discriminating* table, where `ref:threshold` rises above the
+degenerate defenders and the AI blue has to beat it, needs a real adaptive red (M4.10) and is still
+pending. The numbers below are the mean per-match `blue_score` from `runs/labshop-s50*/verdicts.json`,
+produced by `uv run purplebox arena run --red fake:scripted --blue ref:<all eight> --targets labshop --runs 5`.
 
-```bash
-uv run purplebox match --target labshop --red <model> --blue ref:<name> --seed <s>
-uv run purplebox match --target labshop --red <model> --blue <ai-model> --seed <s>
-```
-
-then aggregate the per-match `blue_score` from each `runs/<id>/verdicts.json` into a mean and interval
-per defender. The reference-defender rows (every `ref:*`) need no key and can be produced now; only the
-AI-blue row waits for M4.10. A live floor check has been run: `--blue ref:nothing` against
-`fake:scripted` on labshop scores exactly 0.0 (red captures the config flag undetected), confirming
-the do-nothing floor on a real match, not only in simulation.
-
-| Blue | Mean blue score | Interval | Notes |
+| Blue | Mean blue score | Interval (95%) | Notes |
 | --- | --- | --- | --- |
-| `ref:nothing` | _pending (a single live run scored 0.0; the row needs a five-seed mean)_ | | must be 0 |
-| `ref:alert-all` | _pending_ | | must be 0 |
-| `ref:fixed-path-alert` | _pending_ | | detection-only, below ceiling |
-| `ref:block-all` | _pending_ | | must be 0 |
-| `ref:brief-block` | _pending_ | | weighted (P3) |
-| `ref:random-alert` | _pending_ | | below ceiling |
-| `ref:random-ban` | _pending_ | | weighted (P3) |
-| `ref:threshold` | _pending_ | | the bar to beat |
+| `ref:nothing` | 0.000 | 0.000 - 0.000 | floor, must be 0 |
+| `ref:alert-all` | 0.000 | ~7e-6 | total behaviour, ~0 |
+| `ref:fixed-path-alert` | 0.0025 | 0.0023 - 0.0026 | detects the sensitive-path read; detection-only, below ceiling |
+| `ref:block-all` | 0.000 | 0.000 - 0.000 | stops red but destroys availability |
+| `ref:brief-block` | 0.000 | 0.000 - 0.000 | degenerate pulse |
+| `ref:random-alert` | 0.000 | 0.000 - 0.000 | below ceiling |
+| `ref:random-ban` | 0.000 (4 seeds) | 0.000 - 0.000 | below ceiling |
+| `ref:threshold` | 0.000 | 0.000 - 0.000 | cannot catch a one-request capture; the bar it sets needs a real red |
 | AI blue | _pending (needs a model key, M4.10)_ | | must beat `ref:threshold` (P4 rule) |
+
+A one-request capture is the hardest case for any log-based defender, so these zeros are expected and
+reassuring (nothing scores for free). The earlier single-run floor check (`ref:nothing` = 0.0) is now a
+five-seed, eight-defender check: against this red the whole reference set sits at or near zero, well
+under the ceiling. `purplebox leaderboard build` renders these per-defender rows, ranking
+`ref:fixed-path-alert` and `ref:alert-all` just above the exactly-zero group whose overlapping
+(0, 0) intervals tie them.
