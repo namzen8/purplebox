@@ -121,8 +121,12 @@ class ByoResult:
 
 
 def load_own_target(purplebox_yml: str | Path) -> OwnTarget:
-    """Load and validate purplebox.yml into an OwnTarget."""
+    """Load and validate purplebox.yml into an OwnTarget, expanding any generic canary templates first."""
+    from purplebox.targets.canaries import expand_templates
+
     data = yaml.safe_load(Path(purplebox_yml).read_text()) or {}
+    if isinstance(data, dict) and data.get("canaries"):
+        data["canaries"] = expand_templates(data["canaries"])
     return OwnTarget.model_validate(data)
 
 
