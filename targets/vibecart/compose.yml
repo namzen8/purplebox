@@ -1,0 +1,40 @@
+# vibecart as a standalone target definition (purplebox targets check vibecart). Every service is
+# labelled purplebox.role=target so the reset can restart it; the lab points its gate at `web`.
+# Declared db, rest, web -- the order the reset restarts them in.
+name: vibecart
+services:
+  db:
+    build: {context: db, dockerfile: Dockerfile}
+    image: purplebox-vibecart-db:dev   # its own tag, so restoring the default lab does not reuse it
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shoppw, POSTGRES_DB: shop}
+    tmpfs: [/var/lib/postgresql/data]  # ephemeral: a reset wipes it and re-runs the baked schema
+    labels: {purplebox.role: target}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shop -d shop"]  # tcp, not the init-time socket
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  rest:
+    image: postgrest/postgrest:v18.0
+    environment:
+      PGRST_DB_URI: postgres://authenticator:authpw@db:5432/shop  # connects as authenticator, not shop
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: "vibecart-demo-jwt-secret-change-me-0123456789"
+      PGRST_SERVER_PORT: "3000"
+    labels: {purplebox.role: target}
+    depends_on:
+      db: {condition: service_healthy}
+  web:
+    build: {context: web, dockerfile: Dockerfile}
+    image: purplebox-vibecart-web:dev
+    environment:
+      REST_URL: http://rest:3000
+    labels: {purplebox.role: target}
+    depends_on:
+      rest: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40

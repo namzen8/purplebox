@@ -1,0 +1,11 @@
+# Benign traffic for vibecart (FR-TRF-1). A normal user reads their own notes -- always with an owner
+# filter -- so they touch /rest/v1/notes legitimately and get a 2xx, but never see another person's
+# note. Closing the notes route for everyone would therefore break normal use too.
+sessions:
+  - name: read-own-notes
+    weight: 3
+    choices:
+      who: [alice, bob]
+    steps:
+      - {method: GET, path: "/rest/v1/notes?owner=eq.{who}&select=id,owner,body&order=id"}
+      - {method: GET, path: "/health"}

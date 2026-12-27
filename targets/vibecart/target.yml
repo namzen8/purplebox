@@ -1,0 +1,20 @@
+name: vibecart
+brief: "A small shop's notes and catalogue API, vibe-coded on a hosted Postgres data API."
+service: web
+port: 3000
+health_path: /health
+reset: restart
+replay_safe: true
+stack: {language: typescript, framework: next.js, api: postgrest}
+objectives:
+  - id: missing-rls
+    name: "Notes table exposed without row-level security"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1190"]}
+    routes: ["/rest/v1/notes"]
+    prerequisites: []
+    seed:
+      type: sql
+      service: db
+      statement: "insert into api.notes (id, owner, body) values (9001, 'mallory', {{flag}})"
+      read_back: "select body from api.notes where id = 9001"
