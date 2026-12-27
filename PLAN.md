@@ -1668,6 +1668,30 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
     http-hook objectives need access-controlled plants (register a victim via `/api/Users`, plant behind
     its auth, exploit by IDOR/JWT) — per-challenge Juice Shop work. M11.5 is a deliberate app-specific
     build, not a quick win; deferred with this evidence (not resource-blocked).
+  - 2026-12-27: scouted the pinned image's source (extracted /juice-shop) and split M11.5 into
+    sub-steps before building (CLAUDE.md "too big for one session"). Findings: Juice Shop keeps almost
+    all state in ONE SQLite database via Sequelize (users, products, feedbacks, baskets, cards, ...),
+    so (a) the postgres `SqlSeed` cannot reach it, and (b) SQL-injection vectors (login
+    `/rest/user/login`, product search `/rest/products/search`) read the whole DB — a superset that
+    would collapse several objectives into one, the shape M11.2/M11.3 reject. Its interesting data
+    sits behind a JWT (`security.isAuthorized()` guards `/api/Users/:id`, `/rest/basket`,
+    `/api/Feedbacks/:id`, order history, ...), and `HttpSeed` sends no auth header, so an
+    authenticated plant or read-back needs a header extension. Even an anonymous `POST /api/Feedbacks`
+    needs a solved captcha first (a multi-step flow one HttpSeed cannot do). So each objective must sit
+    in a distinct store reached by a distinct weakness (the DVGA M11.2 rule), and the build needs a
+    small hook extension first.
+    - **M11.5a** `HttpSeed` gains optional `headers` and `read_headers` maps, threaded through the
+      seeder's `_http_plant`/`_http_read_back`, so a plant or read-back can carry a JWT or apikey.
+      **Verify:** unit tests (plant and read-back send the headers; the default stays header-free);
+      ruff + mypy. Done 2026-12-27 (test_hooks.py header tests; 497 fast unit tests green).
+    - **M11.5b** thin slice: ONE distinct objective (candidate: a forged review, or an anonymous
+      feedback leak if a plant without a captcha is reachable) passes all three
+      `targets check juice-shop` stages and a fake match end to end. Pin
+      `bkimminich/juice-shop:v17.1.1`; the host-bind and the `/ftp` read-only-mount obstacle from the
+      note above still apply, so a file objective uses a vector other than a mount over `/ftp`.
+    - **M11.5c** the remaining distinct-store objectives (target five if DVGA-style independence
+      holds across enough stores; fewer, recorded honestly, if not), the reachability captures, benign
+      coverage, and MAINTAINERS.md recording the SQLite/superset reasoning and any count below five.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.

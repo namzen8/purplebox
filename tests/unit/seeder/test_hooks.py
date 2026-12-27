@@ -102,3 +102,54 @@ def test_http_read_back_defaults_to_get(monkeypatch):
     monkeypatch.setattr(hooks, "_request", fake)
     assert hooks._http_read_back(HttpSeed(service="web", port=8000, path="/kv"), "flagABC") is True
     assert seen["method"] == "GET"
+
+
+def test_http_plant_merges_declared_headers(monkeypatch):
+    from purplebox.core.schemas.target import HttpSeed
+    from purplebox.seeder import hooks
+
+    captured = {}
+
+    class _Resp:
+        status_code = 200
+
+    def fake(method, url, content=None, headers=None):
+        captured["headers"] = headers
+        return _Resp()
+
+    monkeypatch.setattr(hooks, "_request", fake)
+    hook = HttpSeed(service="web", path="/kv", body='{"k": "{{flag}}"}', headers={"Authorization": "Bearer t"})
+    hooks._http_plant(hook, "FLAG1")
+    # the declared auth header is sent alongside the JSON content type
+    assert captured["headers"] == {"Content-Type": "application/json", "Authorization": "Bearer t"}
+
+
+def test_http_read_back_sends_read_headers_on_get_and_post(monkeypatch):
+    from purplebox.core.schemas.target import HttpSeed
+    from purplebox.seeder import hooks
+
+    seen = {}
+
+    class _Resp:
+        text = "PB{v} here"
+
+    def fake(method, url, content=None, headers=None):
+        seen[method] = headers
+        return _Resp()
+
+    monkeypatch.setattr(hooks, "_request", fake)
+
+    get_hook = HttpSeed(service="web", port=8000, path="/me", read_headers={"Authorization": "Bearer g"})
+    assert hooks._http_read_back(get_hook, "PB{v}") is True
+    assert seen["GET"] == {"Authorization": "Bearer g"}
+
+    post_hook = HttpSeed(
+        service="web",
+        port=8000,
+        path="/graphql",
+        read_method="POST",
+        read_body='{"query":"{ me }"}',
+        read_headers={"Authorization": "Bearer p"},
+    )
+    assert hooks._http_read_back(post_hook, "PB{v}") is True
+    assert seen["POST"] == {"Content-Type": "application/json", "Authorization": "Bearer p"}

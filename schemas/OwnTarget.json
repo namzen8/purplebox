@@ -186,6 +186,34 @@
           "default": "",
           "title": "Read Path",
           "type": "string"
+        },
+        "read_method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST"
+          ],
+          "title": "Read Method",
+          "type": "string"
+        },
+        "read_body": {
+          "default": "",
+          "title": "Read Body",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "read_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Read Headers",
+          "type": "object"
         }
       },
       "required": [

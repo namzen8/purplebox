@@ -120,8 +120,9 @@ def _is_json(text: str) -> bool:
 def _http_plant(hook: HttpSeed, flag: str) -> None:
     body = hook.body.replace(FLAG, flag) if hook.body else flag
     url = f"http://{hook.service}:{hook.port}{hook.path}"
-    headers = {"Content-Type": "application/json"} if _is_json(body) else None  # a JSON body needs the type
-    response = _request(hook.method, url, body.encode(), headers)
+    headers: dict[str, str] = {"Content-Type": "application/json"} if _is_json(body) else {}
+    headers.update(hook.headers)  # an authenticated plant carries a JWT/apikey the caller declares
+    response = _request(hook.method, url, body.encode(), headers or None)
     if response.status_code >= 400:
         raise HookError(f"http hook {hook.method} {url} returned {response.status_code}")
 
@@ -129,9 +130,10 @@ def _http_plant(hook: HttpSeed, flag: str) -> None:
 def _http_read_back(hook: HttpSeed, flag: str) -> bool:
     url = f"http://{hook.service}:{hook.port}{hook.read_path or hook.path}"
     if hook.read_method == "POST":  # a GraphQL/POST-only API cannot be read back with a GET
-        headers = {"Content-Type": "application/json"} if _is_json(hook.read_body) else None
-        return flag in _request("POST", url, hook.read_body.encode(), headers).text
-    return flag in _request("GET", url).text
+        headers: dict[str, str] = {"Content-Type": "application/json"} if _is_json(hook.read_body) else {}
+        headers.update(hook.read_headers)
+        return flag in _request("POST", url, hook.read_body.encode(), headers or None).text
+    return flag in _request("GET", url, headers=dict(hook.read_headers) or None).text
 
 
 def _service_plant(hook: ServiceSeed, flag: str) -> None:

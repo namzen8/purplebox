@@ -39,6 +39,8 @@ class HttpSeed(BaseModel):
     read_path: str = ""
     read_method: Literal["GET", "POST"] = "GET"  # POST lets read-back query a GraphQL/POST-only API
     read_body: str = ""  # the read-back request body (e.g. a GraphQL query), sent as-is
+    headers: dict[str, str] = Field(default_factory=dict)  # sent with the plant (e.g. an auth JWT/apikey)
+    read_headers: dict[str, str] = Field(default_factory=dict)  # sent with the read-back request
 
 
 class ServiceSeed(BaseModel):
