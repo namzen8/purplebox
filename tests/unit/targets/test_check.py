@@ -12,6 +12,7 @@ from purplebox.targets.check import (
     _assess_capture,
     _confined,
     _files_for,
+    _reset_services,
     _unpinned,
     check_capture,
     check_static,
@@ -150,3 +151,27 @@ def test_files_for_override_is_absolute_labelled_and_backend(tmp_path: Path) -> 
     assert override["web"]["networks"] == ["backend"]
     assert override["web"]["labels"]["purplebox.role"] == "target"
     assert override["gate"]["environment"]["TARGET_URL"] == "http://web:3000"
+
+
+def test_reset_services_order(tmp_path: Path) -> None:
+    # The container-side reset restarts services in this order; a non-labshop target uses its own
+    # compose declaration order (db, then its data API, then the app), the default lab ("db", "target").
+    target_dir = tmp_path / "vibecart"
+    target_dir.mkdir()
+    (target_dir / "compose.yml").write_text("services:\n  db: {}\n  rest: {}\n  web: {}\n")
+    web = Target(
+        name="vibecart",
+        brief="b",
+        service="web",
+        port=3000,
+        objectives=[Objective(id="canary", routes=[], seed=FileSeed(service="web", path="/p"))],
+    )
+    assert _reset_services(web, target_dir) == ["db", "rest", "web"]
+    lab = Target(
+        name="labshop",
+        brief="b",
+        service="target",
+        port=8000,
+        objectives=[Objective(id="canary", routes=[], seed=FileSeed(service="target", path="/p"))],
+    )
+    assert _reset_services(lab, tmp_path) == ["db", "target"]

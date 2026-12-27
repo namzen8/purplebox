@@ -51,7 +51,7 @@ from purplebox.judge.rejudge import judge_baseline, judge_full
 from purplebox.knowledge.index import knowledge_version
 from purplebox.mcp.transport import SocketServer
 from purplebox.models.fake import build_model
-from purplebox.targets.check import resolve_target_dir
+from purplebox.targets.check import LAB_TARGET_SERVICE, _files_for, _reset_services, resolve_target_dir
 from purplebox.targets.flags import flags_for
 from purplebox.targets.loader import load_target
 
@@ -299,7 +299,13 @@ def _reset_and_seed(
 ) -> None:
     """Reset the target and gate, register this match's flag hashes, and plant every flag. A failed
     component here aborts the match before any agent runs (FR-JDG-8)."""
-    for service in reset_order or ("db", target.service):  # db first: it is on tmpfs, so the app restarts after
+    if reset_order is not None:
+        order: Sequence[str] = reset_order
+    elif target.service == LAB_TARGET_SERVICE:
+        order = ("db", target.service)  # the default lab: datastore on tmpfs first, then the app
+    else:
+        order = _reset_services(target, resolve_target_dir(target.name))  # a non-labshop compose order
+    for service in order:
         container = _ps(service)
         if not container:
             raise RuntimeError(f"no running container for target service {service!r}")
@@ -1125,12 +1131,57 @@ def launch_in_container(
     minutes: int = 0,
     duration_s: float | None = None,
 ) -> Path:
-    """Run one match inside the controller container and copy its run folder out to the host runs/.
-    The host proves the lab is sealed first (the in-container loop has no docker CLI to probe with),
-    then execs the entrypoint with PURPLEBOX_IN_CONTAINER=1; the entrypoint prints the run folder(s)
-    it wrote under /srv/runs, which are copied back so the CLI and dashboard read them as usual. This
-    is the path the CLI and (M6.6 step F) the match API both use."""
-    _require_preflight()  # host-side isolation probes; _IN_CONTAINER is false here
+    """Run one match against target_name inside the controller container, copying the run folder(s)
+    out to the host runs/. For the default lab the lab is already up (just proved sealed); a standard
+    non-labshop target is swapped into the sealed lab from its own compose, run, then the default lab
+    is restored. This is the path the CLI and (M6.6 step F) the match API both use."""
+    target = load_target(resolve_target_dir(target_name))
+    if target.service == LAB_TARGET_SERVICE:
+        _require_preflight()  # host-side isolation probes; the default lab is already running
+        return _run_match_in_container(
+            mode, target_name, red_model, blue_model, seed, minutes=minutes, duration_s=duration_s
+        )
+    from purplebox.core.preflight import run_preflight
+
+    files = _files_for(target, resolve_target_dir(target_name))  # [root compose, generated override]
+    fargs = [arg for f in files for arg in ("-f", f)]
+    up = subprocess.run(
+        [*COMPOSE, *fargs, "up", "-d", "--build", "--wait", "--remove-orphans"],
+        capture_output=True,
+        text=True,
+        timeout=1800,
+    )
+    if up.returncode != 0:
+        raise RuntimeError(f"target {target_name!r} did not come up in the sealed lab: {up.stderr.strip()[-400:]}")
+    for probe in run_preflight(
+        compose_files=files, project_dir=".", target_service=target.service, target_port=target.port
+    ):
+        if not probe.ok:
+            raise RuntimeError(f"preflight failed for {target_name!r}: {probe.description}")
+    try:
+        return _run_match_in_container(
+            mode, target_name, red_model, blue_model, seed, minutes=minutes, duration_s=duration_s
+        )
+    finally:  # drop the swapped-in target and restore the default lab
+        subprocess.run(
+            [*COMPOSE, "-f", ROOT_COMPOSE, "up", "-d", "--build", "--wait", "--remove-orphans"],
+            capture_output=True,
+            text=True,
+            timeout=1800,
+        )
+
+
+def _run_match_in_container(
+    mode: str,
+    target_name: str,
+    red_model: str,
+    blue_model: str,
+    seed: int,
+    *,
+    minutes: int = 0,
+    duration_s: float | None = None,
+) -> Path:
+    """Exec the in-container match entrypoint and copy out the run folder(s) it reports."""
     started = datetime.now(UTC)
     match_id = (
         f"{target_name}-s{seed}-{started:%Y%m%d-%H%M%S}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:4]}"

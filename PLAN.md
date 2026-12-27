@@ -1601,7 +1601,11 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       the PostgREST-subset deviation (no Kong/Studio/Realtime/Storage/GoTrue) and why.
     - 2026-12-27: M11.3a (1) done — `_files_for`/`_absolute_build` rewrite swapped-in build contexts
       to absolute paths; unit tests `test_absolute_build_rewrites_relative_context` and
-      `test_files_for_override_is_absolute_labelled_and_backend` added. M11.3a (2) and M11.3b/c open.
+      `test_files_for_override_is_absolute_labelled_and_backend` added. M11.3a (2) done — `launch_in_container` swaps a standard non-labshop target into the
+      sealed lab (`_files_for` bring-up + preflight on its service/port + restore the default lab in
+      `finally`), `_reset_and_seed` restarts the target's own compose services in declared order
+      (`_reset_services`), and the exec body is extracted to `_run_match_in_container`; test
+      `test_reset_services_order` added, full unit suite (599) green. M11.3b/c open (need live Docker).
 - **M11.4** Target mutation from the seed (rename routes and parameters, move objectives).
   - **Verify:** two seeds produce different route names; reachability tests still pass; compare red scores with and without mutation in `docs/benchmarks.md`.
 - **M11.5** OWASP Juice Shop, pinned. Its image has no shell, its database is rebuilt at every start and its orders live in memory, so objectives use `http` and `file` hooks only. Results are labelled "well-known target" (NFR-FAIR-4).
