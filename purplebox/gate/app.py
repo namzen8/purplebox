@@ -35,6 +35,7 @@ _DROP = {
     "connection",
     "keep-alive",
     "transfer-encoding",
+    "content-encoding",  # httpx already decompressed reply.content, so the body is identity now
     "upgrade",
     "te",
     "trailer",
