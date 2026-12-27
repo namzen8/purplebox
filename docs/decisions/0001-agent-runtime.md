@@ -27,7 +27,12 @@ live run would not change.
    against a shared gate and target; a deterministic judge reading records afterwards. That is a
    bespoke step loop. Inspect's model layer (`get_model()`, `model.generate()`, providers,
    `GenerateConfig`) is embeddable and would serve, but adopting it does not remove the need for
-   our own loop. (`src/inspect_ai/model/_model.py`, `docs/_agent_limits.md`)
+   our own loop. (`src/inspect_ai/model/_model.py`, `docs/_agent_limits.md`) Confirmed by running
+   code (2026-12-27): the spike run under the current Inspect AI (`prototype/spike_inspect/spike.py`
+   on `mockllm/model`, no endpoint) raises `RuntimeError: checkpointer() must be called inside an
+   active sample` from a bare `agent.run(...)` — the agent loop is bound to the eval/sample harness
+   and will not run standalone, step by step, inside a long-lived service, which is exactly the
+   mismatch above.
 2. **Can two agents with different models and separate budgets run at the same time? - Yes.**
    `get_model()` returns independent, memoized model instances; `run(agent, limits=[token_limit(..),
    time_limit(..), message_limit(..)])` enforces per-agent budgets and returns a limit error;
@@ -55,9 +60,12 @@ traceability table changes.
   Gemini) that Q3 confirmed either tool would give.
 - Reversible: because M3.1-M3.5 are unchanged, nothing forecloses adopting Inspect AI's model
   layer later should a need appear.
-- Pending (deferred, not blocking): a local-Ollama run of `prototype/spike_inspect/` would turn
-  Q2 and Q3 from doc-grounded to live-confirmed. It would not change the decision, which rests on
-  Q1's architectural fit.
+- Spike executed (2026-12-27): `prototype/spike_inspect/spike.py` was run offline on
+  `mockllm/model`. It gave running-code confirmation of Q1 (the standalone `run()` is rejected
+  because Inspect's loop is harness-bound). Q2's standalone concurrent form is blocked by that same
+  harness requirement, so it stays doc-grounded. Only Q3 (a live Ollama / OpenAI-compatible endpoint
+  with tool calling) still needs a model endpoint to turn from doc-grounded to live-confirmed; it is
+  model-key-gated and would not change the decision, which rests on Q1's architectural fit.
 
 ## User agreement
 Decided autonomously under the session's standing directive ("có câu hỏi gì thì suggest solution;

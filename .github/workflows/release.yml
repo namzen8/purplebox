@@ -1,0 +1,51 @@
+name: release
+
+# M10.6 packaging + portability. Triggered by a maintainer pushing a `v*` tag (the release cut stays a
+# maintainer action). Two independent proofs: the CLI installs and runs on all three OSes, and the lab
+# service images build for amd64 and arm64. Images go to GHCR with the automatic GITHUB_TOKEN, so no
+# user-supplied registry secret is needed.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  install:
+    # The CLI installs and `--help` prints on macOS, Linux and Windows (NFR portability).
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv tool install .
+      - run: purplebox --help
+
+  images:
+    # Multi-arch (amd64 + arm64) images for every lab service, pushed to GHCR under the repo owner.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [controller, gate, runner, seeder, traffic, flag-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/${{ matrix.image }}.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/purplebox-${{ matrix.image }}:${{ github.ref_name }}
