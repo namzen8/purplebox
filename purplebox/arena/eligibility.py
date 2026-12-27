@@ -76,6 +76,12 @@ def classify_run(
         return Eligibility("replay", False, ["replay-red (non-adaptive)"])
 
     excluded: list[str] = []
+    # A side played by an external coding agent over MCP (M12.1) cannot be ranked: that agent can read
+    # runs/, does not play the one fixed prompt, and is not budget-comparable, so fairness and rule 10
+    # are not guaranteed. Such a match is kept as a valid record but excluded from the leaderboard.
+    external = meta.get("external_sides") or []
+    if external:
+        excluded.append("external player: " + ", ".join(external))
     if meta.get("own_target") or meta.get("target") not in set(standard_targets):
         excluded.append("non-standard target")
     # A run that did not record the cold-start/empty-memory flags or leaves no version reference cannot

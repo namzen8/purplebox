@@ -130,3 +130,9 @@ def test_a_match_without_verdicts_is_incomplete():
     result = classify(verdicts=False)
     assert result.category == "incomplete"
     assert result.reasons == ["no verdicts.json (match did not finish)"]
+
+
+def test_external_player_side_is_excluded():
+    result = classify({"external_sides": ["red"]})
+    assert result.category == "excluded"
+    assert result.reasons == ["external player: red"]
