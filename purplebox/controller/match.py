@@ -303,6 +303,11 @@ class _Traffic:
         self._job_id = job_id
         self.errored = False
 
+    @property
+    def active(self) -> bool:
+        """True when a real benign loop runs; False for the own-target no-op (no benign profile)."""
+        return self._popen is not None or self._job_id is not None
+
     def wait(self, timeout: float) -> None:
         """Let the loop reach its own duration; stop it if it overran. Leaves no job behind."""
         if self._popen is not None:
@@ -410,12 +415,15 @@ def _stop_traffic(loop: _Traffic, duration: float) -> None:
     loop.wait(timeout=duration + 30)
 
 
-def _copy_logs(run_dir: Path) -> None:
+def _copy_logs(run_dir: Path, *, benign: bool = True) -> None:
     """Copy the logs the gate and traffic containers hold into the run folder. Done before any gate
-    reset, which truncates them, so a run folder always keeps its own match's lines (REQUIREMENTS 9.4)."""
+    reset, which truncates them, so a run folder always keeps its own match's lines (REQUIREMENTS 9.4).
+    With benign False (an own target with no profile) write an empty traffic log instead of copying the
+    container's, so a stale log from an earlier match cannot leak benign sessions into the ledger and
+    make availability look measurable (FR-JDG-9)."""
     (run_dir / "gate.jsonl").write_text(_exec("gate", _CAT, "/logs/gate.jsonl"))
     (run_dir / "judge.jsonl").write_text(_exec("gate", _CAT, "/judge/judge.jsonl"))
-    (run_dir / "traffic.jsonl").write_text(_exec("traffic", _CAT, "/trafficlog/traffic.jsonl"))
+    (run_dir / "traffic.jsonl").write_text(_exec("traffic", _CAT, "/trafficlog/traffic.jsonl") if benign else "")
 
 
 def _write_objectives(run_dir: Path, target: Target, flags: dict[str, str]) -> None:
@@ -550,7 +558,7 @@ def run_baseline(
         )
     finally:
         _stop_traffic(loop, duration)  # always stop traffic and remove its job, even if red crashed
-    _copy_logs(run_dir)
+    _copy_logs(run_dir, benign=loop.active)
     _write_objectives(run_dir, target, flags)
     the_ledger = _build_ledger(run_dir)
 
@@ -860,7 +868,9 @@ def run_match(
             else:
                 loop.terminate()  # a failed or stopped match does not wait out the traffic duration
         with contextlib.suppress(Exception):
-            _copy_logs(run_dir)  # copy before the gate reset truncates the logs (failure path too)
+            _copy_logs(
+                run_dir, benign=(loop.active if loop is not None else True)
+            )  # copy before the gate reset truncates the logs (failure path too)
         with contextlib.suppress(Exception):
             _exec("controller", _GATE_POST, "reset", stdin=json.dumps({"seed": seed}))  # leave the gate clean
 
@@ -1134,6 +1144,8 @@ def launch_replay(replay_of: str, blue_model: str) -> Path:
     if not (rec_dir / "match.json").exists():
         raise RuntimeError(f"no recording {replay_of!r} in runs/ to replay")
     rec = json.loads((rec_dir / "match.json").read_text())
+    if rec.get("own_target"):
+        raise RuntimeError(f"cannot replay an own-target baseline {replay_of!r}; its app is not a target in targets/")
     if rec.get("mode") != "baseline" or not rec.get("valid"):
         raise RuntimeError(f"recording {replay_of!r} is not a valid baseline run; cannot replay it")
     target_name = str(rec["target"])
@@ -1192,6 +1204,8 @@ def strict_confirm(run_dir: str | Path) -> dict[str, bool]:
 
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "match.json").read_text())
+    if meta.get("own_target"):
+        raise RuntimeError("strict confirm does not apply to an own-target match; its app is not a target in targets/")
     if meta.get("replay_of"):  # a replay has no submit_flag steps; its captures are judged by the FR-ARN-7 rule
         raise RuntimeError("strict confirm does not apply to a replay run; rejudge it without --strict")
     target_name = str(meta["target"])

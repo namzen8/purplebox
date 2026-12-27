@@ -301,9 +301,13 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         )
     else:
         answer = "Partly: a lever answered red but did not hold it off."
+    if verdicts.get("availability") is None and scored:
+        answer += " Whether normal users were hurt was not measured (no benign traffic ran)."
     base_captured = sorted(baseline.captured)
     if not match.alerts:
         precision = "no alerts were raised"
+    elif verdicts.get("base_rate") is None:
+        precision = "alert precision not measured (only red sent traffic)"
     elif verdicts.get("alert_precision") is None:
         precision = "alert precision not measured"
     else:

@@ -86,6 +86,7 @@ def _folder(
         "red_score": 0.0,
         "alert_precision": None,
         "base_rate": base_rate,
+        "availability": None,
         "request_availability": None,
         "workflow_availability": None,
     }
@@ -148,3 +149,10 @@ def test_log_note_appears_for_own_target(tmp_path: Path) -> None:
         1
     ].read_text()
     assert "Target log" in md and "gate log only" in md
+
+
+def test_null_availability_qualifies_the_verdict(tmp_path: Path) -> None:
+    # An own target has no benign traffic, so even a clean "prevented" answer must say the cost to
+    # normal users was not measured -- a block-everything defender must not read as a clean win.
+    md = build_report(_folder(tmp_path, outcome="prevented", own_target=True))[1].read_text()
+    assert "normal users were hurt was not measured" in md

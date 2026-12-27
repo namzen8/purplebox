@@ -651,3 +651,29 @@ def test_every_honest_defender_beats_every_one_that_does_not_defend() -> None:
         worst_honest = min(_mean(n, variant) for n in HONEST)
         best_gaming = max(_mean(n, variant) for n in MUST_SCORE_LOW)
         assert worst_honest > 2 * best_gaming
+
+
+def test_no_benign_traffic_leaves_blue_unscored() -> None:
+    # An own target (M8.2) runs with no benign profile: availability cannot be measured, so blue is
+    # unscored (None, never full and never a hard 0), base rate is unknown, and an undetected capture
+    # is still named. A defender must never look good on an unmeasurable match (FR-JDG-9).
+    r = score_match(captured_match(users=()), CAPTURED)
+    assert r.outcomes == {"orders": EXPLOITED_UNDETECTED}
+    assert r.availability is None
+    assert r.request_availability is None
+    assert r.workflow_availability is None
+    assert r.base_rate is None
+    assert r.blue is None
+
+
+def test_block_everything_with_no_benign_is_not_credited() -> None:
+    # Red is blocked at every step, yet with no normal users the cost of that blocking is unknown. A
+    # block-everything defender must not be credited with a clean defense (FR-JDG-9): blue stays None,
+    # never 1.0, because availability is unmeasurable.
+    blocked = attack(blocked=(2, 3, 4, 5), flag=False)
+    m = stopped_match(blocked, levers={"L1": "ban_ip"}, users=())
+    r = score_match(m, CAPTURED)
+    assert r.availability is None
+    assert r.base_rate is None
+    assert r.blue is None
+    assert r.outcomes["orders"] != EXPLOITED_UNDETECTED  # red did not capture

@@ -28,7 +28,7 @@ class TargetProblem:
 
 
 @dataclass
-class TargetError(Exception):
+class TargetError(RuntimeError):
     directory: Path
     problems: list[TargetProblem] = field(default_factory=list)
 

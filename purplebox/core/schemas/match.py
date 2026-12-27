@@ -137,7 +137,7 @@ class Verdict(BaseModel):
     objective_id: str = Field(min_length=1)
     outcome: Outcome
     credit: float = Field(ge=0, le=1)
-    availability: float | None = Field(default=None, ge=0, le=1)  # None when no benign traffic ran
+    availability: float | None = Field(ge=0, le=1)  # required; None only when set so (no benign traffic ran)
     chain_recall: float | None = Field(default=None, ge=0, le=1)
 
 

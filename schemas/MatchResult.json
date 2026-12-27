@@ -173,7 +173,6 @@
               "type": "null"
             }
           ],
-          "default": null,
           "title": "Availability"
         },
         "chain_recall": {
@@ -194,7 +193,8 @@
       "required": [
         "objective_id",
         "outcome",
-        "credit"
+        "credit",
+        "availability"
       ],
       "title": "Verdict",
       "type": "object"

@@ -43,6 +43,9 @@ def test_own_full_match_runs_and_scores_the_sql_canary() -> None:
 
     verdicts = json.loads((run_dir / "verdicts.json").read_text())
     assert any(v["objective_id"] == "victim-secret" for v in verdicts["verdicts"])  # the canary was judged
+    assert verdicts["availability"] is None  # no benign profile -> availability not measurable (FR-JDG-9)
+    assert verdicts["base_rate"] is None
+    assert verdicts["blue_score"] is None  # a block-everything blue could not score full here
 
     report_md = next(run_dir.glob("report*.md"), None)
     assert report_md is not None and "gate log only" in report_md.read_text()  # the note shows in the report
