@@ -66,11 +66,15 @@ class LogsTailOutput(BaseModel):
 def logs_query_tool(source: LogSource, seen: set[str] | None = None) -> Tool:
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, LogsQueryInput)
-        result = query(source.events(), where=args.where, text=args.text, count_by=args.count_by)
-        if seen is not None:  # query is another surface that shows blue gate requests (v2 base, FR-JDG-9)
-            for event in result.get("events") or []:
-                if event.get("source") == "gate" and event.get("request_id"):
-                    seen.add(str(event["request_id"]))
+        events = source.events()
+        result = query(events, where=args.where, text=args.text, count_by=args.count_by)
+        # Querying exposes the whole current log to blue, so the v2 base must cover every gate request
+        # visible now, not only the rows this filter returned -- otherwise a precise filter would make
+        # the observed set equal the alerted set and zero a blue that detects perfectly (FR-JDG-9).
+        if seen is not None:
+            for event in events:
+                if event.source == "gate" and event.request_id:
+                    seen.add(str(event.request_id))
         return result
 
     return Tool(

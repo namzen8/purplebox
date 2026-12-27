@@ -61,3 +61,14 @@ def test_logs_tail_records_shown_gate_requests(tmp_path: Path) -> None:
     tool = logs_tail_tool(_source(tmp_path), None, seen)
     tool.run(LogsTailInput())
     assert seen == {"r1", "r2"}
+
+
+def test_logs_query_records_all_observable_not_just_filtered(tmp_path: Path) -> None:
+    # A selective filter returns only some rows, but querying exposes the whole log to blue, so every
+    # gate request visible now joins 'seen' -- otherwise a precise query plus a precise alert would
+    # make observed == named and wrongly zero a blue that detects perfectly (FR-JDG-9).
+    seen: set[str] = set()
+    tool = logs_query_tool(_source(tmp_path), seen)
+    result = tool.run(LogsQueryInput(where={"path": "/api/config"}))
+    assert [e["request_id"] for e in result["events"]] == ["r2"]  # the filter returned only r2
+    assert seen == {"r1", "r2"}  # but both observable requests are in the base
