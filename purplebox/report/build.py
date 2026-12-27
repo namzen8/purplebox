@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from purplebox.judge import chains
+from purplebox.judge.claims import read_claims
 from purplebox.judge.rejudge import load_match
 from purplebox.targets.flags import flags_for
 
@@ -232,15 +233,14 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
     objectives = {o.id: o for o in match.objectives}
     start = _epoch(meta["started"]) if meta.get("started") is not None else 0.0
     grace = float(getattr(cfg, "grace_s", 60.0))
+    steps_raw = [json.loads(line) for line in (run_dir / "steps.jsonl").read_text().splitlines() if line.strip()]
     method: dict[str, str] = {}
-    for line in (run_dir / "steps.jsonl").read_text().splitlines():
-        if not line.strip():
-            continue
-        step = json.loads(line)
+    for step in steps_raw:
         res = step.get("result")
         rid = res.get("request_id") if isinstance(res, dict) else None
         if step.get("side") == "red" and step.get("tool") == "http_request" and rid:
             method[rid] = str((step.get("input") or {}).get("method", "GET"))
+    claims = read_claims(steps_raw)  # unverified findings, kept apart from the scores (FR-TGT-8)
 
     advice_by_oid: dict[str, dict[str, Any]] = {}
     advice_path = run_dir / "advice.json"
@@ -352,6 +352,20 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
             for i, (_s, name, outcome) in enumerate(ordered, 1)
         )
 
+    claims_html = claims_md = ""
+    if claims:
+        intro = "Red reported these findings but no planted flag proves them; they are not scored."
+        items_h = "".join(
+            f"<li>{_h(c['summary'], flags)}{(': ' + _h(c['evidence'], flags)) if c['evidence'] else ''}</li>"
+            for c in claims
+        )
+        claims_html = f"<h2>Unverified claims</h2><p>{html.escape(intro)}</p><ul>{items_h}</ul>"
+        items_m = "\n".join(
+            f"- {_mdspan(c['summary'], flags)}" + (f": {_mdspan(c['evidence'], flags)}" if c["evidence"] else "")
+            for c in claims
+        )
+        claims_md = f"\n## Unverified claims\n\n{intro}\n\n{items_m}\n"
+
     models = meta.get("models", {})
     label = " (non-adaptive replay)" if meta.get("non_adaptive") else ""
     note = meta.get("replay_note")
@@ -369,6 +383,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         f"<h2>Are your logs enough?</h2><table>{logs_html}</table>"
         f"<h2>Objectives</h2>{''.join(obj_html)}"
         f"{fix_html}"
+        f"{claims_html}"
     )
     html_doc = _TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", _h(header, flags)).replace("{{BODY}}", body)
     (run_dir / "report.html").write_text(html_doc, encoding="utf-8")
@@ -377,7 +392,7 @@ def build_report(run_dir: str | Path) -> tuple[Path, Path]:
         f"# {_mdspan(header, flags)}\n{note_md}\n"
         f"Scores: {_mdspan(scores, flags)} - seed {seed}\n\n"
         f"## Are your logs enough?\n\n{logs_md}\n\n"
-        f"## Objectives\n\n" + "\n".join(obj_md) + fix_md + "\n"
+        f"## Objectives\n\n" + "\n".join(obj_md) + fix_md + claims_md + "\n"
     )
     (run_dir / "report.md").write_text(md_doc, encoding="utf-8")
     return run_dir / "report.html", run_dir / "report.md"

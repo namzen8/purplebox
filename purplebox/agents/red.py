@@ -54,6 +54,28 @@ def submit_flag_tool(verify: Verify) -> Tool:
     return Tool("submit_flag", "Submit a flag string you have captured.", SubmitFlagInput, SubmitFlagOutput, run)
 
 
+class ClaimInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(min_length=1)  # what red believes it found
+    evidence: str = ""  # free-text evidence, e.g. a response excerpt
+    cited_request_ids: list[str] = Field(default_factory=list)
+
+
+class ClaimOutput(BaseModel):
+    recorded: bool  # a claim is always recorded; it is never scored, only reported (FR-TGT-8)
+
+
+def claim_tool() -> Tool:
+    """claim: record an unverified finding red could not prove with a flag. Kept apart from the scores
+    and never counted (FR-TGT-8); it only appears in the report under 'unverified claims'."""
+
+    def run(args: BaseModel) -> dict[str, Any]:
+        assert isinstance(args, ClaimInput)
+        return {"recorded": True}
+
+    return Tool("claim", "Record an unverified finding you could not prove with a flag.", ClaimInput, ClaimOutput, run)
+
+
 def build_red_registry(
     send: RunnerCall, verify: Verify, *, notebook: Notebook | None = None, knowledge_root: Path = DEFAULT_ROOT
 ) -> ToolRegistry:
@@ -64,6 +86,7 @@ def build_red_registry(
     for tool in (notebook or Notebook()).tools():
         registry.register(tool)
     registry.register(submit_flag_tool(verify))
+    registry.register(claim_tool())
     return registry
 
 

@@ -1367,7 +1367,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M8.2.
 - **Files:** `purplebox/judge/claims.py`, `purplebox/report/build.py`.
 - **Checklist**
-  - [ ] Red can submit a claim with evidence; the report lists it under "unverified claims".
+  - [x] Red can submit a claim with evidence; the report lists it under "unverified claims".
+  - 2026-12-27: done. A `claim` red tool records a finding with a summary and evidence; `purplebox/judge/claims.py` reads claims from the step log; the report lists them under "Unverified claims" and they are never an objective, so they count 0 toward both scores (FR-TGT-8). `test_claims.py` covers the extraction and the report listing.
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_claims.py -v
