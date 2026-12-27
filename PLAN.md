@@ -1491,9 +1491,9 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M10.2, M9.4, M6.7.
 - **Files:** `purplebox/arena/leaderboard.py`.
 - **Checklist**
-  - [ ] Per side: mean with an interval, cost per match, time to first flag or detection, rate of provider blocks and refusals.
-  - [ ] The blue table includes the seven reference defenders. Models whose intervals overlap are shown as tied.
-  - [ ] Every cell links to its replays; JSON export next to HTML.
+  - [x] Per side: mean with an interval, cost per match, time to first flag or detection, rate of provider blocks and refusals.
+  - [x] The blue table includes the seven reference defenders. Models whose intervals overlap are shown as tied.
+  - [x] Every cell links to its replays; JSON export next to HTML.
 - **Verify**
   ```bash
   uv run purplebox leaderboard build --out site/
@@ -1501,6 +1501,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
   uv run pytest tests/unit/arena/test_leaderboard.py -v
   ```
   Expected: both files exist; opening `site/index.html` with the network off shows the tables and working replay links; a test shows two models with overlapping intervals get the same rank.
+
+  _2026-12-27: done. `arena/leaderboard.py`: `collect_runs` classifies every full match via eligibility; `build_leaderboard` writes site/index.html + site/leaderboard.json. Per side: mean with a 95% normal-approx interval, cost/match, time to first flag (red) / detect (blue), provider-block+refusal rate, and blue's measurable share. `assign_ranks` gives overlapping intervals the same rank (NFR-FAIR-2); the blue table always lists the seven reference defenders (nothing, threshold, alert-all, block-all, brief-block, random-alert, random-ban). Each model links to its matches' report.html (relative, so replays work offline); the index.html has no external resources (grep for http/cdn = 0). CLI `leaderboard` is now a group with `build --out/--runs`. Verify: `leaderboard build --out site/` writes both files; test_leaderboard.py (3 tests, incl. the tie) passes; 431 unit pass, ruff/mypy clean._
 
 ### M10.4 Leaderboard view in the dashboard
 - **Goal:** local leaderboard inside the dashboard.

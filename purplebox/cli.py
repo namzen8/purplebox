@@ -145,10 +145,22 @@ def match(
     typer.echo(f"match complete: {run_dir}")
 
 
-@app.command()
-def leaderboard(out: str = typer.Option("site", "--out")) -> None:
-    """Build the static leaderboard site from run folders."""
-    _todo()
+leaderboard = typer.Typer(help="Build and inspect the static leaderboard.", no_args_is_help=True)
+app.add_typer(leaderboard, name="leaderboard")
+
+
+@leaderboard.command("build")
+def leaderboard_build(
+    out: str = typer.Option("site", "--out"),
+    runs: str = typer.Option("runs", "--runs"),
+) -> None:
+    """Build the static leaderboard site (HTML plus JSON) from run folders."""
+    from pathlib import Path
+
+    from purplebox.arena.leaderboard import build_leaderboard
+
+    data = build_leaderboard(Path(runs), Path(out))
+    typer.echo(f"wrote {out}/index.html and {out}/leaderboard.json ({len(data['red'])} red, {len(data['blue'])} blue)")
 
 
 @app.command()
