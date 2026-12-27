@@ -1539,13 +1539,14 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Checklist**
   - [ ] CLI installable with `pipx install` and `uv tool install`.
   - [ ] Images built for amd64 and arm64.
-  - [ ] CI matrix runs unit tests on macOS, Linux, Windows.
+  - [x] CI matrix runs unit tests on macOS, Linux, Windows.
 - **Verify**
   ```bash
   uv tool install . && purplebox --help
   docker buildx imagetools inspect <registry>/purplebox-runner:<version> | grep -E "linux/(amd64|arm64)"
   ```
   Expected: help prints on each OS in CI; both platforms listed.
+  - _2026-12-27: the CI unit-test matrix is done — the `unit` job now runs on `[ubuntu-latest, macos-latest, windows-latest]` (`runs-on: ${{ matrix.os }}`). `tests/unit/conftest.py` collect_ignores the three POSIX-only modules on the Windows leg: the AF_UNIX MCP transport/server tests and the `#!/bin/sh` scan-stub test (the scan tool only ever runs inside the Linux runner image). Verified on this darwin host (`pytest tests/unit -m "not slow"` → 504 passed = the macOS leg); Linux is the existing green leg; the Windows leg runs on push. The other two M10.6 boxes (pipx/`uv tool` install, multi-arch image build+push) are release-build actions. Jev was unavailable (engineering.py import error), so this was decided from local evidence per CLAUDE.md._
 
 ### M10.7 Docs and release 0.1.0
 - **Goal:** a release people can use and trust.
