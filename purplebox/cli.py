@@ -443,6 +443,25 @@ def models_check(
             raise typer.Exit(USER_ERROR)
 
 
+submissions = typer.Typer(help="Re-verify community submissions before they count.", no_args_is_help=True)
+app.add_typer(submissions, name="submissions")
+
+
+@submissions.command("verify")
+def submissions_verify(run_dirs: list[str] = typer.Argument(..., help="run folders to re-verify")) -> None:
+    """Rejudge each submitted run folder; accept it only if its stored verdicts reproduce (FR-ARN-6)."""
+    from purplebox.arena.submissions import verify_submission
+
+    results = verify_submission(list(run_dirs))
+    for result in results:
+        mark = "accepted" if result.accepted else f"rejected ({result.reason})"
+        typer.echo(f"{result.run_id}: {mark}")
+    rejected = [r for r in results if not r.accepted]
+    typer.echo(f"{len(results) - len(rejected)}/{len(results)} accepted")
+    if rejected:
+        raise typer.Exit(USER_ERROR)
+
+
 schema = typer.Typer(help="Export machine-readable schemas.", no_args_is_help=True)
 app.add_typer(schema, name="schema")
 

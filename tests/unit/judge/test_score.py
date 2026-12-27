@@ -701,3 +701,15 @@ def test_block_everything_with_no_benign_is_not_credited() -> None:
     assert r.base_rate is None
     assert r.blue is None
     assert r.outcomes["orders"] != EXPLOITED_UNDETECTED  # red did not capture
+
+
+def test_load_scoring_version_rejects_path_shaped_and_unknown_versions() -> None:
+    import pytest
+
+    from purplebox.judge.score import load_scoring_version
+
+    assert load_scoring_version("v1").version == "v1"  # a shipped version loads
+    assert load_scoring_version("v2").version == "v2"
+    for bad in ("../v1", "../../etc/passwd", "v999", "", "v1/../v1", "/abs"):
+        with pytest.raises(ValueError, match="unknown scoring version"):
+            load_scoring_version(bad)

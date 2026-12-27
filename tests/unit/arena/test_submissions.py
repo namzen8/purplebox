@@ -54,3 +54,26 @@ def test_verify_submission_maps_each_folder(tmp_path: Path) -> None:
     (bad / "verdicts.json").unlink()
     results = verify_submission([honest, bad])
     assert [r.accepted for r in results] == [True, False]
+
+
+def test_malicious_scoring_version_is_rejected_not_executed(tmp_path: Path) -> None:
+    # A submitted match.json names the scoring version rejudge uses; a path-shaped version must be
+    # refused, not used to load weights outside scoring/ that would let a tampered run "reproduce".
+    run = tmp_path / "full-match"
+    shutil.copytree(FIXTURE, run)
+    meta = json.loads((run / "match.json").read_text())
+    meta.setdefault("versions", {})["scoring"] = "../../../../etc/passwd"
+    (run / "match.json").write_text(json.dumps(meta))
+    result = verify_run(run)
+    assert result.accepted is False
+    assert "rejudge failed" in result.reason
+
+
+def test_unknown_scoring_version_is_rejected(tmp_path: Path) -> None:
+    run = tmp_path / "full-match"
+    shutil.copytree(FIXTURE, run)
+    meta = json.loads((run / "match.json").read_text())
+    meta.setdefault("versions", {})["scoring"] = "v999"
+    (run / "match.json").write_text(json.dumps(meta))
+    result = verify_run(run)
+    assert result.accepted is False

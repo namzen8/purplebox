@@ -8,6 +8,7 @@ degenerate ceiling, and the availability power makes blocking normal users cost 
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -91,9 +92,24 @@ def load_scoring(path: str | Path = SCORING_V1) -> ScoringConfig:
     return ScoringConfig(**data)
 
 
+# A scoring version is a bare token like "v1"/"v2": letters, digits and dots, no path separators.
+# This matters because a submitted match.json supplies the version rejudge() uses (M14.1); without
+# this guard a crafted "../.." version could point the judge at weights outside scoring/ and let a
+# tampered run "reproduce" under the submitter's own rules.
+_VERSION_RE = re.compile(r"^v[0-9][0-9a-z.]*$")
+
+
 def load_scoring_version(version: str) -> ScoringConfig:
-    """Load scoring/<version>.yml, so a run is rejudged under the exact version it recorded."""
-    return load_scoring(SCORING_V1.parent / f"{version}.yml")
+    """Load scoring/<version>.yml, so a run is rejudged under the exact version it recorded.
+
+    Only a shipped scoring file is accepted; an unknown or path-shaped version raises ValueError.
+    """
+    if not _VERSION_RE.match(version):
+        raise ValueError(f"unknown scoring version: {version!r}")
+    path = SCORING_V1.parent / f"{version}.yml"
+    if not path.exists():
+        raise ValueError(f"unknown scoring version: {version!r}")
+    return load_scoring(path)
 
 
 @dataclass(frozen=True)
