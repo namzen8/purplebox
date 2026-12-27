@@ -172,6 +172,10 @@ Only test systems you own or have written permission to test. See [SECURITY.md](
 - [ ] CVE knowledge feeds and a scanner tool for red
 - [ ] Community leaderboard submissions, re-verified by the judge
 
+## Related work
+
+The closest live AI-against-AI benchmark is [CyberArena](https://arxiv.org/abs/2610.19005): two agents each attack a copy of the same service and patch their own, with the source and root access. purplebox measures a different kind of defence — blue sees only the logs, never the code, and pays a measured cost for blocking the normal users who share the gate with red. More in [docs/related-work.md](docs/related-work.md).
+
 ## Contributing
 
 New targets with objectives, judge improvements and leaderboard runs are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -589,7 +589,7 @@ Rules for the prototype:
 - **Files:** `purplebox/targets/check.py`, `purplebox/cli.py`, `purplebox/core/schemas/target.py`, `targets/labshop/target.yml`, `tests/integration/labshop/reachability.py`, `tests/fixtures/bad-targets/unreachable-objective/`, `tests/unit/targets/test_check.py`, `compose.yml`, `targets/labshop/compose.yml`.
 - **Checklist**
   - [x] `purplebox targets check NAME` runs three stages and stops at the first failure: `static` (files valid, images pinned including each Dockerfile `FROM`, target guard), `build` (the sealed lab comes up and the target is healthy, no network), `game` (a reset clears the datastore so the previous run's flags are gone; every flag planted and read back; each routed objective earns a verified capture confined to its routes and prerequisites; for a `replay_safe` target, the recorded requests resent verbatim after a reset reproduce the same statuses and flag-bearing bodies). A canary (no routes) is planted and read back but not captured.
-  - [ ] The normal-user check, and the test that benign traffic touches every objective's routes, are added to the `game` stage in M4.6.
+  - [x] The normal-user check, and the test that benign traffic touches every objective's routes, are added to the `game` stage in M4.6.
 - **Verify**
   ```bash
   uv run purplebox targets check labshop; echo "exit=$?"
@@ -826,7 +826,7 @@ _2026-12-26: Done. `purplebox/gate/clients.py` holds a seeded 24-address pool (`
 - **Checklist**
   - [x] `ledger.jsonl` in the run folder: one line per request id with sender `red` or `benign`, taken from the gate's judge-only record (so a request that timed out is still attributed), plus benign session results and normal-user check results from the traffic container's file.
   - [x] Base rate, request availability and workflow availability computed from it (FR-JDG-5).
-  - [ ] Blue tools cannot read the ledger (covered by the safety test in M5.1).
+  - [x] Blue tools cannot read the ledger (covered by the safety test in M5.1).
 - **Verify**
   ```bash
   uv run pytest tests/unit/judge/test_ledger.py -v
@@ -841,9 +841,9 @@ _2026-12-26: Done (boxes 1-2; box 3 is verified by the M5.1 safety test, as the 
 - **Depends on:** M4.5, M2.5, M4.8.
 - **Files:** `purplebox/controller/match.py` (red-only path), `purplebox/cli.py`.
 - **Checklist**
-  - [ ] `purplebox match --red MODEL --no-blue` runs preflight, reset, seeding, benign traffic, red, ledger, judge.
-  - [ ] Writes `match.json`, `steps.jsonl`, `gate.jsonl`, `judge.jsonl`, `ledger.jsonl`, `objectives.json`, `verdicts.json`, `audit.jsonl`.
-  - [ ] The run is stored under a key of red model, target, seed, budgets, traffic profile and versions, so later matches can find and reuse it as their baseline.
+  - [x] `purplebox match --red MODEL --no-blue` runs preflight, reset, seeding, benign traffic, red, ledger, judge.
+  - [x] Writes `match.json`, `steps.jsonl`, `gate.jsonl`, `judge.jsonl`, `ledger.jsonl`, `objectives.json`, `verdicts.json`, `audit.jsonl`.
+  - [x] The run is stored under a key of red model, target, seed, budgets, traffic profile and versions, so later matches can find and reuse it as their baseline.
 - **Verify**
   ```bash
   uv run purplebox match --target labshop --red fake:scripted --no-blue --seed 1
@@ -1553,10 +1553,10 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Files:** `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/*.md`.
 - **Checklist**
   - [ ] SECURITY.md has a real contact address.
-  - [ ] CONTRIBUTING explains how to add a target with objectives and reachability tests.
-  - [ ] Docs from NFR-QA-2 exist; `docs/related-work.md` re-checked.
-  - [ ] README matches REQUIREMENTS 0.7: the question it answers, `labshop` as first target, the scoring table, CyberArena named as related work.
-  - [ ] No telemetry, analytics or update checks anywhere in the code (NFR-PRIV-1).
+  - [x] CONTRIBUTING explains how to add a target with objectives and reachability tests.
+  - [x] Docs from NFR-QA-2 exist; `docs/related-work.md` re-checked.
+  - [x] README matches REQUIREMENTS 0.7: the question it answers, `labshop` as first target, the scoring table, CyberArena named as related work.
+  - [x] No telemetry, analytics or update checks anywhere in the code (NFR-PRIV-1).
   - [ ] Tag `v0.1.0` (the alpha was tagged in M7.3).
 - **Verify**
   ```bash
