@@ -1718,6 +1718,30 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
     SQLite DB a single UNION SQLi reads wholesale; captcha/auth-gated multi-step anonymous writes; the
     obstructed /ftp forced-browsing route). M11.5 complete (a, b, c).
 
+  - 2026-12-27: scouted crAPI's compose (OWASP/crAPI develop) and split M11.1 into sub-steps before
+    building (CLAUDE.md "too big for one session"); it is the largest target and genuinely multi-step.
+    Findings: ~10 services — crapi-identity, crapi-community, crapi-workshop, crapi-chatbot, crapi-web,
+    gateway-service, postgresdb (postgres:14), mongodb (mongo:4.4), chromadb (`chromadb/chroma:latest`,
+    unpinned), mailhog. The entry is `crapi-web:80`, an nginx frontend that path-proxies `/identity`,
+    `/community`, `/workshop` to the back-end services, so the gate points there. Images use
+    `${VERSION:-latest}`, which the static stage rejects — the target compose must pin a released
+    VERSION tag. The AI services (crapi-chatbot + chromadb) need an external model API and an unpinned
+    image, so a sealed lab cannot run them and they are dropped (not needed for the objectives). Every
+    service must carry `purplebox.role: target` in the target's own compose (the swap-in override only
+    labels the entry service) so the reset can restart them. Datastores: PostgreSQL (users, vehicles,
+    orders — the `SqlSeed` reaches it, derived from the root compose's db like vibecart) and MongoDB
+    (community posts — no SqlSeed; an http/service plant is needed). crAPI seeds demo data on boot.
+    - **M11.1a** infra + trimmed bring-up: a crapi compose.yml that pins every image, drops chatbot +
+      chromadb (and gateway-service if crapi-web already serves the APIs), labels every service
+      role=target, entry crapi-web:80. **Verify:** `targets check crapi` reaches a healthy build and
+      crapi-web serves `/identity`/`/community`/`/workshop` inside the sealed lab (preflight passes via
+      the M11.5 shell-less fallback if any crapi image is distroless).
+    - **M11.1b** thin slice: one distinct objective (candidate: BOLA on a vehicle/mechanic resource, or
+      mass assignment on a coupon/order) passes all three stages and a fake match end to end.
+    - **M11.1c** the remaining distinct-weakness objectives (BOLA, mass assignment, SSRF in the
+      workshop merchant endpoint, NoSQL injection in community), reachability captures, benign coverage,
+      and MAINTAINERS.md recording the dropped AI services and the honest objective count.
+
 ### M12. Coding agents as players
 - **M12.1** `purplebox mcp --role red|blue` exposes that side's tools through the controller.
   Split into M12.1a (the external-player adapter and transport inside the match child) and M12.1b
