@@ -47,6 +47,12 @@ def test_normalize_extracts_text_and_tool_calls() -> None:
     assert len(reply.tool_calls) == 1 and reply.tool_calls[0].name == "add"
 
 
+def test_normalize_captures_a_content_filter_finish_reason() -> None:
+    choice = SimpleNamespace(message=SimpleNamespace(content=None, tool_calls=None), finish_reason="content_filter")
+    reply = normalize(SimpleNamespace(choices=[choice]))
+    assert reply.text == "" and reply.tool_calls == [] and reply.finish_reason == "content_filter"
+
+
 def test_normalize_handles_dict_response() -> None:
     raw = {"choices": [{"message": {"content": "yo", "tool_calls": [{"function": {"name": "f", "arguments": "{}"}}]}}]}
     reply = normalize(raw)

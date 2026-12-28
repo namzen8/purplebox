@@ -95,6 +95,11 @@ def run_agent(
         if budget is not None:
             budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
         final_text = reply.text
+        if reply.finish_reason == "content_filter":
+            # The provider's hosted safety filter blocked the call before any output (empty reply, no
+            # tool calls). That is a provider block, not the agent finishing; report it as such instead
+            # of letting the empty reply pass as "done" (FR-AGT-3, FR-MDL-6).
+            return AgentRun(steps, PROVIDER_BLOCKED, final_text)
         messages.append(_assistant_message(reply))
         if not reply.tool_calls:
             # A reply with no tool call is either the agent finishing ("done") or a refusal. A refusal

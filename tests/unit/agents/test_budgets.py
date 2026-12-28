@@ -80,6 +80,24 @@ def test_provider_block_ends_the_agent_as_provider_blocked() -> None:
 
 
 @dataclass
+class ContentFilterModel:
+    calls: int = 0
+
+    def call(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> ModelReply:
+        self.calls += 1
+        return ModelReply("", [], finish_reason="content_filter")
+
+
+def test_content_filter_finish_reason_ends_the_agent_as_provider_blocked() -> None:
+    # A hosted safety filter returns an empty reply with finish_reason "content_filter" (no exception);
+    # the loop must report provider_blocked, not misread the empty reply as "done" -- even with no budget.
+    model = ContentFilterModel()
+    run = run_agent(model, "s", "g", _registry(), max_turns=40)
+    assert run.stop_reason == PROVIDER_BLOCKED
+    assert model.calls == 1  # the blocked call is not retried
+
+
+@dataclass
 class RefusingModel:
     calls: int = 0
 

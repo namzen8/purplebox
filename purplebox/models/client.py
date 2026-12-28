@@ -93,6 +93,7 @@ class ModelReply:
     tool_calls: list[ToolCall]
     tokens: dict[str, int] = field(default_factory=dict)  # prompt/completion/total, when the provider reports them
     cost_usd: float | None = None  # the provider's own cost for this call, when it reports one
+    finish_reason: str = ""  # the provider's own stop reason, e.g. "content_filter" for a hosted safety block
 
 
 def _tool_call(raw: Any) -> ToolCall:
@@ -112,7 +113,8 @@ def normalize(response: Any) -> ModelReply:
     message = choice.message if not isinstance(choice, dict) else choice["message"]
     text = (message.get("content") if isinstance(message, dict) else getattr(message, "content", None)) or ""
     raw_calls = (message.get("tool_calls") if isinstance(message, dict) else getattr(message, "tool_calls", None)) or []
-    return ModelReply(text=str(text), tool_calls=[_tool_call(c) for c in raw_calls])
+    finish = (choice.get("finish_reason") if isinstance(choice, dict) else getattr(choice, "finish_reason", None)) or ""
+    return ModelReply(text=str(text), tool_calls=[_tool_call(c) for c in raw_calls], finish_reason=str(finish))
 
 
 def _usage(response: Any) -> dict[str, int]:
@@ -156,7 +158,7 @@ class ModelClient:
         latency_ms = round((time.monotonic() - started) * 1000, 1)
         base = normalize(response)
         tokens, cost = _usage(response), _cost(response)
-        reply = ModelReply(base.text, base.tool_calls, tokens, cost)
+        reply = ModelReply(base.text, base.tool_calls, tokens, cost, base.finish_reason)
         if self.audit is not None:
             self.audit.write(
                 self.role or "model",
