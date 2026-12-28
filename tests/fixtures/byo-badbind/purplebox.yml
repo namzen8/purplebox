@@ -1,0 +1,7 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 80
+  brief: "a fixture with a writable bind mount"
+scope:
+  i_own_this_target: true

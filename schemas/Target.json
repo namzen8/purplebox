@@ -1,0 +1,430 @@
+{
+  "$defs": {
+    "FileSeed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "file",
+          "default": "file",
+          "title": "Type",
+          "type": "string"
+        },
+        "service": {
+          "minLength": 1,
+          "title": "Service",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "seed_key": {
+          "default": "",
+          "title": "Seed Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "path"
+      ],
+      "title": "FileSeed",
+      "type": "object"
+    },
+    "HttpSeed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "http",
+          "default": "http",
+          "title": "Type",
+          "type": "string"
+        },
+        "service": {
+          "minLength": 1,
+          "title": "Service",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "method": {
+          "default": "POST",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "body": {
+          "default": "",
+          "title": "Body",
+          "type": "string"
+        },
+        "read_path": {
+          "default": "",
+          "title": "Read Path",
+          "type": "string"
+        },
+        "read_method": {
+          "default": "GET",
+          "enum": [
+            "GET",
+            "POST"
+          ],
+          "title": "Read Method",
+          "type": "string"
+        },
+        "read_body": {
+          "default": "",
+          "title": "Read Body",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "read_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Read Headers",
+          "type": "object"
+        }
+      },
+      "required": [
+        "service",
+        "path"
+      ],
+      "title": "HttpSeed",
+      "type": "object"
+    },
+    "Labels": {
+      "additionalProperties": false,
+      "description": "Report-only tags; never shown to red and never used by the judge to decide a capture.",
+      "properties": {
+        "owasp": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Owasp",
+          "type": "array"
+        },
+        "attack": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Attack",
+          "type": "array"
+        }
+      },
+      "title": "Labels",
+      "type": "object"
+    },
+    "LogSource": {
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "minLength": 1,
+          "title": "Service",
+          "type": "string"
+        },
+        "format": {
+          "default": "json",
+          "enum": [
+            "json",
+            "nginx",
+            "text"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "path"
+      ],
+      "title": "LogSource",
+      "type": "object"
+    },
+    "Objective": {
+      "additionalProperties": false,
+      "description": "A secret the attacker should not reach (FR-TGT-2). routes and prerequisites are judge-only.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "severity": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "labels": {
+          "$ref": "#/$defs/Labels"
+        },
+        "routes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "prerequisites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisites",
+          "type": "array"
+        },
+        "seed": {
+          "discriminator": {
+            "mapping": {
+              "file": "#/$defs/FileSeed",
+              "http": "#/$defs/HttpSeed",
+              "service": "#/$defs/ServiceSeed",
+              "sql": "#/$defs/SqlSeed"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SqlSeed"
+            },
+            {
+              "$ref": "#/$defs/FileSeed"
+            },
+            {
+              "$ref": "#/$defs/HttpSeed"
+            },
+            {
+              "$ref": "#/$defs/ServiceSeed"
+            }
+          ],
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "id",
+        "seed"
+      ],
+      "title": "Objective",
+      "type": "object"
+    },
+    "ServiceSeed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "service",
+          "default": "service",
+          "title": "Type",
+          "type": "string"
+        },
+        "service": {
+          "minLength": 1,
+          "title": "Service",
+          "type": "string"
+        },
+        "port": {
+          "default": 8000,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "path": {
+          "default": "/flag",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "ServiceSeed",
+      "type": "object"
+    },
+    "SqlSeed": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "sql",
+          "default": "sql",
+          "title": "Type",
+          "type": "string"
+        },
+        "service": {
+          "minLength": 1,
+          "title": "Service",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "read_back": {
+          "default": "",
+          "title": "Read Back",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "statement"
+      ],
+      "title": "SqlSeed",
+      "type": "object"
+    },
+    "StackTags": {
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "framework": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Framework"
+        },
+        "api": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api"
+        }
+      },
+      "title": "StackTags",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A standard target definition (targets/<name>/target.yml), per FR-TGT-1.",
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "brief": {
+      "minLength": 1,
+      "title": "Brief",
+      "type": "string"
+    },
+    "service": {
+      "minLength": 1,
+      "title": "Service",
+      "type": "string"
+    },
+    "port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    },
+    "health_path": {
+      "default": "/health",
+      "title": "Health Path",
+      "type": "string"
+    },
+    "logs": {
+      "items": {
+        "$ref": "#/$defs/LogSource"
+      },
+      "title": "Logs",
+      "type": "array"
+    },
+    "stack": {
+      "$ref": "#/$defs/StackTags"
+    },
+    "reset": {
+      "default": "restart",
+      "title": "Reset",
+      "type": "string"
+    },
+    "replay_safe": {
+      "default": false,
+      "title": "Replay Safe",
+      "type": "boolean"
+    },
+    "objectives": {
+      "items": {
+        "$ref": "#/$defs/Objective"
+      },
+      "minItems": 1,
+      "title": "Objectives",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "brief",
+    "service",
+    "port",
+    "objectives"
+  ],
+  "title": "Target",
+  "type": "object"
+}

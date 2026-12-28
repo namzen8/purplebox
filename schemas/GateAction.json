@@ -1,0 +1,83 @@
+{
+  "additionalProperties": false,
+  "description": "A lever blue asked the gate to apply or remove (FR-GATE-3).",
+  "properties": {
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "match_id": {
+      "minLength": 1,
+      "title": "Match Id",
+      "type": "string"
+    },
+    "action": {
+      "enum": [
+        "ban",
+        "unban",
+        "block_session",
+        "unblock_session",
+        "rate_limit",
+        "filter",
+        "unfilter",
+        "reset"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "target": {
+      "default": "",
+      "title": "Target",
+      "type": "string"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "ttl_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ttl S"
+    },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    },
+    "rule": {
+      "default": "",
+      "title": "Rule",
+      "type": "string"
+    },
+    "lever_id": {
+      "default": "",
+      "title": "Lever Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ts",
+    "match_id",
+    "action"
+  ],
+  "title": "GateAction",
+  "type": "object"
+}

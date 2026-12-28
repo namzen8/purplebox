@@ -1,0 +1,5 @@
+services:
+  web:
+    image: nginx:1.27-alpine
+    volumes:
+      - /etc:/host-etc

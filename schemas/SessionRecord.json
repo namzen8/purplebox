@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "description": "What the traffic generator adds to the judge-only record: whether a benign session reached its\nend, or the result of a normal-user check run (FR-TRF-3). The request ids let the judge join a\nsession to the gate's own log lines.",
+  "properties": {
+    "ts": {
+      "title": "Ts",
+      "type": "number"
+    },
+    "kind": {
+      "enum": [
+        "session_start",
+        "session_end",
+        "check"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+    },
+    "index": {
+      "default": -1,
+      "title": "Index",
+      "type": "integer"
+    },
+    "completed": {
+      "default": false,
+      "title": "Completed",
+      "type": "boolean"
+    },
+    "request_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Request Ids",
+      "type": "array"
+    },
+    "nonce": {
+      "default": "",
+      "title": "Nonce",
+      "type": "string"
+    },
+    "passed": {
+      "default": false,
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "detail": {
+      "default": "",
+      "title": "Detail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ts",
+    "kind"
+  ],
+  "title": "SessionRecord",
+  "type": "object"
+}

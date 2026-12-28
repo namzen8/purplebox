@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "The runner's global rate cap. It cannot be disabled or raised past the hard max.",
+  "properties": {
+    "rate_limit_rps": {
+      "default": 10,
+      "maximum": 50,
+      "minimum": 1,
+      "title": "Rate Limit Rps",
+      "type": "integer"
+    }
+  },
+  "title": "RunnerConfig",
+  "type": "object"
+}

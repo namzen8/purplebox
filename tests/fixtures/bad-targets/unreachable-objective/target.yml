@@ -1,0 +1,18 @@
+name: unreachable-objective
+brief: A target whose one objective is planted but can never be reached through its route.
+service: web
+port: 8000
+health_path: /
+reset: restart
+objectives:
+  - id: unreachable-secret
+    name: A secret behind a route that never returns it
+    severity: high
+    labels:
+      owasp: ["API3:2023"]
+    routes: ["/health"]
+    prerequisites: []
+    seed:
+      type: file
+      service: web
+      path: /unreachable.txt

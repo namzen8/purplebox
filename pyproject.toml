@@ -1,0 +1,74 @@
+[project]
+name = "purplebox"
+version = "0.0.0"
+description = "An arena where an autonomous AI attacker and defender fight over a real app in a sealed lab, scored by a deterministic judge."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "typer>=0.12",
+    "pydantic>=2.7",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+    "psycopg[binary]>=3.2",
+    "litellm>=1.51",
+    "regex>=2024.11",  # a regex engine with a real per-call timeout; stdlib re has no hard bound (blue writes patterns the gate runs)
+    "mcp>=2.4,<3",  # official MCP SDK for the coding-agent player server (M12.1); v2 API, pinned in uv.lock
+]
+
+[project.scripts]
+purplebox = "purplebox.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["purplebox"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["prototype", "plans", "docs"]  # throwaway milestone-P code; prose dirs are not the code-format gate
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+
+[tool.ruff.lint.flake8-bugbear]
+# These framework factories are the intended idiom in argument defaults.
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Header", "fastapi.Query", "fastapi.Path",
+    "typer.Option", "typer.Argument", "pydantic.Field",
+]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+packages = ["purplebox"]
+exclude = ["prototype"]
+
+[[tool.mypy.overrides]]
+module = "purplebox.core.*"
+strict = true
+
+[[tool.mypy.overrides]]
+module = "regex"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "slow: heavy simulated-match sweeps (FR-JDG-9, 400 seeds); run them with the full test_score.py, exclude from the fast loop with -m 'not slow'",
+]

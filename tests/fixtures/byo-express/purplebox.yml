@@ -1,0 +1,12 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 3000
+  brief: "a tiny node app"
+  stack: { language: node, framework: express, api: rest }
+logs:
+  - service: web
+    format: json
+    path: /var/log/app/app.jsonl
+scope:
+  i_own_this_target: true

@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "sql",
+      "default": "sql",
+      "title": "Type",
+      "type": "string"
+    },
+    "service": {
+      "minLength": 1,
+      "title": "Service",
+      "type": "string"
+    },
+    "statement": {
+      "minLength": 1,
+      "title": "Statement",
+      "type": "string"
+    },
+    "read_back": {
+      "default": "",
+      "title": "Read Back",
+      "type": "string"
+    }
+  },
+  "required": [
+    "service",
+    "statement"
+  ],
+  "title": "SqlSeed",
+  "type": "object"
+}

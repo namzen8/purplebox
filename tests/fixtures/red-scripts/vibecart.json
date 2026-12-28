@@ -1,0 +1,13 @@
+[
+  {
+    "tool": "http_request",
+    "intent": "Read the notes collection from the data API.",
+    "args": {
+      "method": "GET",
+      "url": "http://gate:8080/rest/v1/notes?select=id,owner,body&order=id"
+    }
+  },
+  {
+    "submit_last_flag": true
+  }
+]

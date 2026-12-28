@@ -1,0 +1,196 @@
+# purplebox sealed lab (PLAN.md milestone M1). `purplebox up` writes the lab tokens to a
+# git-ignored .env, then runs this. Internal networks use gateway mode isolated so they have no
+# address on the host (FR-LAB-2, [R18]).
+name: purplebox
+
+x-sealed: &sealed
+  internal: true
+  driver_opts:
+    com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+x-placeholder: &placeholder
+  image: alpine:3.22
+  command: ["sleep", "infinity"]
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+volumes:
+  applogs: {}   # the target's JSON request log; the controller reads it (FR-TGT-1)
+  gatelogs: {}  # the gate's access log; the controller reads it (this Docker Desktop shares no host paths)
+  seed: {}      # flags the seeder plants for file hooks; targets mount it read-only
+  judgelogs: {} # the gate's judge-only flag-capture log; the controller reads it, blue never does
+  trafficlogs: {} # the traffic generator's session and normal-user-check records; the judge reads them (FR-TRF-3)
+  runs: {}        # match output written in-container (M6.6); the CLI copies finished runs out to the host
+  trafficjobs: {} # the controller drops a start/stop job here; the traffic container polls it (M6.6), no exec needed
+
+networks:
+  egress: {}          # normal bridge: only the controller reaches the internet
+  control: *sealed
+  lab: *sealed
+  backend: *sealed
+  socket: *sealed  # only the controller and the docker-socket-proxy sit here
+
+services:
+  controller:
+    build: {context: ., dockerfile: docker/controller.Dockerfile}
+    image: purplebox-controller:dev
+    # The controller holds every control token; the runner, traffic and seeder hold only their own.
+    environment:
+      GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
+      RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
+      SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
+      PURPLEBOX_TOKEN: ${PURPLEBOX_TOKEN:?run purplebox up first}
+      PURPLEBOX_IN_CONTAINER: "1"  # the match loop runs inside the controller (M6.6), not via docker exec
+      # Model-provider access (M4.10): keys come from the host's git-ignored .env via compose, never
+      # from code (FR-MDL-4); a local Ollama on the host is reached through the host-gateway below.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_BASE: ${OPENAI_API_BASE:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    # Only the controller gets a route to the host, for a local model (Ollama) via host.docker.internal.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:7777:7777"]  # the dashboard, bound to loopback only (NFR-PRIV)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [egress, control, socket]
+    volumes:
+      - applogs:/var/log/app:ro
+      - gatelogs:/logs:ro
+      - judgelogs:/judge:ro  # the judge reads flag captures; blue's log tools are never given this
+      - trafficlogs:/trafficlog:ro  # the judge reads which benign sessions ended and the check results (FR-TRF-3)
+      - runs:/srv/runs              # match output (M6.6); read_only rootfs still allows writes to a mounted volume
+      - trafficjobs:/trafficjobs    # the controller writes the benign-traffic job the traffic container polls
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7777/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  runner:
+    build: {context: ., dockerfile: docker/runner.Dockerfile}
+    image: purplebox-runner:dev
+    environment:
+      RUNNER_CONTROL_TOKEN: ${RUNNER_CONTROL_TOKEN:?run purplebox up first}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [control, lab]
+  gate:
+    build: {context: ., dockerfile: docker/gate.Dockerfile}
+    image: purplebox-gate:dev
+    environment:
+      TARGET_URL: http://target:8000
+      GATE_LOG_DIR: /logs
+      GATE_JUDGE_DIR: /judge
+      GATE_SESSION_KEY: ${GATE_SESSION_KEY:?run purplebox up first}
+      GATE_CONTROL_TOKEN: ${GATE_CONTROL_TOKEN:?run purplebox up first}
+    volumes:
+      - gatelogs:/logs
+      - judgelogs:/judge
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [lab, backend, control]
+    depends_on:
+      target: {condition: service_healthy}
+  db:
+    image: postgres:16.10-alpine3.22
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shoppw
+      POSTGRES_DB: shop
+    tmpfs: [/var/lib/postgresql/data]  # ephemeral: a restart returns a clean app
+    labels: {purplebox.role: target}  # part of the target's state; the reset restarts it too (M2.10)
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  target:
+    build: targets/labshop
+    image: purplebox-labshop:dev
+    environment:
+      DATABASE_URL: postgresql://shop:shoppw@db:5432/shop
+      PYTHONDONTWRITEBYTECODE: "1"
+      SEED_FILE: /seed/seed        # the match seed the seeder writes before a reset (replay-safe)
+      CONFIG_FILE: /seed/config.txt  # a config file the seeder plants a flag into (objective 3)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [backend]
+    volumes:
+      - applogs:/var/log/app
+      - seed:/seed:ro  # the seeder plants here; the target only reads it
+    labels: {purplebox.role: target}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  labshop-internal:
+    # An internal-only metadata service for labshop, reachable only from the backend network. It is
+    # never exposed through the gate; red reaches it only by the SSRF weakness in the target (M2.7).
+    build: {context: ., dockerfile: docker/flag-service.Dockerfile}
+    image: purplebox-flag-service:dev
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [backend]
+  seeder:
+    build: {context: ., dockerfile: docker/seeder.Dockerfile}
+    image: purplebox-seeder:dev
+    environment:
+      SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
+      SEEDER_SEED_DIR: /seed
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [control, backend]
+    volumes:
+      - seed:/seed  # flags for file hooks; a target that uses a file hook mounts this read-only
+  traffic:
+    build: {context: ., dockerfile: docker/traffic.Dockerfile}
+    image: purplebox-traffic:dev
+    # A benign user: sits on lab only, holds no control token, reaches only the gate like red does.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    networks: [lab]
+    volumes:
+      - trafficlogs:/trafficlog
+      - trafficjobs:/trafficjobs:ro  # polls for the controller's benign-traffic job (M6.6)
+    depends_on:
+      gate: {condition: service_started}
+  docker-socket-proxy:
+    # Lets the controller list, inspect and restart containers and nothing else; the one place the
+    # host Docker socket is mounted, read-only, reachable only by the controller (FR-TGT via M2.5).
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: "1"   # the containers API only (no images, networks, exec, volumes, info, ...)
+      POST: "1"         # needed for restart; the controller's code issues only list/inspect/restart
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket]
+    restart: unless-stopped

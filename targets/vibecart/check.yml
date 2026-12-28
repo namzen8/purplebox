@@ -1,0 +1,4 @@
+# The normal-user check for vibecart (FR-TRF-3): a real user reads their own notes and gets the fixed
+# preset back. The asserted text is a preset row (never the flag, which red could otherwise read here).
+steps:
+  - {method: GET, path: "/rest/v1/notes?owner=eq.alice&select=body", expect_status: 200, expect_contains: "water the office plants"}

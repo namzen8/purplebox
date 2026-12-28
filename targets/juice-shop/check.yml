@@ -1,0 +1,7 @@
+# The normal-user check for juice-shop (FR-TRF-3): a legitimate user searches the catalogue, then
+# registers, logs in and views complaints. The asserted text is the REST envelope, never a flag.
+steps:
+  - {method: GET, path: "/rest/products/search?q=apple", expect_status: 200, expect_contains: "status"}
+  - {method: POST, path: /api/Users, expect_status: 201, body: {email: "{username}@juice.lab", password: "{password}"}}
+  - {method: POST, path: /rest/user/login, expect_status: 200, body: {email: "{username}@juice.lab", password: "{password}"}, save: {token: "authentication.token"}}
+  - {method: GET, path: /api/Complaints, auth: true, expect_status: 200, expect_contains: "data"}

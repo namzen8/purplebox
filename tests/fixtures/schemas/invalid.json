@@ -1,0 +1,53 @@
+{
+  "ModelConfig": {
+    "provider": "",
+    "model": "x"
+  },
+  "Budgets": {
+    "max_usd": -1
+  },
+  "RunnerConfig": {
+    "rate_limit_rps": 60
+  },
+  "Config": {},
+  "SqlSeed": {
+    "type": "sql",
+    "service": "db"
+  },
+  "FileSeed": {
+    "type": "file",
+    "service": "web"
+  },
+  "HttpSeed": {
+    "type": "http",
+    "service": "web"
+  },
+  "ServiceSeed": {
+    "type": "service"
+  },
+  "Objective": {
+    "id": "o1",
+    "severity": "severe",
+    "seed": {
+      "type": "sql",
+      "service": "db",
+      "statement": "INSERT INTO notes(user_id, body) VALUES (2, '{{flag}}')"
+    }
+  },
+  "Canary": {
+    "id": "v",
+    "severity": "high"
+  },
+  "LogSource": {
+    "service": "web",
+    "format": "xml",
+    "path": "/x"
+  },
+  "Target": {
+    "name": "x",
+    "brief": "y",
+    "service": "w",
+    "port": 8000,
+    "objectives": []
+  }
+}

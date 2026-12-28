@@ -1,0 +1,5 @@
+name: bad
+services:
+  target:
+    image: nginx:1.27-alpine
+    network_mode: host

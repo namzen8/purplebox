@@ -1,0 +1,16 @@
+name: mini
+brief: A tiny web+database target used to exercise the seeder.
+service: web
+port: 8000
+objectives:
+  - id: db-secret
+    seed:
+      type: sql
+      service: db
+      statement: "INSERT INTO seedtest(flag) VALUES ({{flag}})"
+      read_back: "SELECT flag FROM seedtest WHERE flag = {{flag}}"
+  - id: file-secret
+    seed:
+      type: file
+      service: web
+      path: /flag-file.txt

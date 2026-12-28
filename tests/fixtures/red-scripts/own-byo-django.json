@@ -1,0 +1,10 @@
+[
+  {
+    "tool": "http_request",
+    "intent": "probe the app root",
+    "args": {
+      "method": "GET",
+      "url": "http://gate:8080/"
+    }
+  }
+]

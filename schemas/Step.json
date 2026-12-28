@@ -1,0 +1,69 @@
+{
+  "additionalProperties": false,
+  "description": "One agent step: its stated intent, the tool call and the result (REQUIREMENTS 9.1).",
+  "properties": {
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "match_id": {
+      "minLength": 1,
+      "title": "Match Id",
+      "type": "string"
+    },
+    "side": {
+      "enum": [
+        "red",
+        "blue"
+      ],
+      "title": "Side",
+      "type": "string"
+    },
+    "turn": {
+      "minimum": 0,
+      "title": "Turn",
+      "type": "integer"
+    },
+    "intent": {
+      "default": "",
+      "title": "Intent",
+      "type": "string"
+    },
+    "tool": {
+      "default": "",
+      "title": "Tool",
+      "type": "string"
+    },
+    "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+    },
+    "result": {
+      "additionalProperties": true,
+      "title": "Result",
+      "type": "object"
+    },
+    "tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Tokens",
+      "type": "integer"
+    },
+    "ms": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "ts",
+    "match_id",
+    "side",
+    "turn"
+  ],
+  "title": "Step",
+  "type": "object"
+}

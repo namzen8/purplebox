@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "description": "A gate filter rule: data, never code (FR-GATE-4).",
+  "properties": {
+    "field": {
+      "minLength": 1,
+      "title": "Field",
+      "type": "string"
+    },
+    "operator": {
+      "enum": [
+        "equals",
+        "startswith",
+        "contains",
+        "regex"
+      ],
+      "title": "Operator",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "string"
+    },
+    "expiry_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expiry S"
+    }
+  },
+  "required": [
+    "field",
+    "operator",
+    "value"
+  ],
+  "title": "FilterRule",
+  "type": "object"
+}

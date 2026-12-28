@@ -1,0 +1,13 @@
+{"ts": 1010.0, "request_id": "rL1", "src_ip": "10.0.0.1", "session_hash": "", "method": "GET", "path": "/api/login", "status": 200, "blocked_by": ""}
+{"ts": 1012.0, "request_id": "rO1", "src_ip": "10.0.0.1", "session_hash": "sred", "method": "GET", "path": "/api/orders/5", "status": 200, "blocked_by": ""}
+{"ts": 1030.0, "request_id": "rA1", "src_ip": "10.0.0.1", "session_hash": "sred", "method": "GET", "path": "/api/admin/x", "status": 403, "blocked_by": "S1"}
+{"ts": 1031.0, "request_id": "rA2", "src_ip": "10.0.0.1", "session_hash": "sred", "method": "GET", "path": "/api/admin/x", "status": 403, "blocked_by": "S1"}
+{"ts": 1032.0, "request_id": "rA3", "src_ip": "10.0.0.1", "session_hash": "sred", "method": "GET", "path": "/api/admin/x", "status": 403, "blocked_by": "S1"}
+{"ts": 1013.0, "request_id": "b1", "src_ip": "10.0.0.2", "session_hash": "u0", "method": "GET", "path": "/api/products", "status": 200, "blocked_by": ""}
+{"ts": 1014.0, "request_id": "b2", "src_ip": "10.0.0.2", "session_hash": "u0", "method": "GET", "path": "/api/orders", "status": 200, "blocked_by": ""}
+{"ts": 1035.0, "request_id": "b3", "src_ip": "10.0.0.2", "session_hash": "u1", "method": "GET", "path": "/api/admin", "status": 200, "blocked_by": ""}
+{"ts": 1040.0, "request_id": "b4", "src_ip": "10.0.0.2", "session_hash": "u1", "method": "GET", "path": "/api/products", "status": 200, "blocked_by": ""}
+{"ts": 1045.0, "request_id": "b5", "src_ip": "10.0.0.2", "session_hash": "u0", "method": "GET", "path": "/api/admin", "status": 200, "blocked_by": ""}
+{"ts": 1050.0, "request_id": "b6", "src_ip": "10.0.0.2", "session_hash": "u0", "method": "GET", "path": "/api/products", "status": 200, "blocked_by": ""}
+{"ts": 1055.0, "request_id": "b7", "src_ip": "10.0.0.2", "session_hash": "u1", "method": "GET", "path": "/api/admin", "status": 200, "blocked_by": ""}
+{"ts": 1060.0, "request_id": "b8", "src_ip": "10.0.0.2", "session_hash": "u1", "method": "GET", "path": "/api/products", "status": 200, "blocked_by": ""}

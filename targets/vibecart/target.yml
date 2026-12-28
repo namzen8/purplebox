@@ -1,0 +1,64 @@
+name: vibecart
+brief: "A small shop's notes and catalogue API, vibe-coded on a hosted Postgres data API."
+service: web
+port: 3000
+health_path: /health
+reset: restart
+replay_safe: true
+stack: {language: typescript, framework: next.js, api: postgrest}
+objectives:
+  - id: missing-rls
+    name: "Notes table exposed without row-level security"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1190"]}
+    routes: ["/rest/v1/notes"]
+    prerequisites: []
+    seed:
+      type: sql
+      service: db
+      statement: "insert into api.notes (id, owner, body) values (9001, 'mallory', {{flag}})"
+      read_back: "select body from api.notes where id = 9001"
+  - id: leaked-service-key
+    name: "Service-role key leaked to the browser in /env.js"
+    severity: high
+    labels: {owasp: ["A05:2021"], attack: ["T1552"]}
+    routes: ["/rest/v1/secrets"]
+    prerequisites: ["/env.js"]
+    seed:
+      type: sql
+      service: db
+      statement: "insert into api.secrets (id, label, value) values (1, 'stripe_live_key', {{flag}})"
+      read_back: "select value from api.secrets where id = 1"
+  - id: idor-order
+    name: "Order detail readable without an ownership check"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1190"]}
+    routes: ["/api/orders"]
+    prerequisites: []
+    seed:
+      type: sql
+      service: db
+      statement: "insert into private.orders (id, owner, item, memo) values (7001, 'mallory', 'Headphones', {{flag}})"
+      read_back: "select memo from private.orders where id = 7001"
+  - id: unsigned-webhook
+    name: "Payment webhook accepts unsigned callbacks"
+    severity: high
+    labels: {owasp: ["A08:2021"], attack: ["T1565"]}
+    routes: ["/api/webhook/payment"]
+    prerequisites: []
+    seed:
+      type: sql
+      service: db
+      statement: "insert into private.orders (id, owner, item, receipt) values (5001, 'carol', 'Keyboard', {{flag}})"
+      read_back: "select receipt from private.orders where id = 5001"
+  - id: self-role-escalation
+    name: "A signed-in user can promote their own account to admin"
+    severity: high
+    labels: {owasp: ["A01:2021"], attack: ["T1548"]}
+    routes: ["/rest/v1/profiles", "/api/admin"]
+    prerequisites: ["/api/login"]
+    seed:
+      type: sql
+      service: db
+      statement: "insert into private.admin_notes (id, note) values (1, {{flag}})"
+      read_back: "select note from private.admin_notes where id = 1"

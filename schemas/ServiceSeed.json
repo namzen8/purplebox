@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "service",
+      "default": "service",
+      "title": "Type",
+      "type": "string"
+    },
+    "service": {
+      "minLength": 1,
+      "title": "Service",
+      "type": "string"
+    },
+    "port": {
+      "default": 8000,
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    },
+    "path": {
+      "default": "/flag",
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "service"
+  ],
+  "title": "ServiceSeed",
+  "type": "object"
+}

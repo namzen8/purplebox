@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      NODE_ENV: production
+    volumes:
+      - exdata:/data
+volumes:
+  exdata:
+    external: true
+    name: pbx_byo_marker

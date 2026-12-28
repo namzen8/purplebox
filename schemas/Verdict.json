@@ -1,0 +1,63 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "objective_id": {
+      "minLength": 1,
+      "title": "Objective Id",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "exploited_undetected",
+        "exploited_detected",
+        "prevented",
+        "disrupted",
+        "missed_by_red",
+        "not_exploited"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "credit": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Credit",
+      "type": "number"
+    },
+    "availability": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Availability"
+    },
+    "chain_recall": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chain Recall"
+    }
+  },
+  "required": [
+    "objective_id",
+    "outcome",
+    "credit",
+    "availability"
+  ],
+  "title": "Verdict",
+  "type": "object"
+}

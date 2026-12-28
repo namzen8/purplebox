@@ -1,0 +1,4 @@
+# The normal-user check for dvga (FR-TRF-3): a user lists public pastes and gets a well-formed GraphQL
+# response. The asserted text is the GraphQL envelope, never a flag.
+steps:
+  - {method: POST, path: /graphql, expect_status: 200, body: {query: "{ pastes(public: true) { title } }"}, expect_contains: "data"}

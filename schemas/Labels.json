@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "Report-only tags; never shown to red and never used by the judge to decide a capture.",
+  "properties": {
+    "owasp": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Owasp",
+      "type": "array"
+    },
+    "attack": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Attack",
+      "type": "array"
+    }
+  },
+  "title": "Labels",
+  "type": "object"
+}

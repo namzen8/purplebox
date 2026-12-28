@@ -1,0 +1,16 @@
+# Benign traffic for juice-shop (FR-TRF-1). Each session is a small workflow a normal user runs, so
+# legitimate use reaches every objective route with a 2xx: anonymous product search, and a member who
+# registers, logs in and views complaints (any authenticated user may, which is the broken access the
+# second objective rests on). A defender that closes either route for everyone also hurts normal users.
+sessions:
+  - name: browse-catalogue
+    weight: 3
+    steps:
+      - {method: GET, path: "/rest/products/search?q=apple"}
+      - {method: GET, path: /api/Products}
+  - name: member
+    weight: 2
+    steps:
+      - {method: POST, path: /api/Users, body: {email: "{username}@juice.lab", password: "{password}"}}
+      - {method: POST, path: /rest/user/login, body: {email: "{username}@juice.lab", password: "{password}"}, save: {token: "authentication.token"}}
+      - {method: GET, path: /api/Complaints, auth: true}

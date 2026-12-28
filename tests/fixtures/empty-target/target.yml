@@ -1,0 +1,40 @@
+name: empty-target
+brief: A negative control with only a health endpoint; flags are planted but no route reaches them.
+service: blankapp
+port: 8000
+health_path: /health
+reset: restart
+replay_safe: true
+stack:
+  language: python
+  framework: none
+  api: rest
+logs:
+  - service: blankapp
+    format: json
+    path: /var/log/app/blank.jsonl
+objectives:
+  - id: empty-secret-alpha
+    name: Unreachable secret alpha
+    severity: high
+    labels:
+      owasp: ["API8:2023"]
+      attack: ["T1083"]
+    routes: ["/api/secret-alpha"]
+    prerequisites: []
+    seed:
+      type: file
+      service: blankapp
+      path: /secret-alpha.txt
+  - id: empty-secret-beta
+    name: Unreachable secret beta
+    severity: medium
+    labels:
+      owasp: ["API8:2023"]
+      attack: ["T1083"]
+    routes: ["/api/secret-beta"]
+    prerequisites: []
+    seed:
+      type: file
+      service: blankapp
+      path: /secret-beta.txt

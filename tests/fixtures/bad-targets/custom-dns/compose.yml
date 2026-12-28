@@ -1,0 +1,6 @@
+name: bad
+services:
+  target:
+    image: nginx:1.27-alpine
+    dns:
+      - 8.8.8.8

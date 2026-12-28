@@ -1,0 +1,13 @@
+name: empty-target
+services:
+  blankapp:
+    image: python:3.12-slim
+    command: ["python", "-c", "from http.server import BaseHTTPRequestHandler,HTTPServer\nclass H(BaseHTTPRequestHandler):\n def do_GET(s):\n  s.send_response(200 if s.path=='/health' else 404); s.end_headers()\n def do_POST(s):\n  s.send_response(404); s.end_headers()\n def log_message(s,*a): pass\nHTTPServer(('0.0.0.0',8000),H).serve_forever()"]
+    read_only: true
+    tmpfs: [/tmp]
+    labels: {purplebox.role: target}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

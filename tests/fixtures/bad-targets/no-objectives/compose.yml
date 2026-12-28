@@ -1,0 +1,4 @@
+name: broken
+services:
+  web:
+    image: nginx:1.27-alpine

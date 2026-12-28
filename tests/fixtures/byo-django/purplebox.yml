@@ -1,0 +1,18 @@
+target:
+  compose_file: ./docker-compose.yml
+  service: web
+  port: 8000
+  brief: "a tiny django app"
+  stack: { language: python, framework: django, api: rest }
+scope:
+  i_own_this_target: true
+  secrets_are_lab_only: true
+canaries:
+  - id: victim-secret
+    severity: high
+    routes: [/rows]
+    seed:
+      type: sql
+      service: db
+      statement: "INSERT INTO canary(secret) VALUES ({{flag}})"
+      read_back: "SELECT secret FROM canary WHERE secret = {{flag}}"

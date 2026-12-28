@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "description": "A Sigma-subset rule blue writes during a match (REQUIREMENTS 9.3).",
+  "properties": {
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "logsource": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Logsource",
+      "type": "object"
+    },
+    "detection": {
+      "additionalProperties": true,
+      "title": "Detection",
+      "type": "object"
+    },
+    "condition": {
+      "default": "",
+      "title": "Condition",
+      "type": "string"
+    },
+    "timeframe": {
+      "default": "",
+      "title": "Timeframe",
+      "type": "string"
+    },
+    "level": {
+      "default": "medium",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Level",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "title": "DetectionRule",
+  "type": "object"
+}

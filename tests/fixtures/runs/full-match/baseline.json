@@ -1,0 +1,13 @@
+{
+  "mode": "baseline",
+  "captured": [
+    {
+      "objective_id": "orders"
+    },
+    {
+      "objective_id": "admin"
+    }
+  ],
+  "workflow_share": 1.0,
+  "availability": 1.0
+}

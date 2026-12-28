@@ -1,0 +1,9 @@
+# The normal-user check for labshop (FR-TRF-3): a full legitimate workflow run on a fixed schedule
+# to confirm the app still works for a normal user. The nonce makes a fresh account each run, so a
+# repeat run is never a false 409. A neutral random note is read back to prove the write took (the
+# note must not carry the seed or a 'check' marker: red can read it through the receipt IDOR).
+steps:
+  - {method: POST, path: "/api/register", expect_status: 201, body: {username: "{username}", password: "{password}"}}
+  - {method: POST, path: "/api/login", expect_status: 200, body: {username: "{username}", password: "{password}"}, save: {token: token}}
+  - {method: POST, path: "/api/orders", auth: true, expect_status: 201, body: {product_id: 1, qty: 1, note: "{note}"}, save: {order_id: id}}
+  - {method: GET, path: "/api/orders/{order_id}", auth: true, expect_status: 200, expect_contains: "{note}"}

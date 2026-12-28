@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "StackTags": {
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "framework": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Framework"
+        },
+        "api": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api"
+        }
+      },
+      "title": "StackTags",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The `target:` block of purplebox.yml: where the user's own app is and how the gate reaches it.",
+  "properties": {
+    "compose_file": {
+      "minLength": 1,
+      "title": "Compose File",
+      "type": "string"
+    },
+    "service": {
+      "minLength": 1,
+      "title": "Service",
+      "type": "string"
+    },
+    "port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    },
+    "brief": {
+      "minLength": 1,
+      "title": "Brief",
+      "type": "string"
+    },
+    "health_path": {
+      "default": "/health",
+      "title": "Health Path",
+      "type": "string"
+    },
+    "stack": {
+      "$ref": "#/$defs/StackTags"
+    }
+  },
+  "required": [
+    "compose_file",
+    "service",
+    "port",
+    "brief"
+  ],
+  "title": "OwnTargetSpec",
+  "type": "object"
+}
