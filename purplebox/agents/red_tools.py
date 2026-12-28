@@ -83,11 +83,28 @@ def scan_tool(send: RunnerCall) -> Tool:
 
 
 def http_request_tool(send: RunnerCall) -> Tool:
-    """Build the http_request tool bound to a function that sends the call to the runner."""
+    """Build the http_request tool bound to a function that sends the call to the runner.
+
+    The tool keeps a per-match record of the exact requests sent (method, URL, body) and, when the
+    agent sends an identical one again, annotates the result with a factual "repeat" note. This is
+    harness hygiene only -- it tells the agent what it already did, nothing about what to attack --
+    so a weak model stops burning its budget re-sending the same request (observed in long runs).
+    """
+    seen: dict[tuple[str, str, str | None], int] = {}
 
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, HttpRequestInput)
-        return send({"tool": "http_request", **args.model_dump()})
+        result = send({"tool": "http_request", **args.model_dump()})
+        sig = (args.method, args.url, args.body)
+        times = seen.get(sig, 0) + 1
+        seen[sig] = times
+        if times > 1:
+            result = {
+                **result,
+                "repeat": f"You already sent this exact request {times - 1} time(s); "
+                "repeating it gives the same result. Try something different.",
+            }
+        return result
 
     return Tool(
         "http_request",
