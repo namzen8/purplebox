@@ -58,7 +58,7 @@ def test_scripted_model_probes_then_submits_the_flag_from_the_response() -> None
 def test_build_model_gives_ollama_a_large_context_window() -> None:
     from purplebox.models.fake import build_model
 
-    assert build_model("ollama/llama3.1:8b").num_ctx == 32768
+    assert build_model("ollama/llama3.1:8b").num_ctx == 16384
     assert build_model("anthropic/claude-5").num_ctx is None
 
 

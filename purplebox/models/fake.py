@@ -138,6 +138,6 @@ def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed:
         # Ollama's default context window is small; a long agent run overflows it and the model
         # forgets its own history. Give local models a generous window so memory survives (harness
         # quality only -- no attack content). Other providers manage context server-side.
-        num_ctx = 32768 if provider == "ollama" else None
+        num_ctx = 16384 if provider == "ollama" else None
         return ModelClient(ModelConfig(provider=provider, model=name), num_ctx=num_ctx)
     raise ValueError(f"unknown model {model!r}; use fake:scripted, ref:*, or a real <provider>/<model>")
