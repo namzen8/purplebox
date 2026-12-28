@@ -69,6 +69,17 @@ def test_call_passes_model_temperature_seed_and_tools() -> None:
     assert captured["tools"] == [{"type": "function"}]
 
 
+def test_call_passes_num_ctx_only_for_ollama() -> None:
+    captured: dict[str, Any] = {}
+    oll = ModelClient(ModelConfig(provider="ollama", model="m"), _fake(_response("x"), captured), num_ctx=16384)
+    oll.call([{"role": "user", "content": "hi"}])
+    assert captured["num_ctx"] == 16384
+    captured.clear()
+    other = ModelClient(ModelConfig(provider="anthropic", model="m"), _fake(_response("x"), captured), num_ctx=16384)
+    other.call([{"role": "user", "content": "hi"}])
+    assert "num_ctx" not in captured  # only ollama takes num_ctx
+
+
 def test_check_tool_calling_detects_a_tool_call() -> None:
     cfg = ModelConfig(provider="ollama", model="m")
     assert check_tool_calling(ModelClient(cfg, _fake(_response("", [{"name": "add", "arguments": "{}"}]))))

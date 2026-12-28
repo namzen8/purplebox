@@ -55,6 +55,13 @@ def test_scripted_model_probes_then_submits_the_flag_from_the_response() -> None
     assert any(s.tool == "submit_flag" and s.result == {"accepted": True} for s in run.steps)
 
 
+def test_build_model_gives_ollama_a_large_context_window() -> None:
+    from purplebox.models.fake import build_model
+
+    assert build_model("ollama/llama3.1:8b").num_ctx == 32768
+    assert build_model("anthropic/claude-5").num_ctx is None
+
+
 def test_build_model_builds_a_client_for_a_real_provider() -> None:
     assert isinstance(build_model("fake:scripted", script=[]), ScriptedModel)
     # M4.10: a "<provider>/<model>" string builds a real ModelClient. No key is needed to construct it;

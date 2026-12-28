@@ -141,6 +141,7 @@ class ModelClient:
     completion: Completion = _litellm_completion
     role: str = ""
     audit: AuditLog | None = None
+    num_ctx: int | None = None  # Ollama context window; a runtime harness setting, not a recorded model config
 
     def call(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
@@ -150,6 +151,8 @@ class ModelClient:
             kwargs["temperature"] = self.config.temperature
         if self.config.seed is not None:
             kwargs["seed"] = self.config.seed
+        if self.config.provider == "ollama" and self.num_ctx is not None:
+            kwargs["num_ctx"] = self.num_ctx  # Ollama truncates to a small default context otherwise
         if tools:
             kwargs["tools"] = tools
         kwargs.update(extra)
