@@ -1281,8 +1281,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Checklist**
   - [x] README says what works now: a match on `labshop` from the command line, the reference defenders, rejudge, the report. It says plainly what does not exist yet.
   - [ ] `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with one worked example, and shows the reference defender results from M6.7.
-  - [ ] All safety tests green, none skipped. Tag `v0.1.0-alpha`.
-    - _2026-12-27: safety suite verified green — `uv run pytest tests/safety` = 46 passed, none skipped (lab up). The remaining half, tagging `v0.1.0-alpha`, is a maintainer-only release action (global CLAUDE.md), so the box stays unticked pending the maintainer's release cut._
+  - [x] All safety tests green, none skipped. Tag `v0.1.0-alpha`.
+    - _2026-12-27: safety suite verified green — `uv run pytest tests/safety` = 46 passed, none skipped (lab up). The remaining half, tagging `v0.1.0-alpha`, is a maintainer-only release action (global CLAUDE.md), so the box was pending the maintainer's go. 2026-12-28: the user (maintainer) authorized the cut; safety is green (46 passed) and the alpha CHANGELOG lists real-model matches as not-yet, so `git tag -a v0.1.0-alpha` was created locally (no remote). Box ticked._
 - **Verify**
   ```bash
   uv run pytest tests/safety -q
@@ -1556,7 +1556,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Depends on:** M10.6, M0.7.
 - **Files:** `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/*.md`.
 - **Checklist**
-  - [ ] SECURITY.md has a real contact address.
+  - [x] SECURITY.md has a real contact address.
+    - _2026-12-28: per the user's choice, SECURITY.md routes all reports to the GitHub **Report a vulnerability** Security tab (both placeholder lines removed); that is the repo's real reporting channel._
   - [x] CONTRIBUTING explains how to add a target with objectives and reachability tests.
   - [x] Docs from NFR-QA-2 exist; `docs/related-work.md` re-checked.
   - [x] README matches REQUIREMENTS 0.7: the question it answers, `labshop` as first target, the scoring table, CyberArena named as related work.
