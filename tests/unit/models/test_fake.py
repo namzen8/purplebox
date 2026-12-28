@@ -55,14 +55,23 @@ def test_scripted_model_probes_then_submits_the_flag_from_the_response() -> None
     assert any(s.tool == "submit_flag" and s.result == {"accepted": True} for s in run.steps)
 
 
-def test_build_model_rejects_a_key_dependent_model() -> None:
+def test_build_model_builds_a_client_for_a_real_provider() -> None:
     assert isinstance(build_model("fake:scripted", script=[]), ScriptedModel)
+    # M4.10: a "<provider>/<model>" string builds a real ModelClient. No key is needed to construct it;
+    # LiteLLM reads the key/base-URL from the environment only when a call is actually made.
+    from purplebox.models.client import ModelClient
+
+    client = build_model("anthropic/claude-5")
+    assert isinstance(client, ModelClient)
+    assert client.config.provider == "anthropic"
+    assert client.config.model == "claude-5"
+    # a bare string with no provider prefix is still rejected
     try:
-        build_model("anthropic/claude-5")
+        build_model("nonsense")
     except ValueError as error:
-        assert "key-dependent" in str(error)
+        assert "unknown model" in str(error)
     else:
-        raise AssertionError("expected a ValueError for a real model string")
+        raise AssertionError("expected a ValueError for an unknown model string")
 
 
 def test_fake_idle_is_a_scripted_model_that_does_nothing() -> None:

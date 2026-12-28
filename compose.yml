@@ -44,6 +44,13 @@ services:
       SEEDER_CONTROL_TOKEN: ${SEEDER_CONTROL_TOKEN:?run purplebox up first}
       PURPLEBOX_TOKEN: ${PURPLEBOX_TOKEN:?run purplebox up first}
       PURPLEBOX_IN_CONTAINER: "1"  # the match loop runs inside the controller (M6.6), not via docker exec
+      # Model-provider access (M4.10): keys come from the host's git-ignored .env via compose, never
+      # from code (FR-MDL-4); a local Ollama on the host is reached through the host-gateway below.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_BASE: ${OPENAI_API_BASE:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     # Only the controller gets a route to the host, for a local model (Ollama) via host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:7777:7777"]  # the dashboard, bound to loopback only (NFR-PRIV)

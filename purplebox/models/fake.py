@@ -130,4 +130,10 @@ def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed:
         from purplebox.agents.blue_reference import reference_defender
 
         return reference_defender(model[4:], seed=seed)
-    raise ValueError(f"unknown or key-dependent model {model!r}; only fake:scripted and ref:* run without a key")
+    if "/" in model:  # a real provider "<provider>/<model>" (M4.10); LiteLLM reads keys/base-URL from the env
+        from purplebox.core.schemas.config import ModelConfig
+        from purplebox.models.client import ModelClient
+
+        provider, _, name = model.partition("/")
+        return ModelClient(ModelConfig(provider=provider, model=name))
+    raise ValueError(f"unknown model {model!r}; use fake:scripted, ref:*, or a real <provider>/<model>")
