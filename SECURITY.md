@@ -11,10 +11,9 @@ Use purplebox only on systems you own or have written permission to test. The to
 If you find a way for red to reach a host outside the lab network, or any other security issue in purplebox itself, please report it privately:
 
 - GitHub: use **Report a vulnerability** on the Security tab of this repository.
-- Email: <add a contact address>
 
 Please don't open a public issue for security problems. We aim to reply within 3 working days.
 
 ## Abuse reports
 
-If you believe purplebox is being used against a system without permission, contact <add a contact address>.
+If you believe purplebox is being used against a system without permission, report it through the **Report a vulnerability** button on the Security tab of this repository.

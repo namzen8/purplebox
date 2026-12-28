@@ -2,7 +2,7 @@
 
 All notable changes to purplebox. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.1.0-alpha] - unreleased
+## [0.1.0-alpha] - 2026-12-28
 
 The first command-line version someone else can run, before the dashboard, bring-your-own-app support
 and the arena/leaderboard exist.
