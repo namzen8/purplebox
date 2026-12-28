@@ -50,6 +50,26 @@ def _assistant_message(reply: ModelReply) -> dict[str, Any]:
     return message
 
 
+# Long agent runs grow the message history until it overflows the model's context window, at which
+# point the provider silently drops the oldest messages (the system prompt and the agent's early
+# findings). To bound that, the content of older tool results is trimmed in place while the most
+# recent ones stay full, so fresh data is intact and the agent keeps a readable trail of what it did.
+# Neutral harness hygiene: it only trims the agent's own past tool output -- never the system prompt,
+# the agent's messages, or anything about what to attack or detect.
+_RECENT_TOOL_FULL = 6
+_OLD_TOOL_CHARS = 240
+_ELIDED = " …[older output trimmed to save context]"
+
+
+def compact_history(messages: list[dict[str, Any]]) -> None:
+    tool_positions = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    older = tool_positions[:-_RECENT_TOOL_FULL] if len(tool_positions) > _RECENT_TOOL_FULL else []
+    for i in older:
+        content = messages[i].get("content", "")
+        if len(content) > _OLD_TOOL_CHARS and not content.endswith(_ELIDED):
+            messages[i] = {**messages[i], "content": content[:_OLD_TOOL_CHARS] + _ELIDED}
+
+
 def _input_dict(arguments: str) -> dict[str, Any]:
     try:
         parsed = json.loads(arguments) if arguments else {}
@@ -86,6 +106,7 @@ def run_agent(
                 stop_reason = reason
                 break
             budget.record_turn()
+        compact_history(messages)  # bound context growth so a long run does not silently lose its history
         try:
             reply = model.call(messages, tools=registry.schema())
         except Exception as error:  # noqa: BLE001 - a provider safety block ends red's play, not the match

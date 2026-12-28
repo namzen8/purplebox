@@ -28,7 +28,7 @@ from purplebox.agents.blue_tools import (
 )
 from purplebox.agents.budget import PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
 from purplebox.agents.notes import Notebook
-from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict
+from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict, compact_history
 from purplebox.agents.tools import ToolRegistry
 from purplebox.blue.logs import LogSource
 from purplebox.blue.rules import RuleBook
@@ -124,6 +124,7 @@ class BlueSession:
                     self.stop_reason = reason
                     break
                 self.budget.record_turn()
+            compact_history(self.messages)  # bound context growth on long matches (symmetric with red)
             try:
                 reply = self.model.call(self.messages, tools=self.registry.schema())
             except Exception as error:  # noqa: BLE001 - a provider safety block ends blue's play, not the match
