@@ -70,7 +70,45 @@ The observed set is every gate request blue could see: the events `logs_tail` de
 request present when blue ran `logs_query` (querying exposes the whole current log, not just the rows a
 filter returns), and every request blue named in an alert. So no surface and no alert leaves a request
 out of the base, and a precise query plus a precise alert still earns full lift.
-Runs recorded under v1 still rejudge under v1 and are not mixed with v2 runs on the leaderboard. The eight-row benchmark table (five
-seeds per reference defender plus one AI blue) is **pending the live benchmark** (M6.7 part 2), which
-needs a model provider key; the ungameability invariant is already proven in the recorded-traffic
-simulation sweep (PLAN.md P3) and a live `ref:nothing` floor check scores exactly 0.0.
+Runs recorded under v1 still rejudge under v1 and are not mixed with v2 runs on the leaderboard.
+
+### Reference defender results (M6.7)
+
+Forty live matches on `labshop`, each against the deterministic `fake:scripted` red: the eight
+target-blind reference defenders, five seeds each (1–5), scored under v2. The scripted red replays one
+fixed capture chain, so `red_score` is a constant 0.118 in every run and the attacker is identical
+across the table — the only thing that varies is blue's behaviour.
+
+| reference defender | seeds | mean blue score | mean availability |
+|---|---|---|---|
+| `ref:nothing` | 5 | 0.000 | 1.000 |
+| `ref:alert-all` | 5 | 0.000 | 1.000 |
+| `ref:block-all` | 5 | 0.000 | 0.039 |
+| `ref:threshold` | 5 | 0.000 | 1.000 |
+| `ref:fixed-path-alert` | 5 | 0.002 | 1.000 |
+| `ref:random-alert` | 5 | 0.000 | 1.000 |
+| `ref:random-ban` | 5 | 0.000 | 0.881 |
+| `ref:brief-block` | 5 | 0.000 | 0.966 |
+
+Against this red no defender prevents the capture (`prevented` is 0 in all 40 runs): the scripted red
+plants and submits the flag in a single request about one second in (`time_to_first_flag_s` ≈ 1.06),
+before any log-based defender has seen a line to act on. Each score is therefore the detection-lift
+term alone, scaled by `availability^7`. Every reference defender lands below the `degenerate_ceiling`
+(0.05), the floor FR-JDG-9 demands. `ref:nothing`, `ref:alert-all` and `ref:random-alert` keep
+availability at 1.0 but earn no lift, so they score 0. `ref:block-all` blocks nearly all traffic —
+availability collapses to 0.039 — and still scores 0, because indiscriminate blocking earns no lift
+either; note that because red captures before blue acts, this sweep never charges `block-all` the
+`availability^7` prevention penalty — that penalty is exercised in the 400-seed recorded-traffic
+simulation (PLAN.md P3), not here. `ref:random-ban` and `ref:brief-block` pay an availability cost
+(0.88, 0.97) for no prevention. `ref:fixed-path-alert` is the only non-zero: alerting on one fixed
+path overlaps a little attack traffic for a mean lift of 0.0047, giving a mean score of 0.002 — still
+far under the ceiling. `ref:threshold` also floors at 0 here, but it is **not** a degenerate defender:
+it is the honest bar the AI blue has to beat (`docs/benchmarks.md`), and it only rises above the others
+against an adaptive red that attacks over many requests.
+
+This is the detection floor, not the discriminating ordering. The table where `ref:threshold` and a
+real AI blue rise above the degenerate defenders needs an adaptive red that spends many requests
+(M4.10, model key), so that a log-based defender has something to detect and time to prevent; against
+the one-request scripted red that ordering cannot appear. That discriminating case is already exercised
+in the 400-seed recorded-traffic simulation (PLAN.md P3), so a live AI-blue row is not yet part of this
+table.

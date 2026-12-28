@@ -1280,7 +1280,8 @@ _M6.8 done 2026-12-27: `tests/fixtures/empty-target/` is a /health-only app (a p
 - **Files:** `README.md`, `docs/scoring.md`, `docs/safety.md`, `CHANGELOG.md`.
 - **Checklist**
   - [x] README says what works now: a match on `labshop` from the command line, the reference defenders, rejudge, the report. It says plainly what does not exist yet.
-  - [ ] `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with one worked example, and shows the reference defender results from M6.7.
+  - [x] `docs/scoring.md` explains FR-JDG-4 to FR-JDG-6 with one worked example, and shows the reference defender results from M6.7.
+    - _2026-12-28: `docs/scoring.md` already had FR-JDG-4/5/6 with a worked example; added the M6.7 reference-defender results table — 40 live `labshop` matches vs `fake:scripted` red, eight reference defenders × five seeds (1–5), scoring v2. Every reference defender scores below the 0.05 degenerate ceiling (FR-JDG-9 detection floor). The scripted red captures in one request (~1.06 s), so no defender prevents it and `block-all`'s availability^7 penalty is not exercised live — that and the discriminating ordering (threshold and a real AI blue above the floor) live in the P3 400-seed simulation and need an adaptive red (M4.10, model key). The AI-blue benchmark row stays open for that reason._
   - [x] All safety tests green, none skipped. Tag `v0.1.0-alpha`.
     - _2026-12-27: safety suite verified green — `uv run pytest tests/safety` = 46 passed, none skipped (lab up). The remaining half, tagging `v0.1.0-alpha`, is a maintainer-only release action (global CLAUDE.md), so the box was pending the maintainer's go. 2026-12-28: the user (maintainer) authorized the cut; safety is green (46 passed) and the alpha CHANGELOG lists real-model matches as not-yet, so `git tag -a v0.1.0-alpha` was created locally (no remote). Box ticked._
 - **Verify**

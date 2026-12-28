@@ -28,5 +28,7 @@ and the arena/leaderboard exist.
 
 - Real model matches (red or blue on a live provider): the controller image installs no `litellm` and
   passes no provider key. Deterministic and reference models run; priced-model matches do not.
-- The eight-row reference benchmark with an AI-blue row (needs a key and ~40 matches).
+- The AI-blue row of the reference benchmark. The eight reference-defender rows are run — 40 live
+  matches, five seeds each, in `docs/scoring.md` — and confirm the FR-JDG-9 detection floor; the
+  AI-blue row that must beat `ref:threshold` needs an adaptive red (M4.10, model key).
 - Bring-your-own-app targets, the arena and leaderboard, the web dashboard, and the MCP server.
