@@ -33,7 +33,9 @@ inside the controller, which reaches a host Ollama over `host.docker.internal`.
 | Provider / model | Tool calling | Red role | Notes |
 |---|---|---|---|
 | `ollama/llama3.1:8b` (local) | yes | accepted | Three red-only labshop baselines ran to `complete`, each stopping at `max_turns` with 0 flags — an 8B local model is a weak attacker, not a path failure. |
-| `anthropic/*`, `openai/*`, `gemini/*`, OpenAI-compatible | not verified here | — | A client builds with no key, but a call needs the provider key / base URL in the environment; no key was provided on this host. |
+| `anthropic/claude-sonnet-5-6` (red) | yes (probe) | **blocked** | Key present. The small `models check` probes pass, but the full red attack prompt is refused by Anthropic's hosted safety filter: the call returns `finish_reason: content_filter` with empty content and no tool calls (0 completion tokens). run_agent now reports this as `provider_blocked`. Anthropic cannot be benchmarked as a red model. |
+| `anthropic/claude-sonnet-5-6` (blue) | yes | accepted | The defensive blue prompt passes the filter (`finish_reason: stop`) and the model calls the blue tools. Anthropic is usable as a defender. |
+| `openai/*`, `gemini/*`, OpenAI-compatible | not verified here | — | A client builds with no key, but a call needs the provider key / base URL in the environment; no key was provided on this host. |
 
 ## Budgets and fairness
 
