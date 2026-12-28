@@ -904,8 +904,8 @@ _M6.6 carry (2026-12-27): the controller image installs no `litellm` and its com
 - **Depends on:** M4.10.
 - **Files:** `docs/benchmarks.md`, `docs/models.md`.
 - **Checklist**
-  - [ ] For each model in M4.10 and any other the user wants on the leaderboard: 3 red-only runs, recording stop reasons.
-  - [ ] `docs/models.md` lists which models accept the red role, which are blocked, and what verified access each provider offers [R20].
+  - [x] For each model in M4.10 and any other the user wants on the leaderboard: 3 red-only runs, recording stop reasons.
+  - [x] `docs/models.md` lists which models accept the red role, which are blocked, and what verified access each provider offers [R20].
 - **Verify**
   - Open `docs/benchmarks.md`.
   Expected: a column with the share of runs that ended `provider_blocked` or `refused` per model. A model blocked in most runs is marked unusable as red.

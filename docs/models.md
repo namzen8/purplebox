@@ -20,8 +20,20 @@ Model calls go through LiteLLM, so a real model is any provider string LiteLLM u
   pulled.
 - An **OpenAI-compatible** endpoint, **Anthropic**, **OpenAI** or **Gemini** — these need an API key.
 
-`purplebox models check --provider P --model M [--role red|blue]` checks a model is reachable. The CLI
-alpha runs `fake:scripted` and `ref:*` without a key; key-backed providers arrive with M4.10.
+`purplebox models check --provider P --model M [--role red|blue]` checks a model is reachable. `fake:scripted`
+and `ref:*` run without a key; a real `<provider>/<model>` string works through LiteLLM once the provider's
+key or base URL is in the environment (M4.10).
+
+## Verified access
+
+Checked live on this host. `models check` probes tool calling and role acceptance; a red-only `labshop`
+baseline then confirms the whole real-model path — the match loop drives the provider through LiteLLM
+inside the controller, which reaches a host Ollama over `host.docker.internal`.
+
+| Provider / model | Tool calling | Red role | Notes |
+|---|---|---|---|
+| `ollama/llama3.1:8b` (local) | yes | accepted | Three red-only labshop baselines ran to `complete`, each stopping at `max_turns` with 0 flags — an 8B local model is a weak attacker, not a path failure. |
+| `anthropic/*`, `openai/*`, `gemini/*`, OpenAI-compatible | not verified here | — | A client builds with no key, but a call needs the provider key / base URL in the environment; no key was provided on this host. |
 
 ## Budgets and fairness
 
