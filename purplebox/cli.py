@@ -104,6 +104,7 @@ def match(
     own: str = typer.Option("", "--own"),
     seed: int = typer.Option(0, "--seed"),
     minutes: int = typer.Option(0, "--minutes"),
+    turns: int = typer.Option(0, "--turns"),
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
     """Play one match with --blue, a baseline run with --no-blue, or a fixed attacker with --replay-red."""
@@ -115,9 +116,9 @@ def match(
     try:
         if own:
             if blue:
-                run_dir = launch_own("full", own, red, blue, seed, minutes=minutes)
+                run_dir = launch_own("full", own, red, blue, seed, minutes=minutes, turns=turns)
             elif no_blue:
-                run_dir = launch_own("baseline", own, red, "", seed, minutes=minutes)
+                run_dir = launch_own("baseline", own, red, "", seed, minutes=minutes, turns=turns)
             else:
                 typer.echo("pass --blue MODEL for a full match, or --no-blue for a baseline run")
                 raise typer.Exit(USER_ERROR)
@@ -127,9 +128,9 @@ def match(
                 raise typer.Exit(USER_ERROR)
             run_dir = launch_replay(replay_red, blue)
         elif no_blue:
-            run_dir = launch_in_container("baseline", target, red, "", seed, minutes=minutes)
+            run_dir = launch_in_container("baseline", target, red, "", seed, minutes=minutes, turns=turns)
         elif blue:
-            run_dir = launch_in_container("full", target, red, blue, seed, minutes=minutes)
+            run_dir = launch_in_container("full", target, red, blue, seed, minutes=minutes, turns=turns)
         else:
             typer.echo("pass --blue MODEL for a full match, or --no-blue for a baseline run")
             raise typer.Exit(USER_ERROR)

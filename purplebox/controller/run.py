@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--blue", default="")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--minutes", type=int, default=0)
+    parser.add_argument("--turns", type=int, default=0)
     parser.add_argument("--duration-s", dest="duration_s", type=float, default=None)  # internal: fast runs
     parser.add_argument("--match-id", dest="match_id", default=None)  # API pre-creates the folder and passes it
     parser.add_argument("--replay-red", dest="replay_red", default="")  # recording id for replay mode (M6.9)
@@ -86,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.red,
                 args.seed,
                 minutes=args.minutes,
+                turns=args.turns,
                 duration_s=args.duration_s,
                 match_id=args.match_id,
                 own=own,
@@ -97,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.blue,
                 args.seed,
                 minutes=args.minutes,
+                turns=args.turns,
                 duration_s=args.duration_s,
                 match_id=args.match_id,
                 replay_of=args.replay_red,

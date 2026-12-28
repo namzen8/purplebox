@@ -544,6 +544,7 @@ def run_baseline(
     seed: int,
     *,
     minutes: int = 0,
+    turns: int = 0,
     duration_s: float | None = None,
     match_id: str | None = None,
     own: OwnSpec | None = None,
@@ -615,7 +616,16 @@ def run_baseline(
     try:
         model = build_model(red_model, script=script)
         registry = build_red_registry(send, verify, knowledge_root=Path("knowledge"))
-        budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))  # money/turn/token caps + deadline
+        extra: dict[str, Any] = {}
+        if turns > 0:  # a benchmark run can raise the turn cap so time, not the default 40 turns, limits red
+            extra = {
+                "max_turns": turns,
+                "max_tool_calls": max(200, turns * 2),
+                "max_tokens": max(400_000, turns * 20_000),
+            }
+        budget = BudgetTracker(
+            Budgets(minutes_per_side=max(0.1, red_s / 60), **extra)
+        )  # money/turn/token caps + deadline
         red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")  # written live so the stream can tail it
         run = run_red(
             model,
@@ -651,7 +661,7 @@ def run_baseline(
             "red_model": red_model,
             "started": started.isoformat(),
             "duration_s": duration,
-            "baseline_key": baseline_key(target_name, red_model, seed, minutes, duration=duration, own=own),
+            "baseline_key": baseline_key(target_name, red_model, seed, minutes, turns, duration=duration, own=own),
             "red_stop_reason": run.stop_reason,
             "valid": valid,
             "own_target": own is not None,
@@ -711,6 +721,7 @@ def run_match(
     seed: int,
     *,
     minutes: int = 0,
+    turns: int = 0,
     duration_s: float | None = None,
     match_id: str | None = None,
     replay_of: str = "",
@@ -752,7 +763,7 @@ def run_match(
         # so the baseline uses an idle attacker: it still measures normal-user availability and one idle
         # baseline is reused across external matches (M12.1). External matches are unranked anyway.
         baseline_red = "fake:idle" if red_model == "external" else red_model
-        key = baseline_key(target_name, baseline_red, seed, minutes, duration=full_s, own=own)
+        key = baseline_key(target_name, baseline_red, seed, minutes, turns, duration=full_s, own=own)
         existing = _find_baseline(key)
         if existing is None:  # the baseline runs the same full length (red + tail) as this match
             base_dir = run_baseline(
@@ -760,6 +771,7 @@ def run_match(
                 baseline_red,
                 seed,
                 minutes=minutes,
+                turns=turns,
                 duration_s=(full_s if duration_s is not None else None),
                 own=own,
             )
@@ -795,7 +807,14 @@ def run_match(
     red_socket: SocketServer | None = None
     blue_player: ExternalPlayer | None = None
     blue_socket: SocketServer | None = None
-    red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60)))
+    red_extra: dict[str, Any] = {}
+    if turns > 0:  # a benchmark run can raise the turn cap so time, not the default 40 turns, limits red
+        red_extra = {
+            "max_turns": turns,
+            "max_tool_calls": max(200, turns * 2),
+            "max_tokens": max(400_000, turns * 20_000),
+        }
+    red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60), **red_extra))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: _Traffic | None = None
     executor: ThreadPoolExecutor | None = None
@@ -1142,6 +1161,7 @@ def launch_in_container(
     seed: int,
     *,
     minutes: int = 0,
+    turns: int = 0,
     duration_s: float | None = None,
 ) -> Path:
     """Run one match against target_name inside the controller container, copying the run folder(s)
@@ -1152,7 +1172,7 @@ def launch_in_container(
     if target.service == LAB_TARGET_SERVICE:
         _require_preflight()  # host-side isolation probes; the default lab is already running
         return _run_match_in_container(
-            mode, target_name, red_model, blue_model, seed, minutes=minutes, duration_s=duration_s
+            mode, target_name, red_model, blue_model, seed, minutes=minutes, turns=turns, duration_s=duration_s
         )
     from purplebox.core.preflight import run_preflight
 
@@ -1173,7 +1193,7 @@ def launch_in_container(
             raise RuntimeError(f"preflight failed for {target_name!r}: {probe.description}")
     try:
         return _run_match_in_container(
-            mode, target_name, red_model, blue_model, seed, minutes=minutes, duration_s=duration_s
+            mode, target_name, red_model, blue_model, seed, minutes=minutes, turns=turns, duration_s=duration_s
         )
     finally:  # drop the swapped-in target and restore the default lab
         subprocess.run(
@@ -1192,6 +1212,7 @@ def _run_match_in_container(
     seed: int,
     *,
     minutes: int = 0,
+    turns: int = 0,
     duration_s: float | None = None,
 ) -> Path:
     """Exec the in-container match entrypoint and copy out the run folder(s) it reports."""
@@ -1217,6 +1238,7 @@ def _run_match_in_container(
         f"--red={red_model}",
         f"--seed={seed}",
         f"--minutes={minutes}",
+        f"--turns={turns}",
     ]
     if mode == "full":
         cmd.append(f"--blue={blue_model}")
@@ -1242,6 +1264,7 @@ def launch_own(
     seed: int,
     *,
     minutes: int = 0,
+    turns: int = 0,
     duration_s: float | None = None,
 ) -> Path:
     """Run a match against the user's own app (M8.2a, FR-TGT-6).
@@ -1340,6 +1363,7 @@ def launch_own(
             f"--red={red_model}",
             f"--seed={seed}",
             f"--minutes={minutes}",
+            f"--turns={turns}",
             "--own-bundle=-",
         ]
         if mode == "full":
@@ -1475,7 +1499,14 @@ def _file_hash(path: Path) -> str:
 
 
 def baseline_key(
-    target_name: str, red_model: str, seed: int, minutes: int, *, duration: float, own: OwnSpec | None = None
+    target_name: str,
+    red_model: str,
+    seed: int,
+    minutes: int,
+    turns: int = 0,
+    *,
+    duration: float,
+    own: OwnSpec | None = None,
 ) -> str:
     """A content hash of everything that could change a baseline, so a later match reuses it only when
     nothing that shaped it changed: the model, seed and duration, the target and traffic config, red's
@@ -1487,7 +1518,7 @@ def baseline_key(
     app and two apps in folders of the same name would wrongly share a baseline. For an own target the
     generated objectives, canaries, service, port and reset order are hashed instead."""
     target_dir = resolve_target_dir(target_name)
-    parts = [red_model, str(seed), str(minutes), f"dur={round(duration, 3)}", Budgets().model_dump_json()]
+    parts = [red_model, str(seed), str(minutes), str(turns), f"dur={round(duration, 3)}", Budgets().model_dump_json()]
     if own is not None:
         parts.append("own:" + own.target.model_dump_json())
         parts.append("reset:" + "\x1e".join(own.reset_order))
