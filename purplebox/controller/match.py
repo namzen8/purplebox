@@ -77,7 +77,7 @@ _RUNNER_TOOL = (
     "data=sys.stdin.buffer.read()\n"
     "req=urllib.request.Request('http://runner:9100/tool',data=data,method='POST',headers={\n"
     "  'Authorization':'Bearer '+os.environ['RUNNER_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
-    "sys.stdout.write(urllib.request.urlopen(req,timeout=30).read().decode())\n"
+    "sys.stdout.write(urllib.request.urlopen(req,timeout=120).read().decode())\n"
 )
 _GATE_POST = (
     "import urllib.request,urllib.error,os,sys,json\n"
@@ -85,7 +85,7 @@ _GATE_POST = (
     "req=urllib.request.Request('http://gate:9000/'+sys.argv[1],data=data,method='POST',headers={\n"
     "  'Authorization':'Bearer '+os.environ['GATE_CONTROL_TOKEN'],'Content-Type':'application/json'})\n"
     "try:\n"
-    "  sys.stdout.write(urllib.request.urlopen(req,timeout=30).read().decode())\n"
+    "  sys.stdout.write(urllib.request.urlopen(req,timeout=90).read().decode())\n"
     "except urllib.error.HTTPError as e:\n"
     "  sys.stdout.write(json.dumps({'error':e.read().decode('utf-8','replace'),'status':e.code}))\n"
 )
@@ -115,7 +115,7 @@ _PRECREATE_SEED = (
 )
 
 
-def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float = 60.0) -> str:
+def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float = 180.0) -> str:
     if _IN_CONTAINER:
         # No docker CLI in the controller: run the same script locally. A non-zero exit is a real
         # failure (a missing token, an unreadable log) and must not be read as empty output.
