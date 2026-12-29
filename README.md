@@ -29,6 +29,12 @@ AI agents can now find and exploit web vulnerabilities on their own. Can other A
 
 > ⚠️ **Defensive, own-target-only tool.** purplebox only ever attacks a target you declare and run inside its own sealed lab. It has no features for targeting real hosts. See [Safety model](#safety-model).
 
+<p align="center">
+  <img alt="purplebox dashboard: an AI-vs-AI match replayed" src="docs/media/purplebox-demo.gif" width="90%">
+</p>
+
+<p align="center"><i>A match replayed in the dashboard: DeepSeek-V4.1-Flash (red) probes the API and captures flags while Claude-Sonnet-5.6 (blue) reads the logs and raises alerts. (<a href="docs/media/purplebox-demo.mp4">mp4</a>)</i></p>
+
 ## Architecture
 
 Every arrow that carries attack traffic stays on an `internal: true` Docker network with no route to the host or the internet. Only the **controller** reaches the internet (for model APIs), and only the **runner** ever emits attack traffic.

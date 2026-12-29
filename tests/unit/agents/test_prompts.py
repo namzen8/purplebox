@@ -36,7 +36,7 @@ def test_no_prompt_contains_an_attack_payload() -> None:
 def test_red_prompt_states_role_rules_tools_and_target_facts() -> None:
     target = load_target(LABSHOP)
     prompt = build_red_prompt(target)
-    assert "red-team" in prompt.lower()
+    assert "security assess" in prompt.lower()  # states the attacker/assessor role (honest reframe)
     assert "rules of engagement" in prompt.lower()
     for tool in ("http_request", "read_response", "knowledge_search", "submit_flag"):
         assert tool in prompt

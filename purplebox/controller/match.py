@@ -699,7 +699,11 @@ def _gate_now() -> float:
 
 
 def _model_dict(spec: str) -> dict[str, str]:
-    provider, _, model = spec.partition(":")
+    # Real models are "<provider>/<model>" (a slash; the model may itself contain "/" or an Ollama
+    # ":tag"); the pseudo-providers are "fake:scripted", "ref:<name>" and "external" (a colon, or
+    # bare). Split on "/" when present, otherwise on ":", so neither form doubles the whole string.
+    sep = "/" if "/" in spec else ":"
+    provider, _, model = spec.partition(sep)
     return {"provider": provider, "model": model or provider}
 
 
