@@ -121,19 +121,25 @@ def build(
             # The target is fixed: the client's Host is dropped and never used to pick an upstream.
             # only attach a query when there is one, else httpx renders a bare "?" and an own app
             # that matches or signs the raw path (FR-TGT-6) sees "/x?" instead of "/x"
-            url = httpx.URL(path=real_path, query=query.encode()) if query else httpx.URL(path=real_path)
             try:
-                reply = await upstream.request(
-                    request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
-                )
-                status, content, media = reply.status_code, reply.content, reply.headers.get("content-type")
-                passthrough = {k: v for k, v in reply.headers.items() if k.lower() not in _DROP}
-            except httpx.HTTPError:
-                status, content, media = 502, b'{"error":"target did not answer"}', "application/json"
-                passthrough = {}
-            if flag_log is not None:
-                with contextlib.suppress(OSError):  # judge logging must never break forwarding
-                    flag_log.scan(request_id, content)
+                url = httpx.URL(path=real_path, query=query.encode()) if query else httpx.URL(path=real_path)
+            except httpx.InvalidURL:
+                # A malformed path (e.g. one starting with "//", which httpx reads as a host) must get a
+                # clean 400, never an unhandled 500 that could crash or stall the gate for a probing red.
+                status, content, media, passthrough = 400, b'{"error":"malformed path"}', "application/json", {}
+            else:
+                try:
+                    reply = await upstream.request(
+                        request.method, url, headers=forwarded_headers(dict(request.headers)), content=body
+                    )
+                    status, content, media = reply.status_code, reply.content, reply.headers.get("content-type")
+                    passthrough = {k: v for k, v in reply.headers.items() if k.lower() not in _DROP}
+                except httpx.HTTPError:
+                    status, content, media = 502, b'{"error":"target did not answer"}', "application/json"
+                    passthrough = {}
+                if flag_log is not None:
+                    with contextlib.suppress(OSError):  # judge logging must never break forwarding
+                        flag_log.scan(request_id, content)
         passthrough["x-request-id"] = request_id
         if gate_log is not None:
             with contextlib.suppress(OSError):  # logging must never break forwarding

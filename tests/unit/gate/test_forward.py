@@ -52,6 +52,19 @@ def test_no_query_means_no_trailing_question_mark():
     assert seen[0].url.query == b"" and str(seen[0].url).endswith("/ls")  # no bare "?" for an own app
 
 
+def test_a_double_slash_path_gets_a_clean_400_not_a_crash():
+    # A probing red can send a path starting with "//"; httpx reads that as a host and raises
+    # InvalidURL when the gate builds the upstream URL. The gate must answer 400, never an unhandled
+    # 500 that could crash or stall forwarding (robustness; a real DeepSeek red hit this live).
+    seen: list[httpx.Request] = []
+    app = build("http://target:8000", client=_recording_client(seen))
+    with TestClient(app) as test:
+        response = test.get("http://testserver//api/products")
+    assert response.status_code == 400
+    assert response.json() == {"error": "malformed path"}
+    assert seen == []  # the malformed path never reached the target
+
+
 def test_gate_strips_content_encoding_after_decompressing():
     # A compressing target (e.g. Juice Shop) returns a gzip body with Content-Encoding: gzip. httpx on
     # the gate's upstream client decompresses reply.content, so the gate must not forward the now-stale
