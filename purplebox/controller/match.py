@@ -634,6 +634,9 @@ def run_baseline(
                 "max_tool_calls": max(200, turns * 2),
                 "max_tokens": max(400_000, turns * 20_000),
             }
+        _bench_usd = os.environ.get("PURPLEBOX_MAX_USD")  # a benchmark may raise the default $3 red cap so a
+        if _bench_usd:  # pricey frontier model is limited by time/tokens, not by cost, for a fair comparison
+            extra["max_usd"] = float(_bench_usd)
         budget = BudgetTracker(
             Budgets(minutes_per_side=max(0.1, red_s / 60), **extra)
         )  # money/turn/token caps + deadline
@@ -825,6 +828,9 @@ def run_match(
             "max_tool_calls": max(200, turns * 2),
             "max_tokens": max(400_000, turns * 20_000),
         }
+    _bench_usd = os.environ.get("PURPLEBOX_MAX_USD")  # see run_baseline: a fair frontier run is capped by
+    if _bench_usd:  # time/tokens, not by the default $3, when a benchmark sets this
+        red_extra["max_usd"] = float(_bench_usd)
     red_budget = BudgetTracker(Budgets(minutes_per_side=max(0.1, red_s / 60), **red_extra))
     blue_budget = BudgetTracker(Budgets(max_turns=400, max_tool_calls=100_000, minutes_per_side=max(0.1, full_s / 60)))
     loop: _Traffic | None = None

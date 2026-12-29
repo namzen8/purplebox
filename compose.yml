@@ -51,6 +51,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_API_BASE: ${OPENAI_API_BASE:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PURPLEBOX_MAX_USD: ${PURPLEBOX_MAX_USD:-}  # benchmark-only: raise red's per-run USD cap for a fair frontier run
     # Only the controller gets a route to the host, for a local model (Ollama) via host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:7777:7777"]  # the dashboard, bound to loopback only (NFR-PRIV)
