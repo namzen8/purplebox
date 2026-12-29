@@ -136,6 +136,17 @@ def _exec(service: str, code: str, *args: str, stdin: str = "", timeout: float =
     return done.stdout
 
 
+def _call_runner(body: dict[str, Any], timeout: float = 60.0) -> dict[str, Any]:
+    """Run one of red's tool calls through the runner. A slow or stuck runner call, or any control-call
+    failure, becomes a tool error returned to red rather than an exception that aborts the whole match:
+    one request can never fail a long run (robustness; a real long DeepSeek run hit this). The 60 s cap
+    sits well above the runner's own 15 s upstream timeout, so only a genuinely wedged call is cut off."""
+    try:
+        return _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body), timeout=timeout)) or {}
+    except (subprocess.TimeoutExpired, RuntimeError):
+        return {"error": "the runner did not answer in time; try a different request"}
+
+
 def _ps(service: str) -> str:
     if _IN_CONTAINER:  # no "docker compose ps"; find the target-role container through the socket proxy
         from purplebox.targets import reset as reset_mod
@@ -591,7 +602,7 @@ def run_baseline(
     def send(body: dict[str, Any]) -> dict[str, Any]:
         if time.time() > red_deadline:
             return {"error": "the baseline run is over"}
-        result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
+        result = _call_runner(body)
         entry: dict[str, Any] = {
             "tool": body.get("tool"),
             "method": body.get("method"),
@@ -846,7 +857,7 @@ def run_match(
         def send(body: dict[str, Any]) -> dict[str, Any]:
             if not replay_of and time.time() > red_deadline:  # a live call can land late; a replay keeps its full tail
                 return {"error": "the match is over"}
-            result = _json_tail(_exec("controller", _RUNNER_TOOL, stdin=json.dumps(body))) or {}
+            result = _call_runner(body)
             entry: dict[str, Any] = {
                 "tool": body.get("tool"),
                 "method": body.get("method"),
