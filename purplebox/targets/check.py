@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ LIVE_SEED = 1
 OLD_SEED = 2
 LAB_TARGET_SERVICE = "target"  # the service the root lab builds and runs as its default target
 ROOT_COMPOSE = "compose.yml"
-SCRATCH = Path("/tmp")
+SCRATCH = Path(tempfile.gettempdir())
 
 
 @dataclass(frozen=True)

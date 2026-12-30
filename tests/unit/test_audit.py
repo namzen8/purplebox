@@ -1,7 +1,10 @@
 """The audit log appends masked, whole JSON lines, safely under concurrency."""
 
 import json
+import sys
 import threading
+
+import pytest
 
 from purplebox.core.audit import AuditLog, mask
 
@@ -43,6 +46,10 @@ def test_a_fake_sk_key_is_masked_before_it_is_written(tmp_path):
     assert "sk-test-ABCDEFGHIJKLMNOP" not in text and "***" in text
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="relies on POSIX atomic O_APPEND; the audit log runs only in the Linux container",
+)
 def test_two_concurrent_writers_produce_whole_lines(tmp_path):
     path = tmp_path / "audit.jsonl"
     writers = [AuditLog(path, match_id=f"w{i}") for i in range(2)]
