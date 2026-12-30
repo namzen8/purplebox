@@ -136,6 +136,14 @@ const QUEUE_MAX = 400; // cap backlog so a huge burst can't grow memory without 
 watch(
   () => props.gate.length,
   (n) => {
+    if (n < seen) {
+      // playback moved backward (Replay Prev): drop forward-only state so stale dots stop crossing
+      queue.length = 0;
+      dots.value = [];
+      heat.value = ROOMS.map(() => 0);
+      seen = n;
+      return;
+    }
     for (let i = seen; i < n; i++) {
       const g = props.gate[i];
       const attacker = !!(g.request_id && attackerIds.value.has(String(g.request_id)));

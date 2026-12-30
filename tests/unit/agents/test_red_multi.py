@@ -161,3 +161,29 @@ def test_fake_and_external_red_stay_single(monkeypatch: Any) -> None:
     assert _red_multi("fake:idle") is False
     monkeypatch.delenv("PURPLEBOX_RED_MULTI", raising=False)
     assert _red_multi("ollama/llama3") is False
+
+
+class _AlwaysAssign:
+    """Planner always assigns a task (never finishes); the worker always makes one request. Without a
+    turn cap this would loop until rounds_cap, so it exercises the budget-less max_turns bound."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def call(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
+    ) -> ModelReply:
+        names = {t["function"]["name"] for t in (tools or [])}
+        self.calls += 1
+        if "assign_task" in names:
+            return ModelReply("plan", [ToolCall("p", "assign_task", json.dumps({"task": "probe"}))])
+        return ModelReply("probe", [ToolCall("w", "http_request", json.dumps({"method": "GET", "url": "/x"}))])
+
+
+def test_multi_without_budget_honors_max_turns() -> None:
+    # A direct caller passes no shared budget. The per-agent max_turns must still bound the run,
+    # counting planner and worker turns together, so it does not degrade into a round limit.
+    model = _AlwaysAssign()
+    run = run_red(model, _target(), _worker_registry(), max_turns=1, multi=True)
+    assert run.stop_reason == "max_turns"
+    assert model.calls <= 2  # the planner's one turn, then stop before a worker segment (not ~36 calls)

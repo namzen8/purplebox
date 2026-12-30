@@ -298,6 +298,9 @@ def run_red_multi(
     rounds_cap = max(4, max_turns + 2)  # the shared budget ends a real run; this only bounds a budget-less one
     empty_segments = 0
     for _ in range(rounds_cap):
+        if len(steps) >= max_turns:  # planner + worker turns count against the per-agent cap (single-mode parity)
+            stop_reason = "max_turns"
+            break
         reason = check_stop(budget) if budget is not None else None
         if reason is not None:  # a spent budget or refusal streak ends red before the next plan
             stop_reason = reason
@@ -329,12 +332,16 @@ def run_red_multi(
         if not task:
             continue  # nothing actionable this round; re-plan and let the shared budget end the loop
         tasks.append(task)
+        segment = min(_WORKER_SEGMENT, max_turns - len(steps))
+        if segment <= 0:  # the planner used the last turn: stop like single mode rather than start a worker
+            stop_reason = "max_turns"
+            break
         work_run = run_agent(
             model,
             worker_system,
             _worker_goal(task, _memory_text()),
             registry,
-            max_turns=_WORKER_SEGMENT,
+            max_turns=segment,
             budget=budget,
             on_step=_record,
         )
