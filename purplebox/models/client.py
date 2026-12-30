@@ -142,7 +142,13 @@ class ModelClient:
     role: str = ""
     audit: AuditLog | None = None
     num_ctx: int | None = None  # Ollama context window; a runtime harness setting, not a recorded model config
-    call_timeout_s: float | None = 120.0  # per-call timeout (s); None falls back to LiteLLM's own default (~600 s)
+    # Per-operation timeout (s) handed to LiteLLM; None falls back to its own default (~600 s). This
+    # bounds a silent stall (the SDK retries a timeout a couple of times, so ~3 windows plus backoff),
+    # but it is not a single wall-clock deadline: a provider that trickles one chunk per window could
+    # keep a call alive longer. A true per-call deadline would need a watchdog that abandons the HTTP
+    # connection, which risks leaking it; the configured providers are ours, not adversarial, so this
+    # is left as a known bound rather than hardened against a deliberately trickling response.
+    call_timeout_s: float | None = 120.0
 
     def call(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any

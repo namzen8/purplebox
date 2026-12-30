@@ -24,6 +24,7 @@ from purplebox.agents.blue_tools import (
     logs_query_tool,
     logs_tail_tool,
     raise_alert_tool,
+    read_body_tool,
     write_rule_tool,
 )
 from purplebox.agents.budget import LLM_TIMEOUT, PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
@@ -61,6 +62,7 @@ def build_blue_registry(
     registry = ToolRegistry()
     registry.register(logs_query_tool(source, seen))
     registry.register(logs_tail_tool(source, rules, seen))
+    registry.register(read_body_tool(source, seen))
     registry.register(raise_alert_tool(alerts, match_id, now=now))
     registry.register(gate_action_tool(gate_call, alerts, match_id, now=now))
     registry.register(write_rule_tool(rules, alerts))

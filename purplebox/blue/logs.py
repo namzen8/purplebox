@@ -128,6 +128,26 @@ def query(
     return {"total": len(selected), "events": [compact(asdict(e)) for e in selected[:_MAX_EVENTS]]}
 
 
+def read_body(events: list[LogEvent], *, request_id: str, offset: int = 0, limit: int = _BODY_MAX) -> dict[str, Any]:
+    """A bounded window over one gate request's already-redacted body, so blue can page past the
+    truncation compact() applies in tail/query output. Flags are redacted at load (_event_from_gate),
+    so the window is safe. Each call returns at most _BODY_MAX characters; blue advances offset to read
+    the rest. This only re-reads a request blue was already shown, so the v2 base rate is unaffected."""
+    limit = max(1, min(int(limit), _BODY_MAX))
+    offset = max(0, int(offset))
+    match = next((e for e in events if e.source == "gate" and e.request_id == str(request_id)), None)
+    if match is None:
+        return {"found": False, "request_id": str(request_id), "offset": offset, "body": "", "more": False}
+    window = match.body[offset : offset + limit]
+    return {
+        "found": True,
+        "request_id": match.request_id,
+        "offset": offset,
+        "body": window,
+        "more": offset + limit < len(match.body),
+    }
+
+
 class LogSource:
     """The two files blue may read, chosen by the controller. Blue never names a path itself."""
 

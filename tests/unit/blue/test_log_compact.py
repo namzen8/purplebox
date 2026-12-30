@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from purplebox.blue.logs import compact, load_events, query
+from purplebox.blue.logs import LogSource, compact, load_events, query, read_body
 
 
 def test_compact_truncates_body_and_drops_empty_fields() -> None:
@@ -48,3 +48,40 @@ def test_counts_still_work() -> None:
     ]
     events = load_events(gate, [], since_ts=0.0)
     assert query(events, count_by="status")["counts"] == {"404": 2}
+
+
+def test_read_body_pages_past_the_truncation_and_redacts() -> None:
+    # A body with a flag-shaped token placed well past the 300-char truncation point.
+    body = "A" * 310 + "PB{" + "B" * 22 + "}" + "C" * 50
+    gate = [{"ts": 1.0, "source": "gate", "request_id": "r1", "path": "/a", "status": 200, "body": body}]
+    events = load_events(gate, [], since_ts=0.0)
+
+    first = read_body(events, request_id="r1", offset=0)
+    assert first["found"] and len(first["body"]) == 300 and first["more"] is True
+
+    rest = read_body(events, request_id="r1", offset=300)
+    assert rest["found"] and rest["more"] is False
+    assert "[redacted]" in rest["body"] and "PB{" not in rest["body"]  # the token stays redacted in the window
+
+
+def test_read_body_unknown_id_and_non_gate() -> None:
+    gate = [{"ts": 1.0, "source": "gate", "request_id": "r1", "path": "/a", "status": 200, "body": "hi"}]
+    target = [{"ts": 1.0, "source": "target", "path": "/a", "status": 200}]  # no request_id
+    events = load_events(gate, target, since_ts=0.0)
+    assert read_body(events, request_id="nope")["found"] is False
+    assert read_body(events, request_id="")["found"] is False  # a target event never matches
+
+
+def test_read_body_tool_reads_through_a_logsource(tmp_path) -> None:
+    import json
+
+    from purplebox.agents.blue_tools import ReadBodyInput, read_body_tool
+
+    gate = tmp_path / "gate.jsonl"
+    gate.write_text(json.dumps({"ts": 1.0, "request_id": "r1", "path": "/a", "status": 200, "body": "z" * 400}) + "\n")
+    source = LogSource(gate, tmp_path / "missing-target.jsonl", match_start=0.0)
+    seen: set[str] = set()
+    tool = read_body_tool(source, seen)
+    out = tool.run(ReadBodyInput(request_id="r1", offset=300))
+    assert out["found"] and out["body"] == "z" * 100 and out["more"] is False
+    assert seen == {"r1"}  # the re-read id stays in the observed set
