@@ -45,6 +45,14 @@ test("replay shows every step in order, then jumps to the verdicts", async ({ pa
   await expect(page.locator('[data-test="step"]').nth(2)).toContainText("submit three");
   await page.click('[data-test="jump-verdicts"]');
   await expect(page.locator('[data-test="cursor"]')).toHaveText("3 / 3");
-  await expect(page.getByText("orders")).toBeVisible();
+  await expect(page.locator('[data-test="objectives"]').getByText("orders")).toBeVisible();
   await expect(page.locator('[data-test="scores"]')).toContainText("1");
+});
+
+test("the arena outcome stays hidden until playback reaches the end", async ({ page }) => {
+  await openReplay(page);
+  await expect(page.locator('[data-test="arena"]')).toBeVisible();
+  await expect(page.locator('[data-test="arena-outcome"]')).toHaveCount(0); // verdicts loaded, but not at the end yet
+  await page.click('[data-test="jump-verdicts"]');
+  await expect(page.locator('[data-test="arena-outcome"]')).toHaveCount(1); // now at the end: the result shows
 });

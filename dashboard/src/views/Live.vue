@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from "vue";
 import { getToken, setToken, startMatch, streamEvents, isCloudModel, type SseEvent } from "../api";
 import Objectives from "../components/Objectives.vue";
+import Arena from "../components/Arena.vue";
 
 interface Step {
   turn?: number;
@@ -18,9 +19,18 @@ const matchId = ref("");
 const status = ref("");
 const error = ref("");
 const redSteps = ref<Step[]>([]);
+const attackerRequestIds = computed(() => {
+  const ids = new Set<string>();
+  for (const st of redSteps.value as Array<{ result?: { request_id?: string } }>) {
+    const id = st?.result?.request_id;
+    if (id) ids.add(String(id));
+  }
+  return [...ids];
+});
 const blueSteps = ref<Step[]>([]);
 const timeline = ref<Step[]>([]);
 const alerts = ref<unknown[]>([]);
+const gate = ref<unknown[]>([]);
 const verdicts = ref<Record<string, unknown> | null>(null);
 const objectiveCount = ref(0);
 let stop: (() => void) | null = null;
@@ -40,6 +50,7 @@ function onEvent(e: SseEvent): void {
   else if (e.kind === "error") error.value = String(e.data);
   else if (e.kind === "verdicts") verdicts.value = e.data as Record<string, unknown>;
   else if (e.kind === "alert") alerts.value.push(e.data);
+  else if (e.kind === "gate") gate.value.push(e.data);
   else if (e.kind === "step") {
     const step = e.data as Step;
     timeline.value.push(step);
@@ -55,6 +66,7 @@ async function start(): Promise<void> {
   blueSteps.value = [];
   timeline.value = [];
   alerts.value = [];
+  gate.value = [];
   if (stop) stop();
   try {
     setToken(token.value.trim());
@@ -87,6 +99,8 @@ async function start(): Promise<void> {
     </p>
     <p v-if="error" class="error" data-test="error">{{ error }}</p>
     <p v-if="matchId" class="status">Match {{ matchId }} — {{ status }}</p>
+
+    <Arena :steps="(timeline as any[])" :gate="(gate as any[])" :verdicts="verdicts" :objective-count="objectiveCount" :attacker-request-ids="attackerRequestIds" />
 
     <section class="split">
       <div class="col red" data-test="red-col">

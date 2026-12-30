@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
@@ -94,12 +95,40 @@ def _emit(kind: str, lines: list[str]) -> list[str]:
     return out
 
 
+_FLAG = re.compile(r"PB\{[A-Za-z0-9_-]{22,}\}")  # redact anything flag-shaped from the public gate view
+# The gate access log is the public request log (the same rows blue's own tools read); it is NOT the
+# judge-only ledger of who sent each request. The dashboard is the operator's view, which already
+# streams red's own steps, so correlating here reveals nothing rule 10 withholds from the blue agent.
+_GATE_FIELDS = ("ts", "request_id", "src_ip", "session_hash", "method", "path", "status", "blocked_by")
+
+
+def _emit_gate(lines: list[str]) -> list[str]:
+    """Trim each gate access-log row to the fields the arena needs and redact any flag-shaped token."""
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        trimmed = {k: row.get(k) for k in _GATE_FIELDS if row.get(k) not in (None, "")}
+        if "path" in trimmed:
+            trimmed["path"] = _FLAG.sub("[redacted]", str(trimmed["path"]))
+        out.append(_sse("gate", trimmed))
+    return out
+
+
 async def event_stream(
     run_dir: Path, *, clock: Callable[[], float] = time.monotonic, poll_s: float = _POLL_S
 ) -> AsyncIterator[str]:
     """Yield SSE frames for a match until it reaches a terminal status (then verdicts and a close)."""
     steps_path = run_dir / "steps.jsonl"
     alerts_path = run_dir / "alerts.jsonl"
+    # The live mirror grows during a match; the final gate.jsonl is complete for replays of old runs.
+    gate_path = run_dir / "gate.live.jsonl"
+    if not gate_path.exists():
+        gate_path = run_dir / "gate.jsonl"
 
     meta = finalize_orphan(run_dir) or {"match_id": run_dir.name, "status": "unknown"}
     yield _sse("match", meta)  # two events on connect, so a reader sees several lines at once
@@ -107,6 +136,7 @@ async def event_stream(
 
     steps_off = 0
     alerts_off = 0
+    gate_off = 0
     deadline = clock() + _MAX_STREAM_S
     while clock() < deadline:
         step_lines, steps_off = _tail(steps_path, steps_off)
@@ -115,6 +145,12 @@ async def event_stream(
         alert_lines, alerts_off = _tail(alerts_path, alerts_off)
         for frame in _emit("alert", alert_lines):
             yield frame
+        live_path = run_dir / "gate.live.jsonl"
+        if gate_path.name != "gate.live.jsonl" and live_path.exists():
+            gate_path, gate_off = live_path, 0  # the mirror appeared after connect: switch to it (M: live arena)
+        gate_lines, gate_off = _tail(gate_path, gate_off)
+        for frame in _emit_gate(gate_lines):
+            yield frame
         meta = finalize_orphan(run_dir) or meta  # a match whose process died becomes failed here
         if meta.get("status") in _TERMINAL:
             step_lines, steps_off = _tail(steps_path, steps_off)  # flush any lines written just before
@@ -122,6 +158,10 @@ async def event_stream(
                 yield frame
             alert_lines, alerts_off = _tail(alerts_path, alerts_off)
             for frame in _emit("alert", alert_lines):
+                yield frame
+            gate_path = run_dir / "gate.jsonl" if (run_dir / "gate.jsonl").exists() else gate_path
+            gate_lines, gate_off = _tail(gate_path, gate_off)
+            for frame in _emit_gate(gate_lines):
                 yield frame
             verdicts = _read_json(run_dir / "verdicts.json")
             if verdicts is not None:
