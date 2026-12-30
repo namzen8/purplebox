@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "description": "One distinct request red made, folded over every repeat of it.",
+  "properties": {
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "count": {
+      "default": 1,
+      "title": "Count",
+      "type": "integer"
+    },
+    "last_status": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Status"
+    },
+    "last_request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Request Id"
+    }
+  },
+  "required": [
+    "method",
+    "path"
+  ],
+  "title": "RedRequestMemory",
+  "type": "object"
+}

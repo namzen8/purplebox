@@ -142,6 +142,7 @@ class ModelClient:
     role: str = ""
     audit: AuditLog | None = None
     num_ctx: int | None = None  # Ollama context window; a runtime harness setting, not a recorded model config
+    call_timeout_s: float | None = 120.0  # per-call timeout (s); None falls back to LiteLLM's own default (~600 s)
 
     def call(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
@@ -155,6 +156,8 @@ class ModelClient:
             kwargs["num_ctx"] = self.num_ctx  # Ollama truncates to a small default context otherwise
         if tools:
             kwargs["tools"] = tools
+        if self.call_timeout_s is not None:
+            kwargs.setdefault("timeout", self.call_timeout_s)  # LiteLLM raises a Timeout instead of hanging
         kwargs.update(extra)
         started = time.monotonic()
         response = self.completion(**kwargs)
@@ -188,6 +191,14 @@ def is_policy_block(error: Exception) -> bool:
     name = type(error).__name__.lower()
     text = str(error).lower()
     return "contentpolicy" in name or "contentfilter" in name or any(m in text for m in _POLICY_MARKERS)
+
+
+def is_timeout(error: Exception) -> bool:
+    """A model call that exceeded its timeout (LiteLLM/OpenAI raise a Timeout-typed error). Detected by
+    type name and message so tests can simulate it without importing the provider SDK."""
+    name = type(error).__name__.lower()
+    text = str(error).lower()
+    return "timeout" in name or "timed out" in text or "timeout" in text
 
 
 def check_tool_calling(client: ModelClient) -> bool:

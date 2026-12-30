@@ -13,9 +13,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from purplebox.agents.budget import PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
+from purplebox.agents.budget import LLM_TIMEOUT, PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
 from purplebox.agents.tools import ToolRegistry
-from purplebox.models.client import ModelReply, is_policy_block, looks_like_refusal
+from purplebox.models.client import ModelReply, is_policy_block, is_timeout, looks_like_refusal
 
 
 class Model(Protocol):
@@ -109,9 +109,13 @@ def run_agent(
         compact_history(messages)  # bound context growth so a long run does not silently lose its history
         try:
             reply = model.call(messages, tools=registry.schema())
-        except Exception as error:  # noqa: BLE001 - a provider safety block ends red's play, not the match
+        except Exception as error:  # noqa: BLE001 - a provider safety block or timeout ends this agent, not the match
             if budget is not None and is_policy_block(error):
                 return AgentRun(steps, PROVIDER_BLOCKED, final_text)
+            if is_timeout(error):
+                # The call had a hard timeout, so a stuck provider returns here instead of hanging the
+                # whole match and holding the match lock. End this agent's play; the match is still judged.
+                return AgentRun(steps, LLM_TIMEOUT, final_text)
             raise
         if budget is not None:
             budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)

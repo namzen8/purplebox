@@ -26,7 +26,7 @@ from purplebox.agents.blue_tools import (
     raise_alert_tool,
     write_rule_tool,
 )
-from purplebox.agents.budget import PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
+from purplebox.agents.budget import LLM_TIMEOUT, PROVIDER_BLOCKED, REFUSED, BudgetTracker, check_stop
 from purplebox.agents.notes import Notebook
 from purplebox.agents.runtime import AgentStep, Model, _assistant_message, _input_dict, compact_history
 from purplebox.agents.tools import ToolRegistry
@@ -35,7 +35,7 @@ from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.target import Target
 from purplebox.knowledge.index import DEFAULT_ROOT
 from purplebox.knowledge.tool import knowledge_search_tool
-from purplebox.models.client import is_policy_block, looks_like_refusal
+from purplebox.models.client import is_policy_block, is_timeout, looks_like_refusal
 
 PROMPT_PATH = Path(__file__).parent.parent / "models" / "prompts" / "blue.md"
 MIN_WAKE_S = 5.0
@@ -127,9 +127,12 @@ class BlueSession:
             compact_history(self.messages)  # bound context growth on long matches (symmetric with red)
             try:
                 reply = self.model.call(self.messages, tools=self.registry.schema())
-            except Exception as error:  # noqa: BLE001 - a provider safety block ends blue's play, not the match
+            except Exception as error:  # noqa: BLE001 - a provider block or timeout ends blue's play, not the match
                 if is_policy_block(error):
                     self.stop_reason = PROVIDER_BLOCKED
+                    break
+                if is_timeout(error):  # a stuck provider ends blue's play; the match is still judged
+                    self.stop_reason = LLM_TIMEOUT
                     break
                 raise
             self.turns += 1

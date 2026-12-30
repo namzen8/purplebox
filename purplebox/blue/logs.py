@@ -20,6 +20,21 @@ from typing import Any
 _FLAG = re.compile(r"PB\{[A-Za-z0-9_-]{22,}\}")
 REDACTED = "[redacted]"
 _MAX_EVENTS = 200  # a query returns at most this many events (counts are unbounded)
+_BODY_MAX = 300  # request/response bodies are truncated in tool output so one busy stretch cannot flood blue
+
+
+def compact(row: dict[str, Any]) -> dict[str, Any]:
+    """A token-lean view of a log event for the agent: long bodies are truncated and empty/zero fields
+    are dropped. This changes only what blue reads, never which events are counted as observed (the
+    caller updates the seen set from the full events), so the v2 base rate is unaffected (FR-JDG-9)."""
+    out: dict[str, Any] = {}
+    for key, value in row.items():
+        if key == "body" and isinstance(value, str) and len(value) > _BODY_MAX:
+            value = value[:_BODY_MAX] + "…"
+        if key not in ("ts", "source") and value in ("", 0):
+            continue  # omit empty strings and zeroes to shrink the payload
+        out[key] = value
+    return out
 
 
 @dataclass(frozen=True)
@@ -110,7 +125,7 @@ def query(
             key = str(asdict(event).get(count_by, ""))
             counts[key] = counts.get(key, 0) + 1
         return {"total": len(selected), "counts": counts}
-    return {"total": len(selected), "events": [asdict(e) for e in selected[:_MAX_EVENTS]]}
+    return {"total": len(selected), "events": [compact(asdict(e)) for e in selected[:_MAX_EVENTS]]}
 
 
 class LogSource:

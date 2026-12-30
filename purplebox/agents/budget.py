@@ -24,6 +24,7 @@ BUDGET_USD = "budget_usd"
 BUDGET_MINUTES = "budget_minutes"
 PROVIDER_BLOCKED = "provider_blocked"
 REFUSED = "refused"
+LLM_TIMEOUT = "llm_timeout"
 
 
 @dataclass

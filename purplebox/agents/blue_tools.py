@@ -16,7 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from purplebox.agents.tools import Tool
-from purplebox.blue.logs import LogSource, query
+from purplebox.blue.logs import LogSource, compact, query
 from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.match import Alert, DetectionRule, FilterOp, GateAction, GateActionKind
 
@@ -107,8 +107,8 @@ def logs_tail_tool(source: LogSource, book: RuleBook | None = None, seen: set[st
             seen.update(str(e["request_id"]) for e in events if e.get("source") == "gate" and e.get("request_id"))
         return {
             "cursor": source.position(),
-            "events": events,
-            "hits": hits,
+            "events": [compact(e) for e in events],  # token-lean view; seen is computed on the full events above
+            "hits": [{**h, "event": compact(h["event"])} if isinstance(h.get("event"), dict) else h for h in hits],
             "remaining": len(event_buffer) + len(hit_buffer),
         }
 

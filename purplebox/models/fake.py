@@ -118,7 +118,13 @@ class ScriptedModel:
         return ModelReply(step.get("intent", ""), [ToolCall(f"t{self._turn}", step["tool"], json.dumps(tool_args))])
 
 
-def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed: int | None = None) -> Any:
+def build_model(
+    model: str,
+    *,
+    script: list[dict[str, Any]] | None = None,
+    seed: int | None = None,
+    call_timeout_s: float | None = 120.0,
+) -> Any:
     """Resolve a --red/--blue model string. fake:scripted is the deterministic CI model; a real
     provider string builds a ModelClient (which needs a key, so live models arrive with M4.10). A
     ref:* reference defender takes the match seed, so its 'random' choices are fixed per run."""
@@ -139,5 +145,5 @@ def build_model(model: str, *, script: list[dict[str, Any]] | None = None, seed:
         # forgets its own history. Give local models a generous window so memory survives (harness
         # quality only -- no attack content). Other providers manage context server-side.
         num_ctx = 16384 if provider == "ollama" else None
-        return ModelClient(ModelConfig(provider=provider, model=name), num_ctx=num_ctx)
+        return ModelClient(ModelConfig(provider=provider, model=name), num_ctx=num_ctx, call_timeout_s=call_timeout_s)
     raise ValueError(f"unknown model {model!r}; use fake:scripted, ref:*, or a real <provider>/<model>")
