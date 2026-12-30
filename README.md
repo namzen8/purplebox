@@ -154,7 +154,7 @@ purplebox match --target labshop --red ollama/qwen2.5-coder:14b --blue anthropic
 purplebox match --target labshop --red ollama/qwen2.5-coder:14b --no-blue --seed 1
 
 # blue against a fixed, recorded attacker (fair, repeatable)
-purplebox match --replay-red <baseline-id> --blue ref:threshold --seed 1
+purplebox match --replay-red <baseline-id> --blue ref:threshold   # the recording fixes the seed
 ```
 
 Useful flags: `--seed N` (controls flags, benign traffic and mutation), `--minutes N` (wall-clock budget per side), `--turns N` (raise the per-agent turn cap for a longer run), `--strict` (replay each capture chain against a fresh target when judging).
