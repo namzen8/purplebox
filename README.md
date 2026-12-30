@@ -107,8 +107,11 @@ Red never sees objective names or the judge-only log. Blue never sees red's prom
 ## Quick start
 
 ```bash
-# 1. install dependencies and the CLI
+# 0. see a recorded match right away — no model key, no Docker
 uv sync
+uv run purplebox matches replay full-match --runs-dir tests/fixtures/runs
+
+# 1. install the CLI on your PATH
 uv tool install .                 # puts the "purplebox" command on your PATH
 
 # 2. start the sealed lab (controller, gate, runner, seeder, traffic, labshop target)
