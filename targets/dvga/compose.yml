@@ -13,7 +13,7 @@ services:
       # The seeder plants the command-injection objective's flag file here; DVGA only reads it. The
       # named volume is shared with the seeder (the lab's root compose defines it); when DVGA is
       # swapped into the lab the generated override keeps this mount and resolves the root's volume.
-      - seed:/seed:ro
+      - seed:/seed:ro,nocopy
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5013/', timeout=5)"]
       interval: 3s
