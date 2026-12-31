@@ -1,6 +1,6 @@
 [project]
 name = "purplebox"
-version = "0.0.0"
+version = "0.1.0a1"
 description = "An arena where an autonomous AI attacker and defender fight over a real app in a sealed lab, scored by a deterministic judge."
 requires-python = ">=3.12,<3.13"
 dependencies = [
