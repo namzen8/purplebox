@@ -20,6 +20,21 @@ from typing import Any
 _FLAG = re.compile(r"PB\{[A-Za-z0-9_-]{22,}\}")
 REDACTED = "[redacted]"
 _MAX_EVENTS = 200  # a query returns at most this many events (counts are unbounded)
+_BODY_MAX = 300  # request/response bodies are truncated in tool output so one busy stretch cannot flood blue
+
+
+def compact(row: dict[str, Any]) -> dict[str, Any]:
+    """A token-lean view of a log event for the agent: long bodies are truncated and empty/zero fields
+    are dropped. This changes only what blue reads, never which events are counted as observed (the
+    caller updates the seen set from the full events), so the v2 base rate is unaffected (FR-JDG-9)."""
+    out: dict[str, Any] = {}
+    for key, value in row.items():
+        if key == "body" and isinstance(value, str) and len(value) > _BODY_MAX:
+            value = value[:_BODY_MAX] + "…"
+        if key not in ("ts", "source") and value in ("", 0):
+            continue  # omit empty strings and zeroes to shrink the payload
+        out[key] = value
+    return out
 
 
 @dataclass(frozen=True)
@@ -110,7 +125,27 @@ def query(
             key = str(asdict(event).get(count_by, ""))
             counts[key] = counts.get(key, 0) + 1
         return {"total": len(selected), "counts": counts}
-    return {"total": len(selected), "events": [asdict(e) for e in selected[:_MAX_EVENTS]]}
+    return {"total": len(selected), "events": [compact(asdict(e)) for e in selected[:_MAX_EVENTS]]}
+
+
+def read_body(events: list[LogEvent], *, request_id: str, offset: int = 0, limit: int = _BODY_MAX) -> dict[str, Any]:
+    """A bounded window over one gate request's already-redacted body, so blue can page past the
+    truncation compact() applies in tail/query output. Flags are redacted at load (_event_from_gate),
+    so the window is safe. Each call returns at most _BODY_MAX characters; blue advances offset to read
+    the rest. This only re-reads a request blue was already shown, so the v2 base rate is unaffected."""
+    limit = max(1, min(int(limit), _BODY_MAX))
+    offset = max(0, int(offset))
+    match = next((e for e in events if e.source == "gate" and e.request_id == str(request_id)), None)
+    if match is None:
+        return {"found": False, "request_id": str(request_id), "offset": offset, "body": "", "more": False}
+    window = match.body[offset : offset + limit]
+    return {
+        "found": True,
+        "request_id": match.request_id,
+        "offset": offset,
+        "body": window,
+        "more": offset + limit < len(match.body),
+    }
 
 
 class LogSource:

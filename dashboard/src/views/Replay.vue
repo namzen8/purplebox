@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { getToken, setToken, streamEvents, type SseEvent } from "../api";
 import Objectives from "../components/Objectives.vue";
+import Arena from "../components/Arena.vue";
 
 interface Step {
   side?: string;
@@ -14,6 +15,7 @@ const route = useRoute();
 const token = ref(getToken());
 const runId = ref(String(route.params.id ?? ""));
 const steps = ref<Step[]>([]);
+const gate = ref<unknown[]>([]);
 const verdicts = ref<Record<string, unknown> | null>(null);
 const objectiveCount = ref(0);
 const cursor = ref(0);
@@ -26,10 +28,27 @@ let timer: ReturnType<typeof setInterval> | null = null;
 
 const shown = computed(() => steps.value.slice(0, cursor.value));
 const atEnd = computed(() => cursor.value >= steps.value.length);
+// Reveal gate traffic in step with the cursor so the arena animates in sync with playback instead of
+// bursting every dot at load; the final verdicts (the outcome overlay) appear only at the end.
+const gateShown = computed(() =>
+  steps.value.length ? gate.value.slice(0, Math.ceil((gate.value.length * cursor.value) / steps.value.length)) : [],
+);
+const arenaVerdicts = computed(() => (atEnd.value ? verdicts.value : null));
+// classify dots from every loaded red step, not just the revealed ones: gate rows are revealed
+// proportionally and can arrive before their step, which would otherwise mislabel attacker traffic.
+const attackerRequestIds = computed(() => {
+  const ids = new Set<string>();
+  for (const st of steps.value as Array<{ side?: string; result?: { request_id?: string } }>) {
+    const id = st?.result?.request_id;
+    if (st.side === "red" && id) ids.add(String(id));
+  }
+  return [...ids];
+});
 
 function onEvent(e: SseEvent): void {
   if (e.kind === "match") objectiveCount.value = (e.data as { objective_count?: number }).objective_count ?? 0;
   else if (e.kind === "step") steps.value.push(e.data as Step);
+  else if (e.kind === "gate") gate.value.push(e.data);
   else if (e.kind === "verdicts") verdicts.value = e.data as Record<string, unknown>;
   else if (e.kind === "error") error.value = String(e.data);
 }
@@ -61,6 +80,7 @@ function jumpToVerdicts(): void {
 async function load(): Promise<void> {
   error.value = "";
   steps.value = [];
+  gate.value = [];
   verdicts.value = null;
   cursor.value = 0;
   showVerdicts.value = false;
@@ -93,6 +113,8 @@ onBeforeUnmount(() => {
       <button type="submit" data-test="load">Load</button>
     </form>
     <p v-if="error" class="error" data-test="error">{{ error }}</p>
+
+    <Arena :steps="(shown as any[])" :gate="(gateShown as any[])" :verdicts="arenaVerdicts" :objective-count="objectiveCount" :attacker-request-ids="attackerRequestIds" />
 
     <div v-if="steps.length" class="controls">
       <button data-test="prev" @click="prev">Prev</button>

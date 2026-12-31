@@ -16,7 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from purplebox.agents.tools import Tool
-from purplebox.blue.logs import LogSource, query
+from purplebox.blue.logs import _BODY_MAX, LogSource, compact, query, read_body
 from purplebox.blue.rules import RuleBook
 from purplebox.core.schemas.match import Alert, DetectionRule, FilterOp, GateAction, GateActionKind
 
@@ -63,6 +63,39 @@ class LogsTailOutput(BaseModel):
     remaining: int = 0  # events and hits still buffered, delivered on the next calls
 
 
+class ReadBodyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: str = Field(description="the gate request id whose body you want to read further")
+    offset: int = Field(default=0, ge=0, description="start character offset into the body")
+    limit: int = Field(default=_BODY_MAX, ge=1, le=_BODY_MAX, description=f"characters to return (max {_BODY_MAX})")
+
+
+class ReadBodyOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    found: bool
+    request_id: str = ""
+    offset: int = 0
+    body: str = ""
+    more: bool = False  # True when the body extends past this window; call again with a larger offset
+
+
+def read_body_tool(source: LogSource, seen: set[str] | None = None) -> Tool:
+    def run(args: BaseModel) -> dict[str, Any]:
+        assert isinstance(args, ReadBodyInput)
+        result = read_body(source.events(), request_id=args.request_id, offset=args.offset, limit=args.limit)
+        if seen is not None and result.get("found") and result.get("request_id"):
+            seen.add(str(result["request_id"]))  # already shown via tail/query; keep seen consistent
+        return result
+
+    return Tool(
+        "read_body",
+        "Read more of one request's logged body by its request id (query/tail truncate bodies); page with offset.",
+        ReadBodyInput,
+        ReadBodyOutput,
+        run,
+    )
+
+
 def logs_query_tool(source: LogSource, seen: set[str] | None = None) -> Tool:
     def run(args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, LogsQueryInput)
@@ -107,8 +140,8 @@ def logs_tail_tool(source: LogSource, book: RuleBook | None = None, seen: set[st
             seen.update(str(e["request_id"]) for e in events if e.get("source") == "gate" and e.get("request_id"))
         return {
             "cursor": source.position(),
-            "events": events,
-            "hits": hits,
+            "events": [compact(e) for e in events],  # token-lean view; seen is computed on the full events above
+            "hits": [{**h, "event": compact(h["event"])} if isinstance(h.get("event"), dict) else h for h in hits],
             "remaining": len(event_buffer) + len(hit_buffer),
         }
 

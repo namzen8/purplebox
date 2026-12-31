@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import json
 import os
 import signal
@@ -121,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         with contextlib.suppress(OSError):
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            matchlock.unlock(lock_fd)
             os.close(lock_fd)
 
     meta = json.loads((run_dir / "match.json").read_text())

@@ -153,3 +153,36 @@ def test_matchlock_acquire_holder_and_second_fails(tmp_path: Path, monkeypatch: 
         os.close(fd)
     (tmp_path / "lock").write_text(json.dumps({"match_id": "m1", "pid": 2**31 - 1}))  # a dead pid
     assert ml.holder() is None
+
+
+def test_event_stream_emits_gate_events_and_redacts_flags(tmp_path: Path) -> None:
+    run_dir = tmp_path / "labshop-s1-gate"
+    run_dir.mkdir()
+    (run_dir / "match.json").write_text(json.dumps({"match_id": run_dir.name, "status": "complete"}))
+    (run_dir / "verdicts.json").write_text(json.dumps({"blue_score": 0.1}))
+    # A public gate access-log row; its path carries a flag-shaped token that must be redacted.
+    (run_dir / "gate.jsonl").write_text(
+        json.dumps(
+            {
+                "ts": 1.0,
+                "request_id": "r1",
+                "src_ip": "10.0.0.5",
+                "method": "GET",
+                "path": "/api/config?x=PB{AAAAAAAAAAAAAAAAAAAAAAAA}",
+                "status": 200,
+                "blocked_by": "",
+            }
+        )
+        + "\n"
+    )
+    # The judge-only ledger must never be streamed (safety rule 10).
+    (run_dir / "ledger.jsonl").write_text(json.dumps({"request_id": "r1", "sender": "red-secret-ledger"}) + "\n")
+
+    async def collect() -> list[str]:
+        return [frame async for frame in event_stream(run_dir, poll_s=0.01)]
+
+    text = "".join(asyncio.run(collect()))
+    assert "event: gate" in text  # the arena's traffic source is streamed
+    assert "10.0.0.5" in text and "[redacted]" in text  # row present, flag-shaped token redacted
+    assert "PB{AAAA" not in text  # the raw flag-shaped token never reaches the client
+    assert "red-secret-ledger" not in text  # the judge-only ledger is never read here

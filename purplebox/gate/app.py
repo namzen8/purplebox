@@ -116,7 +116,8 @@ def build(
         blocked_by = ""
         if answered is not None:
             blocked_by, status = answered
-            content, media, passthrough = b'{"blocked":true}', "application/json", {}
+            content, media = b'{"blocked":true}', "application/json"
+            passthrough: dict[str, str] = {}
         else:
             # The target is fixed: the client's Host is dropped and never used to pick an upstream.
             # only attach a query when there is one, else httpx renders a bare "?" and an own app

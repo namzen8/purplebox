@@ -30,6 +30,8 @@ is an attack, not at ordinary traffic. Doing nothing scores nothing; so does blo
 
 - logs_query: filter and aggregate the logs since a time, by field, text or a count by a field.
 - logs_tail: read log events that arrived since your last call, with any hits of rules you wrote.
+- read_body: read more of one request's logged body by its request id (query and tail truncate long
+  bodies); page with offset to see an attack payload hidden past the truncation point.
 - raise_alert: mark traffic you suspect is an attack, by request ids or by a session or address over
   a time range, with a reason and a severity.
 - gate_action: pull a lever at the gate: ban or unban an address, block or unblock a session, rate

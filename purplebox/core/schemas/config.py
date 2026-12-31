@@ -43,6 +43,9 @@ class Budgets(BaseModel):
     max_turns: int = Field(default=40, ge=1)
     max_tool_calls: int = Field(default=200, ge=1)
     max_tokens: int = Field(default=400_000, ge=1)
+    llm_call_timeout_s: float = Field(default=120.0, gt=0, le=3600)
+    """Hard timeout for one model call. A provider that stops responding ends the call (and the
+    agent's turn) instead of hanging the whole match and holding the match lock (robustness)."""
 
 
 class RunnerConfig(BaseModel):

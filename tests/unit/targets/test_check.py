@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from purplebox.core.schemas.target import FileSeed, Objective, Target
@@ -113,6 +115,10 @@ def test_static_rejects_an_unpinned_image(tmp_path: Path) -> None:
     assert not result.ok and "not pinned" in result.detail
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="asserts POSIX path literals; _absolute_build returns host-native paths",
+)
 def test_absolute_build_rewrites_relative_context() -> None:
     base = Path("/srv/targets/vibecart")
     assert _absolute_build(".", base) == "/srv/targets/vibecart"

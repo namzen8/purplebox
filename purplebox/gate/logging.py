@@ -51,7 +51,8 @@ class GateLog:
         with self._lock:
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
             try:
-                os.fchmod(fd, 0o644)
+                if hasattr(os, "fchmod"):  # Unix-only; on Windows O_CREAT's mode is enough
+                    os.fchmod(fd, 0o644)
             finally:
                 os.close(fd)
 

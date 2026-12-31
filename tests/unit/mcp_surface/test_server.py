@@ -160,6 +160,7 @@ async def test_mcp_client_lists_blue_tools_and_plays_one_call() -> None:
                     [
                         "logs_query",
                         "logs_tail",
+                        "read_body",
                         "raise_alert",
                         "gate_action",
                         "write_rule",

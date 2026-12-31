@@ -7,14 +7,48 @@ match by pid, and to finalise a match whose process died without writing a termi
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 LOCK_PATH = Path("/tmp/purplebox-match.lock")
+
+# One exclusive advisory lock, portable across the Linux container (where matches run) and the
+# Windows/macOS dev hosts (where only the unit tests touch it). _try_lock raises OSError when another
+# open handle holds the lock; unlock releases it.
+if sys.platform == "win32":
+    import msvcrt
+
+    # msvcrt locks a byte range from the current file position and is mandatory, so lock a byte far
+    # past the JSON payload (which lives at offset 0) to keep holder()'s read from hitting a locked
+    # region, and always restore the offset to 0 for the subsequent read/write.
+    _LOCK_OFFSET = 1 << 30
+
+    def _try_lock(fd: int) -> None:
+        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        finally:
+            os.lseek(fd, 0, os.SEEK_SET)
+
+    def unlock(fd: int) -> None:
+        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        finally:
+            os.lseek(fd, 0, os.SEEK_SET)
+
+else:
+    import fcntl
+
+    def _try_lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def acquire(match_id: str | None, *, tries: int = 10, delay: float = 0.3) -> int:
@@ -23,7 +57,7 @@ def acquire(match_id: str | None, *, tries: int = 10, delay: float = 0.3) -> int
     fd = os.open(LOCK_PATH, os.O_WRONLY | os.O_CREAT, 0o644)
     for attempt in range(tries):
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _try_lock(fd)
         except OSError:
             if attempt == tries - 1:
                 os.close(fd)
@@ -47,11 +81,11 @@ def holder() -> dict[str, Any] | None:
         return None
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _try_lock(fd)
         except OSError:
             pass  # someone holds it: a match is running
         else:
-            fcntl.flock(fd, fcntl.LOCK_UN)  # it was free, so no match is running
+            unlock(fd)  # it was free, so no match is running
             return None
         try:
             data = json.loads(LOCK_PATH.read_text())

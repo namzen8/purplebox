@@ -33,6 +33,13 @@
       "minimum": 1,
       "title": "Max Tokens",
       "type": "integer"
+    },
+    "llm_call_timeout_s": {
+      "default": 120.0,
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "title": "Llm Call Timeout S",
+      "type": "number"
     }
   },
   "title": "Budgets",

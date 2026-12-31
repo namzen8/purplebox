@@ -44,8 +44,8 @@ test("objective names and scores appear once the verdicts arrive", async ({ page
   ].join("\n");
   await startWith(page, sse);
   await expect(page.locator('[data-test="obj-name"]')).toHaveCount(2);
-  await expect(page.getByText("orders")).toBeVisible();
-  await expect(page.getByText("config")).toBeVisible();
+  await expect(page.locator('[data-test="objectives"]').getByText("orders")).toBeVisible();
+  await expect(page.locator('[data-test="objectives"]').getByText("config")).toBeVisible();
   await expect(page.locator('[data-test="scores"]')).toContainText("0.42");
   await expect(page.locator('[data-test="scores"]')).toContainText("0.1");
 });

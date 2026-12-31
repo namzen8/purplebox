@@ -81,6 +81,11 @@
           "title": "Version",
           "type": "string"
         },
+        "base_over_seen": {
+          "default": false,
+          "title": "Base Over Seen",
+          "type": "boolean"
+        },
         "severity_weights": {
           "additionalProperties": {
             "type": "number"

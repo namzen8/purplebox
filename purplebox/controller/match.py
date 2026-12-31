@@ -549,6 +549,16 @@ def _with_delivery(appender: Callable[[AgentStep], None], player: ExternalPlayer
     return combined
 
 
+def _red_multi(red_model: str) -> bool:
+    """Planner/worker red is opt-in via PURPLEBOX_RED_MULTI and never used for a fake or external
+    attacker (those return scripted replies or play over MCP), so the single red is unchanged until a
+    benchmark turns the flag on. It is part of the baseline key, so a multi-red match is only ever
+    scored against a multi-red baseline."""
+    if red_model == "external" or red_model.startswith("fake:"):
+        return False
+    return os.environ.get("PURPLEBOX_RED_MULTI") == "1"
+
+
 def run_baseline(
     target_name: str,
     red_model: str,
@@ -648,6 +658,8 @@ def run_baseline(
             max_turns=budget.budgets.max_turns,
             budget=budget,
             on_step=_step_appender(red_step_log),
+            multi=_red_multi(red_model),
+            memory_path=run_dir / "red_memory.json",
         )
     finally:
         _stop_traffic(loop, duration)  # always stop traffic and remove its job, even if red crashed
@@ -675,7 +687,10 @@ def run_baseline(
             "red_model": red_model,
             "started": started.isoformat(),
             "duration_s": duration,
-            "baseline_key": baseline_key(target_name, red_model, seed, minutes, turns, duration=duration, own=own),
+            "baseline_key": baseline_key(
+                target_name, red_model, seed, minutes, turns, duration=duration, own=own, multi=_red_multi(red_model)
+            ),
+            "red_mode": "multi" if _red_multi(red_model) else "single",
             "red_stop_reason": run.stop_reason,
             "valid": valid,
             "own_target": own is not None,
@@ -781,7 +796,9 @@ def run_match(
         # so the baseline uses an idle attacker: it still measures normal-user availability and one idle
         # baseline is reused across external matches (M12.1). External matches are unranked anyway.
         baseline_red = "fake:idle" if red_model == "external" else red_model
-        key = baseline_key(target_name, baseline_red, seed, minutes, turns, duration=full_s, own=own)
+        key = baseline_key(
+            target_name, baseline_red, seed, minutes, turns, duration=full_s, own=own, multi=_red_multi(baseline_red)
+        )
         existing = _find_baseline(key)
         if existing is None:  # the baseline runs the same full length (red + tail) as this match
             base_dir = run_baseline(
@@ -908,7 +925,9 @@ def run_match(
                 red_socket.start()
                 external_sides.append("red")
             else:
-                red_obj = build_model(red_model, script=red_script)
+                red_obj = build_model(
+                    red_model, script=red_script, call_timeout_s=red_budget.budgets.llm_call_timeout_s
+                )
         red_step_log = StepLog(run_dir / "steps.jsonl", match_id, "red")
         blue_step_log = StepLog(run_dir / "steps.jsonl", match_id, "blue")
 
@@ -948,7 +967,9 @@ def run_match(
             blue_socket.start()
             external_sides.append("blue")
         else:
-            blue_obj = build_model(blue_model, script=blue_script, seed=seed)
+            blue_obj = build_model(
+                blue_model, script=blue_script, seed=seed, call_timeout_s=blue_budget.budgets.llm_call_timeout_s
+            )
         blue_session = BlueSession(
             model=blue_obj,
             registry=blue_registry,
@@ -987,6 +1008,8 @@ def run_match(
                         max_turns=red_budget.budgets.max_turns,
                         budget=red_budget,
                         on_step=red_on_step,
+                        multi=_red_multi(red_model),
+                        memory_path=run_dir / "red_memory.json",
                     )
                 finally:
                     if red_player is not None:
@@ -1093,6 +1116,9 @@ def run_match(
         "status": "judging",  # non-terminal: the event stream waits for the verdicts before it ends
         "seed": seed,
         "models": {"red": _model_dict(red_model), "blue": _model_dict(blue_model)},
+        "red_mode": rec_meta.get("red_mode", "single")
+        if replay_of
+        else ("multi" if _red_multi(red_model) else "single"),
         "started": datetime.fromtimestamp(match_start, UTC).isoformat(),
         "ended": datetime.fromtimestamp(ended, UTC).isoformat(),
         "duration_s": full_s,
@@ -1528,6 +1554,7 @@ def baseline_key(
     *,
     duration: float,
     own: OwnSpec | None = None,
+    multi: bool = False,
 ) -> str:
     """A content hash of everything that could change a baseline, so a later match reuses it only when
     nothing that shaped it changed: the model, seed and duration, the target and traffic config, red's
@@ -1552,4 +1579,8 @@ def baseline_key(
         Path("scoring/v1.yml"),
     ):
         parts.append(_file_hash(path))
+    if multi:  # planner/worker red is a different attacker: never reuse a single-red baseline for it
+        parts.append("red_multi")
+        parts.append(_file_hash(Path("purplebox/models/prompts/red_planner.md")))
+        parts.append(_file_hash(Path("purplebox/models/prompts/red_worker.md")))
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:16]
