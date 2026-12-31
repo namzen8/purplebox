@@ -2,7 +2,7 @@
 
 All notable changes to purplebox. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased] - 0.1.0a1
+## [0.1.0-alpha.1] - 2026-12-31
 
 Still an alpha. The benchmark results are preliminary: the AI-blue score in `docs/benchmarks.md` is a
 single run, and a ranked result needs at least five.

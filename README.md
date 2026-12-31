@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="status" src="https://img.shields.io/badge/status-alpha%20(v0.1.0--alpha)-orange">
+  <img alt="status" src="https://img.shields.io/badge/status-alpha%20(v0.1.0--alpha.1)-orange">
   <img alt="python" src="https://img.shields.io/badge/python-3.12-blue">
   <img alt="docker" src="https://img.shields.io/badge/docker-compose%20v2-2496ED">
 </p>
