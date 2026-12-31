@@ -108,6 +108,10 @@ const availability = computed<number | null>(() => {
   // once verdicts arrive the judge's number is authoritative, even when it is null (not measurable,
   // e.g. a target with no benign traffic) — don't fabricate a value to replace an unmeasured one.
   if (props.verdicts) return props.verdicts.availability ?? null;
+  // scan traffic reaches the gate without a red-step request id, so it cannot be told apart from a
+  // normal user and would inflate the user count; once red has scanned, leave the pre-verdict number
+  // unmeasured (shown as "—") until the judge's authoritative availability arrives.
+  if (props.steps.some((s) => s.side === "red" && s.tool === "scan")) return null;
   // live approximation before the verdicts: of the normal-user requests (not the attacker's), how many
   // got through. A blocked attacker request must not count as a user who was turned away.
   const users = props.gate.filter((g) => !attackerIds.value.has(String(g.request_id)));
@@ -125,8 +129,8 @@ function score(v: number | null | undefined): string {
 // Dot animation: each gate event becomes a dot that crosses the field. Events arrive in bursts (the
 // gate mirror dumps a whole second at once), so new events wait in a launch queue that the tick
 // drains a few per frame — a burst spreads across the field instead of crossing in one wave.
-interface Dot { room: number; attacker: boolean; blocked: boolean; p: number; j: number }
-interface Pending { room: number; attacker: boolean; blocked: boolean }
+interface Dot { room: number; attacker: boolean; blocked: boolean; p: number; j: number; id?: string }
+interface Pending { room: number; attacker: boolean; blocked: boolean; id?: string }
 const dots = ref<Dot[]>([]);
 const heat = ref<number[]>(ROOMS.map(() => 0));
 const queue: Pending[] = [];
@@ -146,8 +150,9 @@ watch(
     }
     for (let i = seen; i < n; i++) {
       const g = props.gate[i];
-      const attacker = !!(g.request_id && attackerIds.value.has(String(g.request_id)));
-      queue.push({ room: room(g.path), attacker, blocked: !!g.blocked_by });
+      const id = g.request_id ? String(g.request_id) : undefined;
+      const attacker = !!(id && attackerIds.value.has(id));
+      queue.push({ room: room(g.path), attacker, blocked: !!g.blocked_by, id });
     }
     seen = n;
     if (queue.length > QUEUE_MAX) queue.splice(0, queue.length - QUEUE_MAX);
@@ -161,6 +166,8 @@ function tick() {
     dots.value.push({ ...q, p: 0, j: (Math.random() - 0.5) * 30 });
   }
   for (const d of dots.value) {
+    // a gate row can arrive a poll before the red step that owns it; upgrade identity once it lands
+    if (!d.attacker && d.id && attackerIds.value.has(d.id)) d.attacker = true;
     d.p += 0.02;
     if (d.p > 0.5 && d.p < 0.54 && !d.blocked) heat.value[d.room] = Math.min(1, heat.value[d.room] + (d.attacker ? 0.4 : 0.05));
   }

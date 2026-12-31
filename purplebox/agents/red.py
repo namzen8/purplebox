@@ -297,8 +297,9 @@ def run_red_multi(
 
     rounds_cap = max(4, max_turns + 2)  # the shared budget ends a real run; this only bounds a budget-less one
     empty_segments = 0
+    turns_used = 0  # model turns across planner and worker; parallel tool calls do not each count as a turn
     for _ in range(rounds_cap):
-        if len(steps) >= max_turns:  # planner + worker turns count against the per-agent cap (single-mode parity)
+        if turns_used >= max_turns:  # planner + worker turns count against the per-agent cap (single-mode parity)
             stop_reason = "max_turns"
             break
         reason = check_stop(budget) if budget is not None else None
@@ -317,6 +318,7 @@ def run_red_multi(
             on_step=_record,
         )
         _advance_base()
+        turns_used += plan_run.turns
         final_text = plan_run.final_text or final_text
         if plan_run.stop_reason not in _NON_TERMINAL:  # provider block, refusal, timeout or a spent budget
             stop_reason = plan_run.stop_reason
@@ -332,7 +334,7 @@ def run_red_multi(
         if not task:
             continue  # nothing actionable this round; re-plan and let the shared budget end the loop
         tasks.append(task)
-        segment = min(_WORKER_SEGMENT, max_turns - len(steps))
+        segment = min(_WORKER_SEGMENT, max_turns - turns_used)
         if segment <= 0:  # the planner used the last turn: stop like single mode rather than start a worker
             stop_reason = "max_turns"
             break
@@ -346,6 +348,7 @@ def run_red_multi(
             on_step=_record,
         )
         _advance_base()
+        turns_used += work_run.turns
         final_text = work_run.final_text or final_text
         if work_run.stop_reason not in _NON_TERMINAL:
             stop_reason = work_run.stop_reason
@@ -362,4 +365,4 @@ def run_red_multi(
         mem.tasks = list(tasks)
         mem.reports = list(reports)  # saved memory keeps the worker reports, like the in-loop view
         memory_path.write_text(mem.model_dump_json(indent=2), encoding="utf-8")
-    return AgentRun(steps, stop_reason, final_text)
+    return AgentRun(steps, stop_reason, final_text, turns_used)

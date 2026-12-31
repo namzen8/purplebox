@@ -186,4 +186,59 @@ def test_multi_without_budget_honors_max_turns() -> None:
     model = _AlwaysAssign()
     run = run_red(model, _target(), _worker_registry(), max_turns=1, multi=True)
     assert run.stop_reason == "max_turns"
-    assert model.calls <= 2  # the planner's one turn, then stop before a worker segment (not ~36 calls)
+    assert model.calls == 1  # the planner's one turn spends the cap; no worker segment starts (not ~36 calls)
+
+
+class _ParallelWorker:
+    """Planner assigns a task every round; the worker answers each turn with five tool calls at once.
+    Five parallel tool calls are one model turn, so a turn cap of N must allow N model calls, not N/5 --
+    this guards against counting AgentStep rows (one per tool call) instead of model turns."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def call(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
+    ) -> ModelReply:
+        names = {t["function"]["name"] for t in (tools or [])}
+        self.calls += 1
+        if "assign_task" in names:
+            return ModelReply("plan", [ToolCall("p", "assign_task", json.dumps({"task": "probe"}))])
+        return ModelReply(
+            "probe",
+            [ToolCall(f"w{k}", "http_request", json.dumps({"method": "GET", "url": f"/x{k}"})) for k in range(5)],
+        )
+
+
+def test_multi_counts_model_turns_not_tool_calls() -> None:
+    # Each worker reply makes five tool calls at once; those are one model turn. A max_turns of 10 must
+    # permit ten model calls across planner and worker, not stop early on an inflated step count.
+    model = _ParallelWorker()
+    run = run_red(model, _target(), _worker_registry(), max_turns=10, multi=True)
+    assert run.stop_reason == "max_turns"
+    assert model.calls == 10
+
+
+class _EmptyPlanner:
+    """Planner replies with no tool call and no text, so no task is assigned; the worker never runs."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def call(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, **extra: Any
+    ) -> ModelReply:
+        names = {t["function"]["name"] for t in (tools or [])}
+        self.calls += 1
+        if "assign_task" in names:
+            return ModelReply("", [])
+        return ModelReply("probe", [ToolCall("w", "http_request", json.dumps({"method": "GET", "url": "/x"}))])
+
+
+def test_multi_empty_planner_without_budget_stops_at_the_turn_cap() -> None:
+    # An empty planner assigns nothing, so each round spends one planner turn and continues. With no
+    # shared budget, the per-agent max_turns must still end the run after its one permitted turn.
+    model = _EmptyPlanner()
+    run = run_red(model, _target(), _worker_registry(), max_turns=1, multi=True)
+    assert run.stop_reason == "max_turns"
+    assert model.calls == 1

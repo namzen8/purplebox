@@ -62,7 +62,10 @@ def test_client_passes_a_timeout_to_the_provider() -> None:
     assert captured["timeout"] == 42.0
 
 
-def test_timeout_can_be_disabled() -> None:
+def test_timeout_none_omits_the_kwarg_so_litellm_default_applies() -> None:
+    # call_timeout_s=None passes no explicit timeout, so LiteLLM applies its own default (~600 s for
+    # standard providers); it does not make the call unbounded. Assert the kwarg is omitted, which is
+    # the mechanical fact matching that contract (see ModelClient.call_timeout_s).
     captured: dict[str, Any] = {}
 
     def completion(**kwargs: Any):

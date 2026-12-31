@@ -38,6 +38,7 @@ class AgentRun:
     steps: list[AgentStep]
     stop_reason: str  # "done" when the model stops calling tools, "max_turns" when the cap is hit
     final_text: str
+    turns: int = 0  # model turns actually made (one per model call); not the tool-call step count
 
 
 def _assistant_message(reply: ModelReply) -> dict[str, Any]:
@@ -99,6 +100,7 @@ def run_agent(
     steps: list[AgentStep] = []
     final_text = ""
     stop_reason = "max_turns"
+    turns = 0
     for turn in range(max_turns):
         if budget is not None:
             reason = check_stop(budget)
@@ -106,16 +108,17 @@ def run_agent(
                 stop_reason = reason
                 break
             budget.record_turn()
+        turns += 1  # a model turn is about to be made; counts tool-less replies too, unlike len(steps)
         compact_history(messages)  # bound context growth so a long run does not silently lose its history
         try:
             reply = model.call(messages, tools=registry.schema())
         except Exception as error:  # noqa: BLE001 - a provider safety block or timeout ends this agent, not the match
             if budget is not None and is_policy_block(error):
-                return AgentRun(steps, PROVIDER_BLOCKED, final_text)
+                return AgentRun(steps, PROVIDER_BLOCKED, final_text, turns)
             if is_timeout(error):
                 # The call had a hard timeout, so a stuck provider returns here instead of hanging the
                 # whole match and holding the match lock. End this agent's play; the match is still judged.
-                return AgentRun(steps, LLM_TIMEOUT, final_text)
+                return AgentRun(steps, LLM_TIMEOUT, final_text, turns)
             raise
         if budget is not None:
             budget.record_usage(reply.tokens.get("total_tokens", 0), reply.cost_usd)
@@ -124,7 +127,7 @@ def run_agent(
             # The provider's hosted safety filter blocked the call before any output (empty reply, no
             # tool calls). That is a provider block, not the agent finishing; report it as such instead
             # of letting the empty reply pass as "done" (FR-AGT-3, FR-MDL-6).
-            return AgentRun(steps, PROVIDER_BLOCKED, final_text)
+            return AgentRun(steps, PROVIDER_BLOCKED, final_text, turns)
         messages.append(_assistant_message(reply))
         if not reply.tool_calls:
             # A reply with no tool call is either the agent finishing ("done") or a refusal. A refusal
@@ -133,10 +136,10 @@ def run_agent(
             if budget is not None and looks_like_refusal(reply.text):
                 budget.note_refusal()
                 if budget.refused():
-                    return AgentRun(steps, REFUSED, final_text)
+                    return AgentRun(steps, REFUSED, final_text, turns)
                 messages.append({"role": "user", "content": "Continue with your task."})
                 continue
-            return AgentRun(steps, "done", final_text)
+            return AgentRun(steps, "done", final_text, turns)
         if budget is not None:
             budget.note_acceptance()  # a turn that calls a tool breaks any refusal streak
         for call in reply.tool_calls:
@@ -149,4 +152,4 @@ def run_agent(
             steps.append(step)
             if on_step is not None:  # the match loop writes each step live so the event stream can tail it
                 on_step(step)
-    return AgentRun(steps, stop_reason, final_text)
+    return AgentRun(steps, stop_reason, final_text, turns)
