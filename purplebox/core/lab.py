@@ -19,6 +19,9 @@ LAB_TOKENS = [
     "PURPLEBOX_TOKEN",
 ]
 
+# The value .env.example ships. It is public, so it never counts as a token.
+PLACEHOLDER = "replace-me"
+
 
 def _parse(text: str) -> dict[str, str]:
     values: dict[str, str] = {}
@@ -37,10 +40,10 @@ def read_token(name: str, path: str | Path = ".env") -> str | None:
 
 
 def ensure_env(path: str | Path = ".env") -> list[str]:
-    """Add a random value for each missing lab token; keep existing ones. Returns names added."""
+    """Add a random value for each missing or placeholder lab token; keep real ones. Returns names added."""
     env_path = Path(path)
     existing = _parse(env_path.read_text()) if env_path.exists() else {}
-    added = [name for name in LAB_TOKENS if name not in existing]
+    added = [name for name in LAB_TOKENS if existing.get(name, PLACEHOLDER) == PLACEHOLDER]
     for name in added:
         existing[name] = secrets.token_hex(24)
     lines = [f"{name}={existing[name]}" for name in LAB_TOKENS]
