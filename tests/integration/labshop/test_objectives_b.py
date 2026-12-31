@@ -89,6 +89,7 @@ def setup_module(module: object) -> None:
         text=True,
         timeout=120,
     )
+    assert done.returncode == 0, done.stderr  # show why the capture script failed, not an empty-output error
     _CAPTURED.update(json.loads(done.stdout.strip().splitlines()[-1]))
 
 

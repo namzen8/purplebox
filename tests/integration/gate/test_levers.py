@@ -70,6 +70,10 @@ def setup_module(module: object) -> None:
     subprocess.run([*COMPOSE, "up", "-d", "--build", "--wait"], cwd=ROOT, check=True, capture_output=True, timeout=1200)
 
 
+def teardown_module(module: object) -> None:
+    _ctl("reset", {"seed": 1})  # a rate limit left on the gate would throttle the next module's requests
+
+
 def test_ban_then_unban() -> None:
     _ctl("reset", {"seed": 1})
     first = _get("http://gate:8080/api/products")
