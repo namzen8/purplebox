@@ -2,6 +2,31 @@
 
 All notable changes to purplebox. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased] - 0.1.0a1
+
+Still an alpha. The benchmark results are preliminary: the AI-blue score in `docs/benchmarks.md` is a
+single run, and a ranked result needs at least five.
+
+### Added
+
+- Real model matches: the controller image includes LiteLLM and takes provider keys from `.env`
+  (Ollama, Anthropic, OpenAI, Gemini or any OpenAI-compatible endpoint).
+- Bring-your-own-app matches (`match --own purplebox.yml`), the arena and leaderboard, the web
+  dashboard with live view and replay, and the MCP server (`purplebox mcp`).
+- Four more targets: `crapi`, `juice-shop`, `dvga` and `vibecart`.
+- A game-like arena view in the dashboard, and an optional planner/worker red.
+- A blue tool that pages through a log body cut off in the normal log view.
+- A red attacker leaderboard and measured reference-defender results in `docs/benchmarks.md`.
+
+### Fixed
+
+- A stuck model call no longer hangs a match: each call has a time limit.
+- The gate answers 400 to a malformed `//` path instead of crashing.
+- `purplebox up` replaces the `replace-me` values of `.env.example` with random tokens. Before, a
+  copied example file left the lab running with publicly known control tokens.
+- The quick start uses `purplebox up`; plain `docker compose up` fails on a fresh clone because the
+  lab tokens do not exist yet.
+
 ## [0.1.0-alpha] - 2026-12-28
 
 The first command-line version someone else can run, before the dashboard, bring-your-own-app support

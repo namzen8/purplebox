@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from purplebox import __version__
 from purplebox.arena.leaderboard import REFERENCE_DEFENDERS, assign_ranks, build_leaderboard
 
 
@@ -78,7 +79,7 @@ def _write_run(runs: Path, run_id: str, red: str, blue: str, blue_score: Any) ->
                 "red_stop_reason": "done",
                 "blue_stop_reason": "",
                 "models": {"red": {"provider": rp, "model": rm}, "blue": {"provider": bp, "model": bm}},
-                "versions": {"scoring": "v2", "knowledge": "k", "purplebox": "0.0.0", "target": "t"},
+                "versions": {"scoring": "v2", "knowledge": "k", "purplebox": __version__, "target": "t"},
             }
         )
     )

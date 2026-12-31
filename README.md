@@ -115,7 +115,7 @@ uv run purplebox matches replay full-match --runs-dir tests/fixtures/runs
 uv tool install .                 # puts the "purplebox" command on your PATH
 
 # 2. start the sealed lab (controller, gate, runner, seeder, traffic, labshop target)
-docker compose up -d
+purplebox up                      # generates the lab tokens in .env, builds, prints your dashboard token
 
 # 3. prove the lab is sealed before any match (exits non-zero if not)
 purplebox preflight
@@ -123,7 +123,7 @@ purplebox preflight
 # 4. run a red-only baseline with a local Ollama model
 purplebox match --target labshop --red ollama/qwen2.5-coder:14b --no-blue --seed 1
 
-# 5. watch live / replay in the dashboard
+# 5. watch live / replay in the dashboard (paste the dashboard token from step 2)
 open http://127.0.0.1:7777
 ```
 
@@ -134,7 +134,8 @@ open http://127.0.0.1:7777
 A model string is `<provider>/<model>`. Keys and base URLs come from the environment or a git-ignored `.env` (never from code); LiteLLM reads them.
 
 ```bash
-cp .env.example .env              # then fill in the keys you want to use
+purplebox up                      # creates .env with random lab tokens; add the keys you want to that file,
+                                  # then run it again so the controller picks them up
 # ANTHROPIC_API_KEY=...           # OPENAI_API_KEY=... / OPENAI_API_BASE=... / GEMINI_API_KEY=...
 # OLLAMA_API_BASE defaults to http://host.docker.internal:11434
 ```
