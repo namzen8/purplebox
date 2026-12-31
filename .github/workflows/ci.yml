@@ -51,16 +51,19 @@ jobs:
       - run: uvx pip-audit --strict
 
   docker:
-    # Full lab tests need Docker and only run on main. They may be red until M1 exists
-    # and must be green from M1.7 on.
-    if: github.ref == 'refs/heads/main'
+    # Full lab tests need Docker. They run on every pull request and on the long-lived branches, so
+    # the isolation proof always covers the code being merged.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - run: uv sync --frozen
-      # Before M1.5's 'purplebox up' exists this is plain compose; the step is a placeholder until M1.
-      - run: uv run purplebox up || docker compose up -d
-      - run: uv run pytest tests/safety tests/integration -q
+      # 'purplebox up' writes the lab tokens; the second command fails the job if the lab is not healthy.
+      - run: uv run purplebox up
+      - run: docker compose up -d --wait
+      - run: uv run pytest tests/safety -q
+      - run: uv run pytest tests/integration -q
