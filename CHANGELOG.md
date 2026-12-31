@@ -2,6 +2,13 @@
 
 All notable changes to purplebox. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- The first match on a freshly installed lab no longer fails with "could not plant". On a new, empty
+  seed volume the target took ownership, so the seeder could not write its flags.
+
 ## [0.1.0-alpha.1] - 2026-12-31
 
 Still an alpha. The benchmark results are preliminary: the AI-blue score in `docs/benchmarks.md` is a
