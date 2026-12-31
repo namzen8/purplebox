@@ -1,7 +1,10 @@
 name: ci
 
+# Other branches are checked through their pull request only, so each required check has one result
+# per commit and a skipped run can never stand in for the safety suite.
 on:
   push:
+    branches: [main, dev]
   pull_request:
 
 jobs:
@@ -53,7 +56,6 @@ jobs:
   docker:
     # Full lab tests need Docker. They run on every pull request and on the long-lived branches, so
     # the isolation proof always covers the code being merged.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

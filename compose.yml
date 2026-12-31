@@ -136,7 +136,9 @@ services:
     networks: [backend]
     volumes:
       - applogs:/var/log/app
-      - seed:/seed:ro  # the seeder plants here; the target only reads it
+      # The seeder plants here; the target only reads it. nocopy: otherwise a new, empty volume takes the
+      # owner of this image's /seed folder and the seeder can no longer write its flags.
+      - seed:/seed:ro,nocopy
     labels: {purplebox.role: target}
     depends_on:
       db: {condition: service_healthy}
