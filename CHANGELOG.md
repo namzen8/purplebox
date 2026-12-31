@@ -2,7 +2,7 @@
 
 All notable changes to purplebox. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.1.0-alpha.2] - 2026-12-31
 
 ### Fixed
 
